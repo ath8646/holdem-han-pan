@@ -81,7 +81,6 @@ export function applyTheme(i) {
   set('--felt-line', t.line); set('--felt-line2', t.line2); set('--ls1', t.ls1); set('--ls2', t.ls2);
   set('--felt-tex', t.tex); set('--felt-mark', t.mark); set('--chip-hi', t.chip); set('--stud', t.stud);
   r.dataset.league = LEAGUES[i] ? LEAGUES[i].id : LEAGUES[0].id;
-  if (LEAGUES[i] && LEAGUES[i].gem) r.dataset.gem = ''; else delete r.dataset.gem; // 자수정 리그: 화면·칩·테이블이 보랏빛 수정으로
   const m = document.getElementById('feltMark');
   if (m) m.innerHTML = mark(i);
 }

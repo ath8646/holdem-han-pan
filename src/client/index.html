@@ -20,7 +20,7 @@
 :root[data-theme="dark"]{--bg:#0D0D0F;--surface:#18181B;--ink:#F4F4F1;--ink-sub:#9A9AA3;--line:#2A2A2E;--rail:#34343A;--err:#FF7A6B;color-scheme:dark}
 /* 리그 테마 (사용자: "너무 하얀색만 간단하게 있는 것 같다", "인게임 화면에서도 테이블 말고 다른 것도 리그 등급에 따라 일관성 있게"):
    고른 리그(홈) · 앉은 테이블의 리그(게임)에 따라 바탕(--bg)·면(--surface)·선·글자색이 그 리그의 색을 조금 띠고, 바탕에 은은한 무늬(--deco)가 깔린다.
-   위 리그일수록 무늬가 짙어진다. 자수정 리그는 밝은 화면에서도 늘 어두운 보랏빛 수정 화면이다. 값은 themes.js 가 html[data-league] 로 고른다. */
+   위 리그일수록 무늬가 짙어진다. 자수정 리그도 같은 방식이다. 값은 themes.js 가 html[data-league] 로 고른다. */
 :root{--deco:none}
 html[data-league=bronze]{--bg:#F3EEE6;--surface:#FFFCF7;--line:#E4D9C8;--ink:#1C1610;--ink-sub:#6B5D4C;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.26),transparent 70%)}
 html[data-league=silver]{--bg:#ECF0F3;--surface:#FFFFFF;--line:#D8DFE5;--ink:#111820;--ink-sub:#59646F;--deco:radial-gradient(130% 46% at 50% -6%,rgba(31,122,156,.17),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.55) 0 1px,transparent 1px 16px)}
@@ -40,21 +40,26 @@ html[data-league=challenger]{--bg:#EAECF8;--surface:#FBFBFF;--line:#D5D9F0;--ink
   html[data-league=grandmaster]:not([data-theme="light"]){--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1;--deco:radial-gradient(120% 50% at 50% -8%,rgba(255,120,150,.17),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(255,180,190,.035) 0 1px,transparent 1px 22px)}
   html[data-league=challenger]:not([data-theme="light"]){--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6;--deco:linear-gradient(162deg,rgba(80,255,210,.1),rgba(150,110,255,.14) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.2px,transparent 2.2px),radial-gradient(circle at 72% 8%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 86% 22%,rgba(124,242,255,.7) 0 1.1px,transparent 2.1px),radial-gradient(circle at 40% 4%,rgba(255,255,255,.5) 0 1px,transparent 2px)}
 }
-html[data-league=bronze][data-theme="dark"]{--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A}
-html[data-league=silver][data-theme="dark"]{--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0}
-html[data-league=gold][data-theme="dark"]{--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84}
-html[data-league=platinum][data-theme="dark"]{--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0}
-html[data-league=diamond][data-theme="dark"]{--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7}
-html[data-league=master][data-theme="dark"]{--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786}
-html[data-league=grandmaster][data-theme="dark"]{--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1}
-html[data-league=challenger][data-theme="dark"]{--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6}
-/* 자수정 리그: 밝은 화면에서도 늘 어두운 보랏빛 수정 화면 (골드 리그와 확실히 다르게). 위에서 수정 빛이 내리고 결정 조각이 반짝인다. */
-html[data-gem][data-league=geode]{--bg:#120821;--surface:#1D0F33;--line:#3A2160;--ink:#F6EEFF;--ink-sub:#B9A2DC;--err:#FF8FA3;color-scheme:dark;
-  --deco:radial-gradient(110% 48% at 50% -8%,rgba(176,97,255,.32),transparent 70%),conic-gradient(from 200deg at 12% 0%,transparent 0 8deg,rgba(201,163,255,.09) 8deg 12deg,transparent 12deg 30deg,rgba(201,163,255,.07) 30deg 33deg,transparent 33deg),conic-gradient(from 130deg at 92% 2%,transparent 0 10deg,rgba(201,163,255,.08) 10deg 14deg,transparent 14deg)}
-html[data-gem][data-league=cathedral]{--bg:#0F061F;--surface:#1B0C34;--line:#3D1F6B;--ink:#F7F0FF;--ink-sub:#BCA5E2;--err:#FF8FA3;color-scheme:dark;
-  --deco:radial-gradient(110% 50% at 50% -8%,rgba(176,97,255,.34),transparent 70%),linear-gradient(180deg,rgba(255,206,130,.08),transparent 40%),repeating-linear-gradient(90deg,rgba(201,163,255,.05) 0 2px,transparent 2px 22px,rgba(255,206,130,.035) 22px 24px,transparent 24px 48px)}
-html[data-gem][data-league=empyrean]{--bg:#0C0620;--surface:#190E36;--line:#3B2A70;--ink:#FFF8FF;--ink-sub:#C4B3EA;--err:#FF8FA3;color-scheme:dark;
-  --deco:radial-gradient(80% 42% at 50% -10%,rgba(255,226,150,.28),rgba(176,97,255,.18) 45%,transparent 75%),repeating-conic-gradient(from 150deg at 50% -14%,rgba(255,232,180,.07) 0 2deg,transparent 2deg 9deg),radial-gradient(circle at 16% 14%,rgba(255,255,255,.75) 0 1.2px,transparent 2.2px),radial-gradient(circle at 78% 10%,rgba(255,236,190,.8) 0 1.3px,transparent 2.3px),radial-gradient(circle at 62% 26%,rgba(255,255,255,.55) 0 1px,transparent 2px),radial-gradient(circle at 30% 30%,rgba(226,200,255,.6) 0 1px,transparent 2px)}
+html[data-league=bronze][data-theme="dark"]{--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.18),transparent 70%)}
+html[data-league=silver][data-theme="dark"]{--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(88,190,224,.16),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.025) 0 1px,transparent 1px 16px)}
+html[data-league=gold][data-theme="dark"]{--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.2),transparent 70%)}
+html[data-league=platinum][data-theme="dark"]{--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(169,192,245,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px)}
+html[data-league=diamond][data-theme="dark"]{--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.18),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(140,107,255,.2),transparent 70%)}
+html[data-league=master][data-theme="dark"]{--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.2),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.07) 0 2.5deg,transparent 2.5deg 10deg)}
+html[data-league=grandmaster][data-theme="dark"]{--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1;--deco:radial-gradient(120% 50% at 50% -8%,rgba(255,120,150,.17),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(255,180,190,.035) 0 1px,transparent 1px 22px)}
+html[data-league=challenger][data-theme="dark"]{--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6;--deco:linear-gradient(162deg,rgba(80,255,210,.1),rgba(150,110,255,.14) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.2px,transparent 2.2px),radial-gradient(circle at 72% 8%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 86% 22%,rgba(124,242,255,.7) 0 1.1px,transparent 2.1px),radial-gradient(circle at 40% 4%,rgba(255,255,255,.5) 0 1px,transparent 2px)}
+/* 자수정 리그도 골드 리그와 같은 방식: 밝은/어두운 화면을 따르고, 자수정빛이 옅게 돌며 위 단계일수록 무늬가 조금 짙어진다 */
+html[data-league=geode]{--bg:#F2EEF6;--surface:#FEFCFF;--line:#E2D9EC;--ink:#1A1224;--ink-sub:#655A75;--deco:radial-gradient(130% 46% at 50% -6%,rgba(140,82,214,.18),transparent 70%)}
+html[data-league=cathedral]{--bg:#F0EBF6;--surface:#FEFCFF;--line:#DFD5EC;--ink:#181026;--ink-sub:#625777;--deco:radial-gradient(130% 46% at 50% -6%,rgba(122,63,217,.2),transparent 70%),repeating-linear-gradient(90deg,rgba(122,63,217,.03) 0 1px,transparent 1px 26px)}
+html[data-league=empyrean]{--bg:#EEE9F6;--surface:#FDFBFF;--line:#DCD3EC;--ink:#160F28;--ink-sub:#605679;--deco:radial-gradient(120% 50% at 50% -8%,rgba(122,63,217,.22),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(122,63,217,.04) 0 2.5deg,transparent 2.5deg 10deg)}
+@media (prefers-color-scheme:dark){
+  html[data-league=geode]:not([data-theme="light"]){--bg:#100C16;--surface:#1B1524;--line:#30273F;--ink:#F3EEF9;--ink-sub:#A79BBB;--deco:radial-gradient(130% 46% at 50% -6%,rgba(170,120,240,.15),transparent 70%)}
+  html[data-league=cathedral]:not([data-theme="light"]){--bg:#0F0B17;--surface:#1A1427;--line:#302745;--ink:#F3EEFA;--ink-sub:#A59ABE;--deco:radial-gradient(130% 46% at 50% -6%,rgba(160,110,245,.17),transparent 70%),repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 26px)}
+  html[data-league=empyrean]:not([data-theme="light"]){--bg:#0D0A17;--surface:#18132A;--line:#2E274B;--ink:#F2EFFC;--ink-sub:#A29CC6;--deco:radial-gradient(120% 50% at 50% -8%,rgba(160,110,245,.19),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(210,180,255,.035) 0 2.5deg,transparent 2.5deg 10deg)}
+}
+html[data-league=geode][data-theme="dark"]{--bg:#100C16;--surface:#1B1524;--line:#30273F;--ink:#F3EEF9;--ink-sub:#A79BBB;--deco:radial-gradient(130% 46% at 50% -6%,rgba(170,120,240,.15),transparent 70%)}
+html[data-league=cathedral][data-theme="dark"]{--bg:#0F0B17;--surface:#1A1427;--line:#302745;--ink:#F3EEFA;--ink-sub:#A59ABE;--deco:radial-gradient(130% 46% at 50% -6%,rgba(160,110,245,.17),transparent 70%),repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 26px)}
+html[data-league=empyrean][data-theme="dark"]{--bg:#0D0A17;--surface:#18132A;--line:#2E274B;--ink:#F2EFFC;--ink-sub:#A29CC6;--deco:radial-gradient(120% 50% at 50% -8%,rgba(160,110,245,.19),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(210,180,255,.035) 0 2.5deg,transparent 2.5deg 10deg)}
 
 html,body{height:100%;margin:0}
 body{background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);font:400 17px/24px var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -82,7 +87,7 @@ button{font-family:inherit;touch-action:manipulation}
     var c = JSON.parse(ls.getItem('holdem-han-pan:me:' + uid) || 'null'), p = c && c.v === 1 && c.paint;
     if (!p) return;
     for (var k in p) if (/^--[a-z-]+$/.test(k) && typeof p[k] === 'string') d.style.setProperty(k, p[k]);
-    if (typeof p.league === 'string' && /^[a-z]+$/.test(p.league)) { d.setAttribute('data-league', p.league); if (/^(geode|cathedral|empyrean)$/.test(p.league)) d.setAttribute('data-gem', ''); } // 화면 전체의 리그 테마
+    if (typeof p.league === 'string' && /^[a-z]+$/.test(p.league)) d.setAttribute('data-league', p.league); // 화면 전체의 리그 테마
     d.setAttribute('data-paint', '');
   } catch (e) { /* 저장 공간을 못 쓰면 기본 화면으로 시작한다 */ }
 })();
@@ -407,14 +412,6 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .t2{--c:#55555C;--m:#F4F4F1;--d:#35353A;--o:rgba(17,17,20,.7);--r:rgba(244,244,241,.5);--t:#F4F4F1}
 .t3{--c:#111114;--m:#F4F4F1;--d:#000;--o:rgba(244,244,241,.34);--r:rgba(244,244,241,.55);--t:#F4F4F1}
 .t4{--c:#111114;--m:var(--chip-hi);--d:#000;--o:rgba(244,244,241,.34);--r:var(--chip-hi);--t:#F4F4F1;--p:45deg;--a:-9deg}
-/* 자수정 리그의 기본 칩: 자수정빛으로 바뀌고 가운데에 보석이 박힌다 (골드 리그와 한눈에 달라 보이게). 세트 칩(ck-)은 그대로 둔다. */
-html[data-gem] .chip:not([class*="ck-"]).t0{--c:#F3ECFF;--m:#6B2BD9;--d:#C9B8EA;--o:rgba(30,10,60,.55);--r:rgba(107,43,217,.32);--t:#1E0A3C}
-html[data-gem] .chip:not([class*="ck-"]).t1{--c:#C9A9FF;--m:#FFFFFF;--d:#8E6BCB;--o:rgba(30,10,60,.55);--r:rgba(255,255,255,.7);--t:#1E0A3C}
-html[data-gem] .chip:not([class*="ck-"]).t2{--c:#7A3FD9;--m:#F3ECFF;--d:#4A1F96;--o:rgba(20,6,40,.7);--r:rgba(243,236,255,.55);--t:#FFFFFF}
-html[data-gem] .chip:not([class*="ck-"]).t3{--c:#2A0E52;--m:#D8C2FF;--d:#12052A;--o:rgba(216,194,255,.35);--r:rgba(216,194,255,.6);--t:#F3ECFF}
-html[data-gem] .chip:not([class*="ck-"]).t4{--c:#12052A;--m:#E9D8FF;--d:#000;--o:rgba(216,194,255,.45);--r:#C9A3FF;--t:#F3ECFF;box-shadow:0 0 0 1px var(--o),0 6px 0 0 var(--d),0 6px 0 1px var(--o),0 0 10px 1px rgba(185,140,255,.45)}
-html[data-gem] .chip:not([class*="ck-"])::before{content:"";position:absolute;inset:0;margin:auto;width:15px;height:15px;background:linear-gradient(135deg,#FFFFFF,#D8C2FF 45%,#8E5BEA);clip-path:polygon(28% 8%,72% 8%,100% 38%,50% 100%,0 38%)}
-html[data-gem] .chip:not([class*="ck-"]).n::before{opacity:.28}
 /* 칩 스킨 (세트): 그 사람이 낀 세트의 칩은 테이블의 모든 사람에게 그 모양으로 보인다. 금액 단계(t0~t4)마다 명암이 다르다. */
 .chip[class*="ck-"]::before{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;background:var(--m);opacity:.42}
 .ck-crane.t0{--c:#F8F1E1;--m:#C8372D;--d:#D9CBB0;--o:rgba(43,38,34,.5);--r:rgba(200,55,45,.45);--t:#2B2622}
@@ -674,7 +671,7 @@ html[data-gem] .chip:not([class*="ck-"]).n::before{opacity:.28}
     <div class="opt"><span>족보</span><button class="txt press" id="btnGuide2">보기</button></div>
     <div class="opt"><span id="nameNow">아이디</span><button class="txt press" id="btnName">아이디 바꾸기</button></div>
     <div class="opt"><span>골드와 기록</span><button class="txt press" id="btnReset">처음부터 다시</button></div>
-    <div class="opt" id="optAdmin" hidden><span>개발자</span><button class="txt press" id="btnAdmin">플레이어 골드 조절</button></div>
+    <div class="opt" id="optAdmin" hidden><span>개발자</span><button class="txt press" id="btnAdmin">플레이어 골드·자수정 조절</button></div>
     <div class="opt" id="optAcct" hidden><span>계정</span><button class="txt press" id="btnLogout">로그아웃</button></div>
   </div>
   <p class="fine2">골드와 칩은 게임 안에서만 쓰는 재화예요. 현금으로 사거나 바꿀 수 없어요.</p>

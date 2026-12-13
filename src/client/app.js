@@ -535,14 +535,15 @@ function buildShop() {
   show($('#deckStage'), deck);
 }
 // 세트를 설명하는 한 줄: 무엇이 바뀌는지와 카드 운 (리그 세트는 리그가 높을수록, 상점 세트는 비쌀수록 운이 아주 조금 좋다)
-const deckNote = (s) => s.desc + ' 카드·칩·테두리·효과가 모두에게 이 세트로 보이고, ' + (s.league != null ? '높은 리그 세트일수록' : '비싼 세트일수록') + ' 카드 운이 아주 조금 좋아져요.';
+// 고른 세트·캐릭터의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
+const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : '자수정 ' + fmt(s.price) + '개짜리 세트예요. ');
+const deckNote = (s) => deckPrice(s) + s.desc + ' 카드·칩·테두리·효과가 모두에게 이 세트로 보이고, ' + (s.league != null ? '높은 리그 세트일수록' : '비싼 세트일수록') + ' 카드 운이 아주 조금 좋아져요.';
+const skinNote = (s) => pp(s.name, '은', '는') + ' ' + (s.price ? fmt(s.price) + ' 골드짜리 캐릭터예요.' : '처음부터 가진 캐릭터예요.') + ' 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.';
 function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
-  $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : '어떤 모습으로 앉을까요?';
-  $('#shopSub').textContent = msg || (SH.mine
-    ? (deck ? deckNote(s) : '가진 캐릭터 ' + owned.length + '개 · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.')
-    : deck ? deckNote(s) + ' 세트는 자수정으로 사요. 내 자수정 ' + fmtFull(me.gems || 0) + '개' : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
+  $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : s.name + ' 모습으로 앉을까요?';
+  $('#shopSub').textContent = msg || (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : deck ? ' 내 자수정 ' + fmtFull(me.gems || 0) + '개' : ' 내 골드 ' + fmtFull(me.gold));
   for (const b of $('#shop').children) {
     const k = shopItems().find((x) => x.id === b.dataset.id);
     b.setAttribute('aria-pressed', String(k.id === s.id));
