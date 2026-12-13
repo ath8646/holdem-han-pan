@@ -1,0 +1,217 @@
+// DB 마이그레이션(supabase/migrations)을 이 컴퓨터 안의 Postgres(PGlite)에 그대로 적용하고,
+// 함수와 권한(RLS)이 뜻대로 움직이는지 확인한다. Supabase 가 미리 만들어 두는 것(auth 스키마·역할)만 흉내 낸다.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+
+const root = new URL('..', import.meta.url).pathname;
+const db = new PGlite();
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
+  grant usage on schema auth to anon, authenticated, service_role;
+  create publication supabase_realtime;
+`);
+const files = readdirSync(root + 'supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+for (const f of files) await db.exec(readFileSync(root + 'supabase/migrations/' + f, 'utf8'));
+// Supabase 는 public 의 표를 이 역할들에게 열어 두고, 무엇을 볼 수 있는지는 RLS 정책이 정한다.
+await db.exec('grant usage on schema public to anon, authenticated, service_role; grant all on all tables in schema public to anon, authenticated, service_role; grant all on all sequences in schema public to anon, authenticated, service_role;');
+console.log('  ok 마이그레이션 ' + files.length + '개 적용');
+
+const q = async (sql, params) => (await db.query(sql, params)).rows;
+const one = async (sql, params) => Object.values((await q(sql, params))[0])[0];
+const as = async (role, uid) => { await db.exec(`reset role; select set_config('request.jwt.claim.role', '${role}', false); select set_config('request.jwt.claim.sub', '${uid || ''}', false);` + (role === 'postgres' ? '' : ` set role ${role};`)); };
+const fails = async (sql, re) => { await assert.rejects(() => db.query(sql), re); };
+
+const U = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'];
+await as('postgres');
+for (const [i, u] of U.entries()) {
+  await db.query('insert into auth.users (id) values ($1)', [u]);
+  await db.query('insert into public.profiles (id, username, nickname, login) values ($1, $2, $2, $3)', [u, 'user' + i, 'login' + i]);
+}
+const gold = (i) => one('select gold from public.profiles where id = $1', [U[i]]).then(Number);
+const p0 = (await q('select skin, skins, gold, league, role, deck, decks, settings from public.profiles where id = $1', [U[0]]))[0];
+assert.deepEqual([p0.skin, p0.skins, Number(p0.gold), p0.league, p0.role, p0.deck, p0.decks, p0.settings.league], ['potato', ['potato'], 100000, 0, 'player', 'classic', ['classic'], 0]);
+await db.query('update public.profiles set gold = 50000'); // 아래 계산은 골드 50,000 에서 시작한다
+
+// 1) 서버(service role)가 아니면 함수를 못 쓴다: 권한이 없고, 권한이 있어도 함수 안에서 거절한다
+await as('authenticated', U[0]);
+await fails(`select public.holdem_gold('${U[0]}', 1000)`, /permission denied/);
+await fails(`select public.holdem_buy('${U[0]}', 'cat', 0)`, /permission denied/);
+await fails(`select public.holdem_gift('${U[1]}', '${U[0]}', 1000, now() - interval '1 day', 5000, 10000, 0)`, /permission denied/);
+await fails(`select public.holdem_admin_gold('${U[0]}', '${U[0]}', 'set', 999999999)`, /permission denied/);
+await fails(`select public.holdem_reset('${U[0]}', 100000, now())`, /permission denied/);
+await fails(`select public.holdem_rename('${U[0]}', 'newname', now())`, /permission denied/);
+await fails(`select public.holdem_buy_deck('${U[0]}', 'hole', 0)`, /permission denied/);
+await fails(`select public.holdem_settle('${U[0]}', 99999, null)`, /permission denied/);
+await as('anon');
+await fails(`select public.holdem_commit(gen_random_uuid(), 0, '{}', 0, '[]', '[]', '[]')`, /permission denied/);
+await as('postgres');
+await fails(`select public.holdem_gold('${U[0]}', 1000)`, /forbidden/);
+await fails(`select public.holdem_gift('${U[1]}', '${U[0]}', 1000, now(), 5000, 10000, 0)`, /forbidden/);
+await fails(`select public.holdem_admin_gold('${U[0]}', '${U[0]}', 'set', 1)`, /forbidden/);
+await fails(`select public.holdem_game('${U[0]}', '{"hands":1}')`, /forbidden/);
+console.log('  ok 서버가 아니면 골드 함수를 쓸 수 없음');
+
+// 2) 로그인한 사람은 자기 것만 읽고, 아무것도 직접 고치지 못한다 (RLS)
+await as('authenticated', U[0]);
+assert.equal((await q('select id from public.profiles')).length, 1);
+assert.equal((await db.query('update public.profiles set gold = 99999999')).affectedRows, 0);
+await fails(`insert into public.friends (a, b, asker, status) values ('${U[0]}', '${U[1]}', '${U[0]}', 'accepted')`, /row-level security/);
+await fails(`insert into public.gifts (from_id, to_id, amount) values ('${U[1]}', '${U[0]}', 5000)`, /row-level security/);
+await fails(`insert into public.games (user_id, hands, net) values ('${U[0]}', 1, 99999)`, /row-level security/);
+assert.equal((await db.query("update public.profiles set role = 'admin'")).affectedRows, 0, '스스로 개발자가 될 수 없다');
+assert.equal((await q('select * from public.rooms')).length, 0);
+await as('postgres');
+assert.equal(await gold(0), 50000);
+console.log('  ok 화면에서는 골드·친구·선물 기록을 직접 바꿀 수 없음');
+
+// 3) 골드 증감
+await as('service_role');
+assert.equal(Number(await one(`select public.holdem_gold('${U[0]}', -5000)`)), 45000);
+assert.equal(await one(`select public.holdem_gold('${U[0]}', -45025)`), null);
+assert.equal(Number(await one(`select public.holdem_gold('${U[0]}', 5000)`)), 50000);
+
+// 4) 캐릭터 사기
+assert.equal(Number(await one(`select public.holdem_buy('${U[0]}', 'cat', 3000)`)), 47000);
+assert.equal(await one(`select public.holdem_buy('${U[0]}', 'cat', 3000)`), null, '같은 캐릭터를 두 번 살 수 없다');
+assert.equal(await one(`select public.holdem_buy('${U[0]}', 'robot', 47025)`), null, '골드가 모자라면 살 수 없다');
+assert.equal(await one(`select public.holdem_buy('${U[0]}', 'fox', -100)`), null, '값이 음수면 거절');
+const s0 = (await q('select skin, skins, gold from public.profiles where id = $1', [U[0]]))[0];
+assert.deepEqual([s0.skin, s0.skins, Number(s0.gold)], ['cat', ['potato', 'cat'], 47000]);
+console.log('  ok 골드 증감 · 캐릭터 사기');
+
+// 5) 선물: 친구 사이에서만, 하루 한도 안에서만
+const gift = async (f, t, amt, o) => one(`select public.holdem_gift('${U[f]}', '${U[t]}', ${amt}, ${(o && o.since) || "now() - interval '1 hour'"}, 5000, 10000, ${(o && o.keep) ?? 2000})`);
+assert.deepEqual(await gift(0, 1, 1000), { error: 'not_friend' });
+const link = (x, y, asker, status) => { const [a, b] = U[x] < U[y] ? [U[x], U[y]] : [U[y], U[x]]; return db.query('insert into public.friends (a, b, asker, status) values ($1, $2, $3, $4)', [a, b, U[asker], status]); };
+await link(0, 1, 0, 'pending');
+assert.deepEqual(await gift(0, 1, 1000), { error: 'not_friend' }, '수락 전에는 선물할 수 없다');
+await db.query("update public.friends set status = 'accepted'");
+assert.deepEqual(await gift(0, 0, 1000), { error: 'bad_amount' });
+assert.deepEqual(await gift(0, 1, 0), { error: 'bad_amount' });
+assert.deepEqual(await gift(0, 1, -500), { error: 'bad_amount' });
+assert.deepEqual(await gift(0, 1, 3000), { ok: true, gold: 44000, left: 2000 });
+assert.deepEqual([await gold(0), await gold(1)], [44000, 53000]);
+assert.deepEqual(await gift(0, 1, 2500), { error: 'cap_send', left: 2000 });
+assert.deepEqual(await gift(1, 0, 1000), { ok: true, gold: 52000, left: 4000 }, '친구 관계는 방향이 없다');
+assert.deepEqual(await gift(0, 1, 2000), { ok: true, gold: 43000, left: 0 });
+assert.deepEqual(await gift(0, 1, 100), { error: 'cap_send', left: 0 });
+// 받는 쪽 한도: 1번은 오늘 5,000 을 받았다. 2번과 3번이 더 보내면 10,000 에서 막힌다.
+await link(1, 2, 2, 'accepted'); await link(1, 3, 1, 'accepted');
+assert.deepEqual(await gift(2, 1, 4000), { ok: true, gold: 46000, left: 1000 });
+assert.deepEqual(await gift(3, 1, 1500), { error: 'cap_recv', left: 1000 });
+assert.deepEqual(await gift(3, 1, 1000), { ok: true, gold: 49000, left: 4000 });
+assert.equal(Number(await one(`select coalesce(sum(amount), 0) from public.gifts where to_id = '${U[1]}'`)), 10000);
+const sum = async () => Number(await one('select sum(gold) from public.profiles'));
+assert.equal(await sum(), 200000 - 3000, '선물로는 골드가 생기거나 사라지지 않는다 (앞에서 캐릭터 값 3,000 만 썼다)');
+// 보낸 뒤에 남겨야 하는 골드
+await db.query('update public.profiles set gold = 2500 where id = $1', [U[3]]); // 시험용 조정: 49,000 → 2,500
+assert.deepEqual(await gift(3, 1, 600, { since: "now() + interval '1 hour'" }), { error: 'keep' });
+// 자정이 지나면(p_since 뒤의 기록만 센다) 다시 보낼 수 있다
+assert.deepEqual(await gift(0, 1, 5000, { since: "now() + interval '1 hour'" }), { ok: true, gold: 38000, left: 0 });
+assert.equal(await sum(), 200000 - 3000 - (49000 - 2500));
+console.log('  ok 선물: 친구만 · 보내는 한도 · 받는 한도 · 남길 골드 · 날짜 넘김 · 총량 보존');
+
+// 6) 테이블 저장: 버전이 맞을 때만, 이벤트·정산·전적까지 한 번에
+const room = await one("insert into public.rooms (state, code) values ('{}', 'K7M2QX') returning id");
+await fails("insert into public.rooms (state, code) values ('{}', 'K7M2QX')", /unique|duplicate/);
+const commit = (ver, ev, cr, st) => one('select public.holdem_commit($1, $2, $3, 2, $4, $5, $6)', [room, ver, JSON.stringify({ n: 1 }), JSON.stringify(ev), JSON.stringify(cr), JSON.stringify(st)]);
+const before = await gold(2);
+assert.equal(Number(await commit(0, [{ to: '', events: [{ t: 'hand' }] }, { to: U[2], events: [{ t: 'you', seat: 1 }] }], [{ uid: U[2], amount: 1234 }], [{ uid: U[2], net: 500, won: 900, score: 77, name: '원페어' }])), 1);
+assert.equal(await commit(0, [], [{ uid: U[2], amount: 999999 }], []), null, '버전이 어긋나면 아무것도 바뀌지 않는다');
+assert.equal(await gold(2), before + 1234);
+assert.deepEqual(await one('select stats from public.profiles where id = $1', [U[2]]), { hands: 1, wins: 1, big: 900, best: 77, bestName: '원페어' });
+assert.equal((await q('select * from public.room_events where room_id = $1', [room])).length, 2);
+// 같은 테이블에 앉은 사람만 공개 이벤트를 읽고, 개인 알림은 본인만 읽는다
+await db.query('insert into public.room_members (room_id, user_id) values ($1, $2), ($1, $3)', [room, U[2], U[3]]);
+await as('authenticated', U[2]);
+assert.equal((await q('select * from public.room_events')).length, 2);
+await as('authenticated', U[3]);
+assert.equal((await q('select * from public.room_events')).length, 1);
+await as('authenticated', U[0]);
+assert.equal((await q('select * from public.room_events')).length, 0);
+assert.equal((await q('select * from public.friends')).length, 1, '내 친구 관계만 보인다');
+assert.equal((await q('select * from public.gifts')).length, 4, '선물 6건 가운데 내가 보내거나 받은 4건만 보인다');
+await as('postgres');
+console.log('  ok 테이블 저장(버전 검사·이벤트·정산·전적) · 이벤트 읽기 권한');
+
+// 7) 경기 기록: 일어나며 받는 정산(credits)에 game 이 붙으면 기록이 남는다. 테이블이 닫힐 때는 holdem_settle 이 같은 일을 한다.
+await as('service_role');
+const g2 = await gold(2);
+assert.equal(Number(await commit(1, [], [{ uid: U[2], amount: 3000, game: { league: 2, friends: true, at: 1765600000000, hands: 12, wins: 4, net: -1500, big: 8800, bestName: '투페어' } }, { uid: U[3], amount: 0, game: { hands: 0 } }], [])), 2);
+assert.equal(await gold(2), g2 + 3000);
+let games = await q('select user_id, league, friends, hands, wins, net, big, best_name, started_at from public.games');
+assert.equal(games.length, 1, '한 판도 안 한 자리는 기록하지 않는다');
+assert.deepEqual([games[0].user_id, games[0].league, games[0].friends, games[0].hands, games[0].wins, Number(games[0].net), Number(games[0].big), games[0].best_name], [U[2], 2, true, 12, 4, -1500, 8800, '투페어']);
+assert.equal(new Date(games[0].started_at).getTime(), 1765600000000);
+assert.equal(Number(await one(`select public.holdem_settle('${U[3]}', 2500, '{"league":9,"hands":3,"net":700}')`)), (await gold(3)));
+games = await q('select user_id, league, hands, net from public.games order by id');
+assert.deepEqual(games.map((g) => [g.user_id, g.league, g.hands, Number(g.net)]), [[U[2], 2, 12, -1500], [U[3], 5, 3, 700]], '리그 번호는 0~5 로 자른다');
+await as('authenticated', U[2]);
+assert.equal((await q('select * from public.games')).length, 1, '내 기록만 보인다');
+await as('postgres');
+console.log('  ok 경기 기록: 정산과 함께 · 닫힐 때 · 빈 기록은 남기지 않음 · 내 기록만 보임');
+
+// 8) 세트(카드 + 칩) 사기
+await as('service_role');
+await db.query('update public.profiles set gold = 50000 where id = $1', [U[0]]);
+assert.equal(Number(await one(`select public.holdem_buy_deck('${U[0]}', 'crane', 30000)`)), 20000);
+assert.equal(await one(`select public.holdem_buy_deck('${U[0]}', 'crane', 30000)`), null, '같은 세트를 두 번 살 수 없다');
+assert.equal(await one(`select public.holdem_buy_deck('${U[0]}', 'hole', 40000000)`), null);
+assert.equal(await one(`select public.holdem_buy_deck('${U[0]}', 'frost', -1)`), null);
+const d0 = (await q('select deck, decks, gold from public.profiles where id = $1', [U[0]]))[0];
+assert.deepEqual([d0.deck, d0.decks, Number(d0.gold)], ['crane', ['classic', 'crane'], 20000]);
+console.log('  ok 세트 사기');
+
+// 9) 아이디 바꾸기: 형식 · 같은 아이디 · 이미 있는 아이디 · 테이블에 앉아 있을 때 · 7일 제한. 로그인 주소(login)는 그대로.
+const ren = (i, name, since) => one(`select public.holdem_rename('${U[i]}', '${name}', ${since || "now() - interval '7 days'"})`);
+assert.deepEqual(await ren(0, 'Bad Name'), { error: 'bad_username' });
+assert.deepEqual(await ren(0, 'user0'), { error: 'same' });
+assert.deepEqual(await ren(0, 'user1'), { error: 'taken' });
+assert.deepEqual(await ren(2, 'newtwo'), { error: 'in_room' }, '테이블에 앉아 있으면 바꿀 수 없다');
+assert.deepEqual(await ren(0, 'sunny_0'), { ok: true, name: 'sunny_0' });
+const r0 = (await q('select username, nickname, login from public.profiles where id = $1', [U[0]]))[0];
+assert.deepEqual([r0.username, r0.nickname, r0.login], ['sunny_0', 'sunny_0', 'login0']);
+assert.deepEqual(await ren(0, 'sunny_1'), { error: 'rename_wait' });
+assert.deepEqual(await ren(0, 'user0', "now() + interval '1 minute'"), { ok: true, name: 'user0' }, '7일이 지나면(p_since 보다 전에 바꿨으면) 다시 바꿀 수 있고, 예전 아이디도 다시 쓸 수 있다');
+await db.query('update public.profiles set login = null where id = $1', [U[1]]); // 로그인 주소 칸이 생기기 전의 계정
+assert.deepEqual(await ren(1, 'olduser'), { ok: true, name: 'olduser' });
+assert.equal(await one('select login from public.profiles where id = $1', [U[1]]), 'user1', '예전 계정은 바꾸기 전 아이디를 로그인 주소로 남긴다');
+console.log('  ok 아이디 바꾸기');
+
+// 10) 처음부터 다시: 골드·전적·경기 기록·리그만 처음으로. 캐릭터·세트·친구는 그대로. 하루 한 번, 앉아 있을 때는 안 된다.
+await db.query(`update public.profiles set league = 3, settings = settings || '{"league":3,"sound":0}' where id = $1`, [U[3]]);
+await db.query('insert into public.games (user_id, hands, net) values ($1, 5, 100)', [U[0]]);
+assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { error: 'in_room' });
+await db.query('delete from public.room_members where user_id = $1', [U[3]]);
+const fr = Number(await one('select count(*) from public.friends'));
+assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { ok: true });
+const z = (await q('select gold, stats, league, settings, skins from public.profiles where id = $1', [U[3]]))[0];
+assert.deepEqual([Number(z.gold), z.stats.hands, z.league, z.settings.league, z.settings.sound], [100000, 0, 0, 0, 0], '설정 가운데 리그만 처음으로');
+assert.equal(Number(await one('select count(*) from public.games g join public.profiles p on p.id = g.user_id where g.user_id = $1 and g.ended_at > p.reset_at', [U[3]])), 0, '그 전의 기록은 보이지 않는다 (서버가 reset_at 뒤의 것만 보여 준다)');
+assert.equal(Number(await one('select count(*) from public.games where user_id = $1', [U[0]])), 1, '다른 사람의 기록은 그대로');
+assert.equal(Number(await one('select count(*) from public.friends')), fr, '친구는 그대로');
+assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { error: 'reset_wait' });
+console.log('  ok 처음부터 다시: 확인한 것만 지우고 하루 한 번');
+
+// 11) 개발자 도구: 개발자 계정만, 더하기·빼기·정하기, 바꾼 기록
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'add', 1000)`), { error: 'not_admin' });
+await db.query("update public.profiles set role = 'admin' where id = $1", [U[1]]);
+const g0 = await gold(0);
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'add', 5000)`), { ok: true, before: g0, after: g0 + 5000 });
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'sub', 99999999)`), { ok: true, before: g0 + 5000, after: 0 }, '빼기는 0 아래로 내려가지 않는다');
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'set', 777000)`), { ok: true, before: 0, after: 777000 });
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'boom', 1)`), { error: 'bad_amount' });
+assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'add', -1)`), { error: 'bad_amount' });
+assert.deepEqual((await q('select action, amount, gold_before, gold_after from public.admin_log order by id')).map((r) => [r.action, Number(r.amount), Number(r.gold_before), Number(r.gold_after)]),
+  [['add', 5000, g0, g0 + 5000], ['sub', 99999999, g0 + 5000, 0], ['set', 777000, 0, 777000]]);
+await as('authenticated', U[1]);
+assert.equal((await q('select * from public.admin_log')).length, 0, '기록은 서버만 읽는다');
+await as('postgres');
+console.log('  ok 개발자 도구: 개발자만 · 더하기·빼기·정하기 · 기록');
+console.log('DB 시험 통과');
+await db.close();

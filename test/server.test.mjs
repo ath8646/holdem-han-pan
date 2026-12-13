@@ -1,0 +1,381 @@
+// 서버 함수(Edge Function)를 가짜 Supabase 위에서 돌려 본다: 가입 → 매칭 → 무작위 플레이 → 나가기. 골드가 새지 않는지 확인한다.
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { writeFileSync } from 'node:fs';
+
+const root = new URL('..', import.meta.url).pathname;
+const out = await build({ entryPoints: [root + 'supabase/functions/holdem/index.ts'], bundle: true, format: 'esm', write: false, alias: { 'npm:@supabase/supabase-js@2.119.2': root + 'test/mock-supabase.mjs' }, logLevel: 'silent' });
+writeFileSync(root + 'test/.server.bundle.mjs', out.outputFiles[0].text);
+
+let handler; const pending = [];
+globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k' }[k]) }, serve: (h) => { handler = h; } };
+globalThis.EdgeRuntime = { waitUntil: (p) => pending.push(p) };
+await import(root + 'test/.server.bundle.mjs');
+const { db } = await import(root + 'test/mock-supabase.mjs');
+const settle = async () => { while (pending.length) await pending.shift(); };
+const call = async (tok, op, body) => {
+  const res = await handler(new Request('http://x', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) }));
+  const j = await res.json(); await settle(); return j;
+};
+
+assert.equal((await call('anon', 'check', { username: 'Ab' })).error, 'bad_username');
+assert.equal((await call('anon', 'check', { username: 'young' })).exists, false);
+assert.equal((await call('anon', 'signup', { username: 'young', password: '123' })).error, 'bad_password');
+const users = [];
+for (const u of ['young', 'mina', 'joon']) {
+  assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true);
+  const id = db.profiles.find((p) => p.username === u).id;
+  users.push({ u, id, tok: 'tok-' + id, room: null, seq: 0 });
+}
+assert.equal((await call('anon', 'signup', { username: 'young', password: 'secret1' })).error, 'taken');
+assert.equal((await call('anon', 'me', {})).error, 'auth');
+assert.equal((await call(users[0].tok, 'me', {})).profile.gold, 100000);
+assert.equal((await call(users[0].tok, 'match', { buyIn: 100 })).error, 'bad_buyin');
+console.log('  ok 가입·인증');
+
+const room0 = () => db.rooms[0];
+let r = await call(users[0].tok, 'match', { buyIn: 10000 });
+assert.ok(r.view && r.roomId, JSON.stringify(r));
+users[0].room = r.roomId;
+assert.equal(r.view.seats.filter(Boolean).length, 6);
+assert.ok(r.view.seats.every((x) => x.skin), '자리마다 캐릭터가 있어야 한다');
+assert.equal(r.code, null); assert.equal(room0().code ?? null, null);
+assert.ok(!JSON.stringify(r.view).includes('"bot"'), 'view leaks bot flag');
+assert.equal(db.profiles[0].gold, 90000);
+let room = db.rooms[0];
+assert.ok(room.state.hand, 'first hand should have started');
+const evs = db.room_events.filter((e) => e.room_id === room.id && !e.user_id);
+assert.ok(evs.length && !JSON.stringify(evs).includes('holes') && !JSON.stringify(evs).includes('"bot"'), 'events leak');
+assert.deepEqual(evs.map((e) => e.seq), evs.map((_, i) => i + 1), 'seq must be gapless');
+const mine = await call(users[0].tok, 'mine', { roomId: room.id });
+assert.equal(mine.cards.length, 2);
+console.log('  ok 매칭·첫 판·정보 가림');
+
+// 둘째 사람이 들어오면 같은 테이블로
+r = await call(users[1].tok, 'match', { buyIn: 9000 });
+assert.equal(r.roomId, room.id); users[1].room = r.roomId;
+const rng = (() => { let a = 5; return () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }; })();
+let acts = 0, hands = 0, joined3 = false;
+const seen = { raise: false, bet: false };
+for (let step = 0; step < 4000; step++) {
+  room = db.rooms.find((x) => x.id === users[0].room) || db.rooms[0];
+  if (!room) { // 모두 나가서 닫혔다: 다시 앉는다
+    for (const u of users) { const p = db.profiles.find((q) => q.id === u.id); if (p.gold < 8000) { await call(u.tok, 'free', {}); } }
+    r = await call(users[0].tok, 'match', { buyIn: 8000 }); users[0].room = r.roomId; continue;
+  }
+  const st = room.state, h = st.hand && !st.hand.done ? st.hand : null;
+  if (!h) {
+    // 사람이 모두 칩이 없거나 쉬는 중: 누군가 칩을 바꾼다
+    let moved = false;
+    for (const u of users) {
+      const i = st.seats.findIndex((s) => s && s.uid === u.id);
+      if (i < 0) continue;
+      const p = db.profiles.find((q) => q.id === u.id);
+      if (st.seats[i].stack < 100 || st.seats[i].out) {
+        if (p.gold < 8000) { const l = await call(u.tok, 'leave', { roomId: room.id }); assert.ok(l.gold >= 0); await call(u.tok, 'free', {}); moved = true; continue; }
+        const x = await call(u.tok, 'exchange', { roomId: room.id, target: 8000 });
+        assert.ok(!x.error, JSON.stringify(x)); moved = true;
+      }
+    }
+    if (!moved) { await call(users[0].tok, 'tick', { roomId: room.id }); if (step > 50 && !db.rooms.length) continue; }
+    continue;
+  }
+  const seat = h.toAct, s = st.seats[seat];
+  assert.ok(s && !s.bot, 'server should have driven bots already (toAct=' + seat + ')');
+  const u = users.find((x) => x.id === s.uid);
+  const x = rng();
+  if (!joined3 && step > 300) { joined3 = true; const fresh = db.rooms.length === 1 && !db.room_members.some((m) => m.user_id === users[2].id); r = await call(users[2].tok, 'match', { buyIn: 8000 }); users[2].room = r.roomId; assert.ok(r.roomId, JSON.stringify(r)); if (fresh) assert.equal(r.roomId, room.id, '테이블이 하나뿐이고 처음 앉는 사람이면 그 테이블로 가야 한다'); continue; }
+  if (x < 0.02) { room.state.deadline = 0; const t = await call(users[0].tok, 'tick', { roomId: room.id }); assert.ok(t.ok); acts++; continue; }
+  if (x < 0.03) { const l = await call(u.tok, 'leave', { roomId: room.id }); assert.ok(!l.error); u.room = null; continue; }
+  if (x < 0.035) { await call(u.tok, 'sitout', { roomId: room.id, on: true }); }
+  const a = x < 0.25 ? { type: 'fold' } : x < 0.75 ? { type: 'call' } : { type: 'raise', to: 200 + Math.floor(rng() * 40) * 100 };
+  const res = await call(u.tok, 'act', { roomId: room.id, action: a });
+  assert.ok(res.ok, JSON.stringify(res)); acts++;
+  if (!seen.raise || !seen.bet) { const txt = JSON.stringify(db.room_events.slice(-60).filter((e) => !e.user_id)); seen.raise = seen.raise || /"kind":"raise"/.test(txt); seen.bet = seen.bet || /"kind":"bet"/.test(txt); }
+  if (x > 0.9 && db.rooms.includes(room)) { // 차례가 아닌 사람의 행동은 거절해야 한다
+    const h2 = room.state.hand && !room.state.hand.done ? room.state.hand : null, now = h2 && room.state.seats[h2.toAct];
+    const wrong = users.find((y) => !(now && now.uid === y.id));
+    assert.ok((await call(wrong.tok, 'act', { roomId: room.id, action: { type: 'call' } })).error);
+  }
+  for (const y of users) if (!y.room && rng() < 0.3) { const p = db.profiles.find((q) => q.id === y.id); if (p.gold >= 8000) { const m = await call(y.tok, 'match', { buyIn: 8000 }); assert.ok(m.roomId, JSON.stringify(m)); y.room = m.roomId; } }
+  hands = Math.max(hands, room.state.handNo);
+}
+// 정리: 모두 나가면 테이블이 닫히고 골드로 다 돌아와야 한다
+for (const u of users) for (const m of db.room_members.filter((x) => x.user_id === u.id)) await call(u.tok, 'leave', { roomId: m.room_id });
+for (let i = 0; i < 40 && db.rooms.length; i++) { for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(users[0].tok, 'tick', { roomId: rm.id }); } }
+assert.equal(db.rooms.length, 0, 'rooms should close when every human left');
+const st = db.profiles.map((p) => p.stats.hands);
+console.log('   ', acts, 'human actions, 판수', st.join('/'), '골드', db.profiles.map((p) => p.gold).join('/'));
+assert.ok(st[0] > 20);
+assert.ok(seen.raise && seen.bet, '레이즈·베팅 이벤트가 공개 이벤트에 있어야 한다');
+console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘');
+
+// ───── 상점: 골드로 캐릭터 사기 ─────
+const mk = async (u) => { assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true); const id = db.profiles.find((p) => p.username === u).id; return { u, id, tok: 'tok-' + id }; };
+const prof = (x) => db.profiles.find((p) => p.id === x.id);
+const shopper = await mk('shopper');
+assert.equal((await call(shopper.tok, 'buy', { skin: 'dragon' })).error, 'bad_item');
+r = await call(shopper.tok, 'buy', { skin: 'cat' });
+assert.deepEqual([r.profile.gold, r.profile.skin, r.profile.skins], [80000, 'cat', ['potato', 'cat']]);
+assert.equal((await call(shopper.tok, 'buy', { skin: 'cat' })).error, 'owned');
+assert.equal((await call(shopper.tok, 'buy', { skin: 'robot' })).error, 'gold', '6,000만 골드 캐릭터는 처음 골드로 못 산다');
+prof({ id: shopper.id }).gold = 60_100_000; // 시험용: 골드를 넉넉히
+assert.equal((await call(shopper.tok, 'buy', { kind: 'skin', id: 'robot' })).profile.gold, 100000);
+assert.equal((await call(shopper.tok, 'buy', { skin: 'fox' })).error, 'gold');
+assert.equal((await call(shopper.tok, 'wear', { skin: 'fox' })).error, 'not_owned');
+assert.equal((await call(shopper.tok, 'wear', { skin: 'potato' })).ok, true);
+assert.equal((await call(shopper.tok, 'me', {})).profile.skin, 'potato');
+await call(shopper.tok, 'wear', { skin: 'robot' });
+// 세트(카드 + 칩 + 효과)
+assert.equal((await call(shopper.tok, 'buy', { kind: 'deck', id: 'nope' })).error, 'bad_item');
+r = await call(shopper.tok, 'buy', { kind: 'deck', id: 'crane' });
+assert.deepEqual([r.profile.gold, r.profile.deck, r.profile.decks], [70000, 'crane', ['classic', 'crane']]);
+assert.equal((await call(shopper.tok, 'buy', { kind: 'deck', id: 'crane' })).error, 'owned');
+assert.equal((await call(shopper.tok, 'wear', { kind: 'deck', id: 'hole' })).error, 'not_owned');
+assert.equal((await call(shopper.tok, 'wear', { kind: 'deck', id: 'classic' })).profile.deck, 'classic');
+assert.equal((await call(shopper.tok, 'wear', { kind: 'deck', id: 'crane' })).profile.deck, 'crane');
+r = await call(shopper.tok, 'match', { buyIn: 8000 });
+assert.equal(r.view.seats[r.view.you].skin, 'robot', '테이블에서 내 캐릭터가 보여야 한다');
+assert.equal(r.view.seats[r.view.you].set, 'crane', '내 세트(칩·효과)가 모두에게 보여야 한다');
+assert.ok(r.view.seats.every((x) => x && typeof x.set === 'string'), '모든 자리에 세트가 실린다 (AI 포함)');
+await call(shopper.tok, 'leave', { roomId: r.roomId });
+console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바꿔 쓰기·테이블에 반영');
+
+// ───── 친구 · 선물 ─────
+const [ann, ben, cho, dan] = [await mk('ann'), await mk('ben'), await mk('cho'), await mk('dan')];
+assert.equal((await call(ann.tok, 'friend_add', { username: 'nobody' })).error, 'no_user');
+assert.equal((await call(ann.tok, 'friend_add', { username: 'ann' })).error, 'self');
+assert.equal((await call(ann.tok, 'friend_add', { username: 'ben' })).state, 'out');
+assert.equal((await call(ann.tok, 'friend_add', { username: 'ben' })).error, 'already');
+assert.equal((await call(ann.tok, 'gift', { username: 'ben', amount: 1000 })).error, 'not_friend');
+assert.equal((await call(ann.tok, 'friend_accept', { username: 'ben' })).error, 'no_request', '보낸 사람이 스스로 수락할 수 없다');
+let fl = await call(ben.tok, 'friends', {});
+assert.deepEqual(fl.list, [{ name: 'ann', skin: 'potato', state: 'in', room: false }]);
+assert.deepEqual((await call(ann.tok, 'friends', {})).list.map((f) => f.state), ['out']);
+assert.equal((await call(ben.tok, 'friend_accept', { username: 'ann' })).ok, true);
+assert.equal((await call(cho.tok, 'friend_add', { username: 'ben' })).state, 'out');
+assert.equal((await call(ben.tok, 'friend_add', { username: 'cho' })).state, 'friend', '서로 요청하면 바로 친구가 된다');
+assert.equal((await call(dan.tok, 'friend_add', { username: 'ben' })).state, 'out');
+assert.equal((await call(ben.tok, 'friend_remove', { username: 'dan' })).ok, true);
+assert.equal((await call(dan.tok, 'friends', {})).list.length, 0, '거절하면 요청이 사라진다');
+assert.equal((await call(ann.tok, 'gift', { username: 'ben', amount: 1050 })).error, 'bad_amount');
+assert.equal((await call(ann.tok, 'gift', { username: 'ben', amount: 21000 })).error, 'bad_amount');
+assert.deepEqual(await call(ann.tok, 'gift', { username: 'ben', amount: 3000 }), { gold: 97000, left: 17000 });
+assert.deepEqual([prof(ann).gold, prof(ben).gold], [97000, 103000]);
+assert.equal((await call(ann.tok, 'gift', { username: 'ben', amount: 18000 })).error, 'cap_send');
+assert.equal((await call(ann.tok, 'friends', {})).gift.left, 17000);
+const fb = (await call(ann.tok, 'friends', {})).list.find((f) => f.name === 'ben');
+assert.deepEqual([fb.league, fb.stats.hands], [0, 0], '친구 목록에 최고 리그와 전적이 온다');
+assert.deepEqual(await call(cho.tok, 'gift', { username: 'ben', amount: 20000 }), { gold: 80000, left: 0 });
+assert.deepEqual(await call(ann.tok, 'gift', { username: 'ben', amount: 17000 }), { gold: 80000, left: 0 });
+assert.equal(prof(ben).gold, 140000);
+assert.equal((await call(dan.tok, 'friend_add', { username: 'ben' })).state, 'out'); await call(ben.tok, 'friend_accept', { username: 'dan' });
+assert.equal((await call(dan.tok, 'gift', { username: 'ben', amount: 1000 })).error, 'cap_recv', '받는 사람의 하루 한도');
+prof(dan).gold = 8400;
+assert.equal((await call(dan.tok, 'gift', { username: 'ann', amount: 1000 })).error, 'not_friend');
+await call(dan.tok, 'friend_add', { username: 'ann' }); await call(ann.tok, 'friend_accept', { username: 'dan' });
+assert.equal((await call(dan.tok, 'gift', { username: 'ann', amount: 1000 })).error, 'keep', '보낸 뒤에도 8,000 은 남아야 한다');
+prof(dan).gold = 100000;
+assert.equal((await call(ann.tok, 'friend_remove', { username: 'dan' })).ok, true);
+assert.equal((await call(dan.tok, 'gift', { username: 'ann', amount: 1000 })).error, 'not_friend', '친구를 끊으면 선물할 수 없다');
+console.log('  ok 친구: 요청·수락·거절·서로 요청·끊기 / 선물: 친구만·단위·보내는 한도·받는 한도·남길 골드');
+
+// ───── 친구 방: 코드로 만들고 들어오기 ─────
+assert.equal((await call(ann.tok, 'peek', { code: 'ZZZZZZ' })).error, 'no_room');
+r = await call(ann.tok, 'match', { buyIn: 10000, mode: 'create' });
+assert.match(r.code, /^[A-Z2-9]{6}$/); assert.equal(r.view.code, r.code);
+const priv = r.roomId, code = r.code;
+assert.equal(db.rooms.find((x) => x.id === priv).code, code);
+assert.ok(!JSON.stringify(db.room_events.filter((e) => e.room_id === priv)).includes(code), '방 코드는 이벤트로 흘리지 않는다');
+fl = await call(ben.tok, 'friends', {});
+assert.equal(fl.list.find((f) => f.name === 'ann').room, true, '친구가 방에 있으면 목록에 보인다');
+assert.equal((await call(dan.tok, 'peek', { username: 'ann' })).error, 'not_friend');
+assert.equal((await call(dan.tok, 'match', { buyIn: 8000, mode: 'friend', username: 'ann' })).error, 'not_friend');
+assert.equal(prof(dan).gold, 100000, '못 들어가면 골드가 빠지지 않는다');
+assert.deepEqual(await call(ben.tok, 'peek', { username: 'ann' }), { ok: true, league: 0 });
+r = await call(ben.tok, 'match', { buyIn: 9000, mode: 'friend', username: 'ann' });
+assert.equal(r.roomId, priv); assert.equal(r.code, code);
+{ const st = db.rooms.find((x) => x.id === priv).state; assert.ok(st.queue.some((q) => q.uid === ben.id && q.set === 'classic') || st.seats.some((x) => x && x.uid === ben.id && x.set === 'classic'), '기다리는 자리에도 세트가 실린다'); }
+r = await call(dan.tok, 'match', { buyIn: 8000, mode: 'code', code: code.toLowerCase() });
+assert.equal(r.roomId, priv, '코드를 알면 친구가 아니어도 들어온다');
+r = await call(shopper.tok, 'match', { buyIn: 8000 });
+assert.notEqual(r.roomId, priv, '아무나 만나는 매칭은 친구 방에 들어가지 않는다');
+await call(shopper.tok, 'leave', { roomId: r.roomId });
+assert.equal((await call(cho.tok, 'match', { buyIn: 8000, mode: 'code', code: 'ZZZZZZ' })).error, 'no_room');
+assert.equal(prof(cho).gold, 80000);
+for (const u of [ann, ben, dan]) await call(u.tok, 'leave', { roomId: priv });
+for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(ann.tok, 'tick', { roomId: rm.id }); }
+assert.equal(db.rooms.length, 0);
+console.log('  ok 친구 방: 만들기·친구 목록에서 들어가기·코드로 들어가기·공개 매칭과 분리');
+
+// ───── 골드 보존: 사람 여섯이 친구 방에서 무작위로 친다. AI 가 없는 동안에는 골드 + 칩의 합이 한 푼도 달라지면 안 된다 ─────
+const six = [];
+for (let i = 1; i <= 6; i++) six.push(await mk('six' + i));
+const poke = async (id) => { const rm = db.rooms.find((x) => x.id === id); if (!rm) return; rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(six[0].tok, 'tick', { roomId: id }); };
+// 여섯이 한 방에 모여, 처음에 섞여 있던 AI 가 다 빠질 때까지 접는다
+async function gather() {
+  const made = await call(six[0].tok, 'match', { buyIn: 10000, mode: 'create' });
+  const id = made.roomId, state = () => db.rooms.find((x) => x.id === id).state;
+  for (const u of six.slice(1)) assert.equal((await call(u.tok, 'match', { buyIn: 8000 + 1000 * six.indexOf(u), mode: 'code', code: made.code })).roomId, id);
+  assert.equal((await call(ann.tok, 'peek', { code: made.code })).error, 'room_full');
+  for (let i = 0; i < 80 && state().seats.some((x) => !x || x.bot); i++) {
+    const st = state(), t = st.hand && !st.hand.done ? st.hand.toAct : -1;
+    const u = t >= 0 && st.seats[t] && six.find((x) => x.id === st.seats[t].uid);
+    if (u) await call(u.tok, 'act', { roomId: id, action: { type: 'fold' } }); else await poke(id);
+  }
+  assert.ok(state().seats.every((x) => x && !x.bot), '사람이 다 오면 AI 는 자리를 비켜 준다');
+  return { id, state };
+}
+// 사람들의 골드 + 테이블에 있는 사람 칩. 판 중에는 그 판을 시작할 때의 칩으로 센다(먼저 일어난 사람이 팟에 두고 간 칩 포함).
+const worthOf = (state) => {
+  const st = state(), h = st.hand && !st.hand.done ? st.hand : null;
+  let s = six.reduce((a, u) => a + prof(u).gold, 0);
+  st.seats.forEach((x, i) => {
+    const p = h && h.players[i].inHand ? h.players[i] : null;
+    if (x && x.bot) return;
+    if (x) s += p ? p.start : x.stack; else if (p && p.gone) s += p.start - p.stack;
+  });
+  for (const w of st.queue) s += w.stack;
+  return s;
+};
+const ALL = 600000;
+assert.equal(six.reduce((a, u) => a + prof(u).gold, 0), ALL);
+
+let g6 = await gather();
+assert.equal(worthOf(g6.state), ALL);
+let sacts = 0, sx = 0, broke = false;
+for (let step = 0; step < 2500 && !broke; step++) {
+  const st = g6.state(), h = st.hand && !st.hand.done ? st.hand : null;
+  assert.ok(st.seats.every((x) => x && !x.bot));
+  for (const [i, x] of st.seats.entries()) {
+    if (x.stack >= 100 || (h && h.players[i].inHand)) continue;
+    const u = six.find((y) => y.id === x.uid);
+    if (prof(u).gold < 8000) { broke = true; break; } // 골드까지 다 잃은 사람이 나오면 멈춘다 (빈자리에 AI 가 오면 합이 달라지니까)
+    const e = await call(u.tok, 'exchange', { roomId: g6.id, target: Math.min(8000 + 1000 * Math.floor(rng() * 5), Math.floor(prof(u).gold / 100) * 100) });
+    assert.ok(!e.error, JSON.stringify(e)); sx++;
+  }
+  if (broke) break;
+  assert.equal(worthOf(g6.state), ALL, 'step ' + step + ': 골드와 칩의 합이 달라졌다');
+  if (!h) { await poke(g6.id); continue; }
+  const u = six.find((y) => y.id === st.seats[h.toAct].uid), x = rng();
+  const a = x < 0.22 ? { type: 'fold' } : x < 0.7 ? { type: 'call' } : x < 0.96 ? { type: 'raise', to: 200 + Math.floor(rng() * 30) * 100 } : { type: 'raise', to: 999999 };
+  assert.ok((await call(u.tok, 'act', { roomId: g6.id, action: a })).ok); sacts++;
+}
+assert.equal(worthOf(g6.state), ALL);
+const hands6 = g6.state().handNo;
+// 모두 쉬겠다고 한 뒤(새 판이 안 시작된다) 판이 끝나면 일어난다: 처음 골드 합이 그대로 돌아와야 한다
+for (const u of six) await call(u.tok, 'sitout', { roomId: g6.id, on: true });
+for (let i = 0; i < 200 && g6.state().hand && !g6.state().hand.done; i++) {
+  const st = g6.state(), u = six.find((y) => y.id === st.seats[st.hand.toAct].uid);
+  await call(u.tok, 'act', { roomId: g6.id, action: { type: 'fold' } });
+}
+assert.ok(!(g6.state().hand && !g6.state().hand.done), '모두 쉬면 새 판이 시작되지 않는다');
+for (const u of six) await call(u.tok, 'leave', { roomId: g6.id });
+for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) await poke(rm.id);
+assert.equal(db.rooms.length, 0);
+assert.equal(six.reduce((a, u) => a + prof(u).gold, 0), ALL, '모두 일어나면 처음 골드 합 그대로여야 한다');
+console.log('   ', sacts, 'actions,', hands6, '판,', sx, '번 칩 교환 · 골드 합 600,000 유지');
+
+// 판 도중에 일어나기: 접은 사람은 바로, 아직 안 접은 사람은 판이 끝난 뒤 칩을 돌려받는다. AI 가 빈자리에 오기 전까지 합이 그대로여야 한다.
+let midLeaves = 0;
+for (let round = 0; round < 8; round++) {
+  for (const u of six) prof(u).gold = 40000; // 시험용: 골드를 고르게 다시 맞춘다
+  const base = six.reduce((a, u) => a + prof(u).gold, 0);
+  g6 = await gather();
+  assert.equal(worthOf(g6.state), base);
+  // 몇 수 진행한 뒤 아무나 일어난다
+  for (let k = 0; k < 3 + Math.floor(rng() * 8); k++) {
+    const st = g6.state(), h = st.hand && !st.hand.done ? st.hand : null;
+    if (!h) { await poke(g6.id); continue; }
+    const u = six.find((y) => y.id === st.seats[h.toAct].uid), x = rng();
+    await call(u.tok, 'act', { roomId: g6.id, action: x < 0.3 ? { type: 'fold' } : x < 0.8 ? { type: 'call' } : { type: 'raise', to: 200 + Math.floor(rng() * 20) * 100 } });
+  }
+  const order = six.slice().sort(() => rng() - 0.5);
+  let pure = true;
+  for (const u of order) {
+    await call(u.tok, 'leave', { roomId: g6.id });
+    const rm = db.rooms.find((x) => x.id === g6.id);
+    if (!rm) break;
+    if (rm.state.seats.some((x) => x && x.bot)) pure = false; // AI 가 앉았다: 이제부터는 AI 와 칩이 오가니 합을 비교할 수 없다
+    if (pure) { assert.equal(worthOf(g6.state), base, 'round ' + round + ': 일어나는 중에 합이 달라졌다'); midLeaves++; }
+  }
+  for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) await poke(rm.id);
+  assert.equal(db.rooms.length, 0);
+  assert.equal(db.room_members.length, 0, '자리 기록이 남으면 안 된다');
+}
+assert.ok(midLeaves >= 8, '판 도중 일어나기를 충분히 확인하지 못했다: ' + midLeaves);
+console.log('   ', '판 도중 일어나기', midLeaves, '번 확인');
+console.log('  ok 골드 보존: 사람 여섯의 친구 방에서 한 푼도 새지 않음');
+
+// ───── 리그 · 경기 기록 · 아이디 바꾸기 · 처음부터 다시 · 개발자 도구 ─────
+const lea = await mk('lea'), kim = await mk('kim');
+const poke2 = async (id) => { const rm = db.rooms.find((x) => x.id === id); if (!rm) return; rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(lea.tok, 'tick', { roomId: id }); };
+assert.equal((await call(lea.tok, 'match', { buyIn: 40000, league: 1 })).error, 'league_locked', '실버는 골드 30만부터');
+assert.equal((await call(lea.tok, 'match', { buyIn: 5000, league: 0 })).error, 'bad_buyin', '브론즈는 8,000 칩부터');
+assert.equal((await call(lea.tok, 'match', { buyIn: 30000, league: 0 })).error, 'bad_buyin', '브론즈는 20,000 칩까지');
+prof(lea).gold = 400000;
+let me2 = (await call(lea.tok, 'me', {})).profile;
+assert.equal(me2.league, 1, '골드가 모이면 실버가 열린다');
+assert.equal(prof(lea).league, 1, '열린 리그를 적어 둔다');
+r = await call(lea.tok, 'match', { buyIn: 40000, league: 1 });
+assert.ok(r.roomId, JSON.stringify(r));
+assert.deepEqual([r.view.league, r.view.unit, r.view.sb, r.view.bb, r.view.minBuy, r.view.maxBuy], [1, 500, 500, 1000, 40000, 150000]);
+assert.equal(db.rooms.find((x) => x.id === r.roomId).league, 1);
+const silver = r.roomId;
+// 몇 판 치고 일어난다 (내 차례면 콜)
+for (let i = 0; i < 300 && db.rooms.find((x) => x.id === silver).state.handNo < 4; i++) {
+  const st = db.rooms.find((x) => x.id === silver).state, h = st.hand && !st.hand.done ? st.hand : null;
+  if (h && st.seats[h.toAct] && st.seats[h.toAct].uid === lea.id) await call(lea.tok, 'act', { roomId: silver, action: { type: 'call' } }); else await poke2(silver);
+}
+// 브론즈의 kim 은 실버 방에 코드로도 못 들어간다
+const sv = db.rooms.find((x) => x.id === silver);
+sv.code = 'SILV22'; sv.state.code = 'SILV22';
+assert.equal((await call(kim.tok, 'peek', { code: 'SILV22' })).error, 'league_locked');
+assert.equal((await call(kim.tok, 'match', { buyIn: 8000, mode: 'code', code: 'SILV22' })).error, 'league_locked');
+assert.equal(prof(kim).gold, 100000);
+sv.code = null; sv.state.code = null;
+assert.equal((await call(lea.tok, 'rename', { username: 'lea2' })).error, 'in_room', '앉아 있는 동안에는 아이디를 못 바꾼다');
+assert.equal((await call(lea.tok, 'reset', {})).error, 'in_room');
+const left = await call(lea.tok, 'leave', { roomId: silver });
+assert.equal(left.profile.league, 1, '골드가 줄어도 열린 리그는 그대로');
+const hist = await call(lea.tok, 'history', {});
+assert.ok(hist.list.length >= 1, JSON.stringify(hist));
+assert.equal(hist.list[0].league, 1); assert.ok(hist.list[0].hands >= 1);
+assert.equal(hist.list[0].net, prof(lea).gold - 400000, '기록의 결과 = 골드 변화');
+assert.equal((await call(kim.tok, 'history', {})).list.length, 0, '남의 기록은 안 보인다');
+console.log('  ok 리그: 열리는 조건·바이인·같은 리그끼리·친구 방도 리그 제한 / 경기 기록');
+
+// 아이디 바꾸기: 로그인 주소는 그대로라 새 아이디로 들어갈 수 있다
+const mail0 = (await call('anon', 'check', { username: 'lea' })).email;
+assert.equal((await call(lea.tok, 'rename', { username: 'kim' })).error, 'taken');
+assert.equal((await call(lea.tok, 'rename', { username: 'Lea!' })).error, 'bad_username');
+assert.equal((await call(lea.tok, 'rename', { username: 'lea' })).error, 'same');
+assert.equal((await call(lea.tok, 'rename', { username: 'sunny' })).profile.name, 'sunny');
+assert.deepEqual(await call('anon', 'check', { username: 'sunny' }), { exists: true, email: mail0 }, '새 아이디로 같은 계정에 들어간다');
+assert.equal((await call('anon', 'check', { username: 'lea' })).exists, false, '예전 아이디는 비워진다');
+assert.equal((await call(lea.tok, 'rename', { username: 'sunny2' })).error, 'rename_wait', '7일에 한 번');
+assert.ok(!mail0.includes('lea'), '로그인 주소에 아이디가 드러나지 않는다');
+console.log('  ok 아이디 바꾸기: 이미 있는 아이디·형식·7일 제한 / 로그인은 그대로');
+
+// 처음부터 다시
+r = await call(lea.tok, 'reset', {});
+assert.deepEqual([r.profile.gold, r.profile.league, r.profile.stats.hands, r.profile.skin], [100000, 0, 0, 'potato']);
+assert.equal((await call(lea.tok, 'history', {})).list.length, 0);
+assert.equal((await call(lea.tok, 'reset', {})).error, 'reset_wait', '하루에 한 번');
+console.log('  ok 처음부터 다시: 골드·리그·전적·기록 / 하루 한 번');
+
+// 개발자 도구
+assert.equal((await call(kim.tok, 'admin_find', { username: 'sunny' })).error, 'not_admin');
+assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 1000 })).error, 'not_admin');
+prof(kim).role = 'admin'; // 운영자가 SQL 로 개발자 계정을 정한다
+assert.equal((await call(kim.tok, 'me', {})).profile.role, 'admin');
+assert.deepEqual(await call(kim.tok, 'admin_find', { username: 'sunny' }), { name: 'sunny', gold: 100000, league: 0, stats: { hands: 0, wins: 0, big: 0, bestName: '' } });
+assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 250000 }), { before: 100000, after: 350000 });
+assert.equal((await call(lea.tok, 'me', {})).profile.league, 1, '골드를 받아 리그가 열린다');
+assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'sub', amount: 999999999 }), { before: 350000, after: 0 });
+assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'set', amount: 50000 }), { before: 0, after: 50000 });
+assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 0 })).error, 'bad_amount');
+assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 1.5 })).error, 'bad_amount');
+assert.equal((await call(kim.tok, 'admin_gold', { username: 'nobody', mode: 'add', amount: 1 })).error, 'no_user');
+assert.equal(db.admin_log.length, 3, '바꾼 내용은 모두 기록된다');
+console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기·정하기 · 기록');

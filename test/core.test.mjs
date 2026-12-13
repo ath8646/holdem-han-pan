@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import * as E from '../src/core/engine.js';
+import * as R from '../src/core/room.js';
+import { STYLES, preflopPct, decide } from '../src/core/bots.js';
+import { LEAGUES, rankFor } from '../src/core/leagues.js';
+import { SKINS, DECKS } from '../src/core/skins.js';
+
+const C = (s) => s.trim().split(/\s+/).map((x) => (E.RANKS.indexOf(x[0]) << 2) | 'shdc'.indexOf(x[1]));
+const cat = (s) => E.decode(E.evaluate(C(s))).cat;
+let n = 0;
+const ok = (name) => { n++; console.log('  ok', name); };
+
+// 1. 족보
+assert.equal(E.handName(E.evaluate(C('As Ks Qs Js Ts 2d 3c'))), '로열 플러시');
+assert.equal(cat('9h 8h 7h 6h 5h As Ad'), 8);
+assert.equal(cat('5h 4h 3h 2h Ah Ks Kd'), 8);
+assert.equal(E.decode(E.evaluate(C('5h 4h 3h 2h Ah Ks Kd'))).t[0], 5);
+assert.equal(cat('9h 9s 9d 9c 5h As Ad'), 7);
+assert.equal(cat('9h 9s 9d 5c 5h As Ad'), 6);
+assert.deepEqual(E.decode(E.evaluate(C('9h 9s 9d 5c 5h As Ad'))).t.slice(0, 2), [9, 14]);
+assert.deepEqual(E.decode(E.evaluate(C('9h 9s 9d Ac 5h As Ad'))).t.slice(0, 2), [14, 9]);
+assert.equal(cat('2h 9h Kh 5h Jh As Ad'), 5);
+assert.equal(cat('2h 3s 4d 5c Ah Ks Kd'), 4);
+assert.equal(cat('Th Js Qd Kc Ah 2s 2d'), 4);
+assert.equal(cat('Th Ts Td Kc Ah 2s 3d'), 3);
+assert.equal(cat('Th Ts Kd Kc Ah 2s 2d'), 2);
+assert.deepEqual(E.decode(E.evaluate(C('Th Ts Kd Kc Ah 2s 2d'))).t.slice(0, 3), [13, 10, 14]);
+assert.equal(cat('Th Ts 4d Kc Ah 2s 3d'), 1);
+assert.equal(cat('Th 8s 4d Kc Ah 2s 3d'), 0);
+assert.ok(E.evaluate(C('As Ad Kh Qc 7s 3d 2c')) > E.evaluate(C('As Ad Kh Jc 7s 3d 2c')));
+assert.equal(E.evaluate(C('As Kd Qh Jc Ts 3d 2c')), E.evaluate(C('Ah Kc Qd Js Th 4d 4c')));
+assert.deepEqual(E.best5(C('5h 4h 3h 2h Ah Ks Kd'), E.evaluate(C('5h 4h 3h 2h Ah Ks Kd'))).sort(), C('5h 4h 3h 2h Ah').sort());
+assert.equal(E.best5(C('Th Ts Kd Kc Ah 2s 2d'), E.evaluate(C('Th Ts Kd Kc Ah 2s 2d'))).length, 5);
+ok('족보 기본');
+
+// 2. 7장 판정을 "5장 21가지 전부 따져 보기"와 비교
+function eval5(cs) {
+  const r = cs.map(E.rankOf).sort((a, b) => b - a);
+  const flush = cs.every((c) => E.suitOf(c) === E.suitOf(cs[0]));
+  const uniq = [...new Set(r)];
+  let sh = 0;
+  if (uniq.length === 5) { if (r[0] - r[4] === 4) sh = r[0]; else if (r[0] === 14 && r[1] === 5) sh = 5; }
+  const cnt = {}; for (const x of r) cnt[x] = (cnt[x] || 0) + 1;
+  const g = Object.entries(cnt).map(([k, v]) => [v, +k]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const P = [1, 15, 225, 3375, 50625, 759375];
+  const pk = (c, t) => c * P[5] + t.reduce((s, v, i) => s + v * P[4 - i], 0);
+  if (flush && sh) return pk(8, [sh]);
+  if (g[0][0] === 4) return pk(7, [g[0][1], g[1][1]]);
+  if (g[0][0] === 3 && g[1][0] === 2) return pk(6, [g[0][1], g[1][1]]);
+  if (flush) return pk(5, r);
+  if (sh) return pk(4, [sh]);
+  if (g[0][0] === 3) return pk(3, [g[0][1], g[1][1], g[2][1]]);
+  if (g[0][0] === 2 && g[1][0] === 2) return pk(2, [g[0][1], g[1][1], g[2][1]]);
+  if (g[0][0] === 2) return pk(1, [g[0][1], g[1][1], g[2][1], g[3][1]]);
+  return pk(0, r);
+}
+{
+  const rng = E.rng32(7);
+  for (let it = 0; it < 60000; it++) {
+    const d = E.shuffle(E.newDeck(), rng).slice(0, 7);
+    let best = 0;
+    for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) { const s = eval5(d.filter((_, i) => i !== a && i !== b)); if (s > best) best = s; }
+    const got = E.evaluate(d);
+    assert.equal(got, best, 'mismatch ' + d);
+    const b5 = E.best5(d, got);
+    assert.equal(b5.length, 5); assert.equal(eval5(b5), got);
+  }
+  ok('7장 판정 = 21가지 전수 비교 (60,000판)');
+}
+
+// 3. 사이드팟
+const deckFor = (pops) => C(pops).reverse();
+{
+  // 자리 0(버튼, 100) 1(SB, 300) 2(BB, 1000). 딜 순서 1,2,0
+  const deck = deckFor('Kh Qh Ah  Kd Qd Ad  2c  7s 8d 2h  3c  9c  4c  3s');
+  const { hand: h, events } = E.startHand({ n: 3, seats: [{ seat: 0, stack: 100 }, { seat: 1, stack: 300 }, { seat: 2, stack: 1000 }], button: -1, sb: 25, bb: 50, unit: 25, handNo: 1 }, null, deck);
+  assert.equal(h.button, 0); assert.equal(h.toAct, 0);
+  E.act(h, { type: 'raise', to: 100 });
+  E.act(h, { type: 'raise', to: 300 });
+  const ev = E.act(h, { type: 'call' });
+  assert.ok(h.done);
+  const aw = ev.find((e) => e.t === 'award');
+  assert.equal(aw.pots.length, 2);
+  assert.deepEqual(aw.pots.map((p) => p.amount), [300, 400]);
+  assert.deepEqual(h.players.map((p) => p.stack), [300, 400, 700]);
+  assert.ok(ev.some((e) => e.t === 'reveal'));
+  ok('사이드팟 (올인 셋)');
+}
+{
+  // 스플릿 + 남는 칩: SB 폴드, 나머지 둘이 보드로 비김
+  const deck = deckFor('2c 3d 4h  7c 8d 9h  5c  As Ks Qs  5d  Js  5h  Ts');
+  const { hand: h } = E.startHand({ n: 3, seats: [{ seat: 0, stack: 500 }, { seat: 1, stack: 500 }, { seat: 2, stack: 500 }], button: -1, sb: 25, bb: 50, unit: 25, handNo: 1 }, null, deck);
+  E.act(h, { type: 'call' }); E.act(h, { type: 'fold' }); E.act(h, { type: 'check' });
+  let ev;
+  for (let i = 0; i < 6 && !h.done; i++) ev = E.act(h, { type: 'check' });
+  assert.ok(h.done);
+  const aw = ev.find((e) => e.t === 'award');
+  assert.equal(aw.pots[0].amount, 125);
+  assert.deepEqual(h.players.map((p) => p.stack), [500, 475, 525]); // 남는 칩은 버튼 왼쪽에서 가장 가까운 승자에게
+  ok('스플릿과 남는 칩');
+}
+{
+  // 덜 찬 올인은 다시 올릴 권리를 열지 않는다
+  const { hand: h } = E.startHand({ n: 4, seats: [{ seat: 0, stack: 1000 }, { seat: 1, stack: 200 }, { seat: 2, stack: 1000 }, { seat: 3, stack: 1000 }], button: -1, sb: 25, bb: 50, unit: 25, handNo: 1 }, E.rng32(3));
+  assert.equal(h.toAct, 3);
+  E.act(h, { type: 'raise', to: 150 });
+  E.act(h, { type: 'call' });
+  E.act(h, { type: 'raise', to: 200 });
+  E.act(h, { type: 'fold' });
+  assert.equal(h.toAct, 3);
+  let L = E.legal(h);
+  assert.equal(L.canRaise, false); assert.equal(L.toCall, 50);
+  E.act(h, { type: 'raise', to: 600 }); // 콜로 바뀌어야 한다
+  assert.equal(h.players[3].bet + h.players[3].total - h.players[3].bet, 200);
+  ok('덜 찬 올인 뒤 재레이즈 금지');
+}
+{
+  // 숏 BB: 남은 한 명은 받을 게 없으면 바로 진행, 남는 칩은 돌려받는다
+  const { hand: h, events } = E.startHand({ n: 2, seats: [{ seat: 0, stack: 1000 }, { seat: 1, stack: 10 }], button: -1, sb: 25, bb: 50, unit: 5, handNo: 1 }, E.rng32(5));
+  assert.ok(h.done);
+  assert.ok(events.some((e) => e.t === 'refund' && e.amount === 15));
+  assert.equal(h.players[0].stack + h.players[1].stack, 1010);
+  ok('숏 블라인드 자동 진행');
+}
+
+// 4. 방 단위 무작위 대전: 사람(무작위 행동) + AI. 칩 총량·규칙·종료를 매 순간 확인한다.
+{
+  const rng = E.rng32(99);
+  let bank = 0, injected = 0, hands = 0, acts = 0, names = 0;
+  const room = R.createRoom('t');
+  const gold = { a: 120000, b: 120000, c: 120000 };
+  const BUY = R.RULES.minBuy;
+  const total = () => room.seats.reduce((s, x) => s + (x ? x.stack : 0), 0) + room.queue.reduce((s, q) => s + q.stack, 0);
+  const ctx = { rng, name: () => 'bot' + (++names) };
+  const credit = (cs) => { for (const c of cs) { gold[c.uid] += c.amount; } };
+  const sitIn = (uid) => {
+    if (gold[uid] < BUY) gold[uid] += BUY * 10;
+    const before = room.seats.map((s) => (s ? s.stack : 0));
+    const r = R.join(room, { uid, name: uid, stack: BUY });
+    if (r && !r.already) {
+      gold[uid] -= BUY;
+      for (const e of r.events) if (e.t === 'leave') botOut += before[e.seat];
+    }
+  };
+  let botOut = 0;
+  const botTotal = () => room.seats.reduce((s, x) => s + (x && x.bot ? x.stack : 0), 0);
+  sitIn('a');
+  const stat = STYLES.map(() => ({ h: 0, vpip: 0, pfr: 0 }));
+  for (let loop = 0; loop < 2500; loop++) {
+    const b0 = botTotal();
+    const h0 = total();
+    const m = R.maintain(room, ctx);
+    credit(m.credits);
+    // 봇 보충/신규 봇으로 늘어난 칩은 따로 센다
+    injected += total() + m.credits.reduce((s, c) => s + c.amount, 0) - h0;
+    if (m.dead) { sitIn('a'); continue; }
+    for (const u of ['b', 'c']) if (R.seatOf(room, u) < 0 && rng() < 0.2) sitIn(u);
+    for (const u of ['a', 'b', 'c']) { const i = R.seatOf(room, u); if (i >= 0 && room.seats[i].stack < room.bb && gold[u] >= BUY) { const r = R.setStack(room, u, BUY); if (r) gold[u] -= r.delta; } }
+    const before = total();
+    let ev = R.begin(room, rng);
+    if (!ev.length) continue;
+    hands++;
+    const h = room.hand;
+    const startSum = h.players.reduce((s, p) => s + p.stack + p.total, 0);
+    const masked = R.mask(ev, 0, null);
+    assert.ok(!JSON.stringify(masked).includes('holes'));
+    let sawRaise = false;
+    const vp = new Set(), pr = new Set();
+    for (let k = 0; R.active(room); k++) {
+      assert.ok(k < 400, 'hand does not end');
+      const seat = R.toAct(room), s = room.seats[seat], L = E.legal(h);
+      assert.ok(L.toCall >= 0 && L.toCall <= h.players[seat].stack);
+      assert.ok(L.minTo <= L.maxTo);
+      let a;
+      if (R.autoSeat(room) >= 0) a = R.botAction(room, seat, rng, { iters: 30 });
+      else {
+        const x = rng();
+        a = x < 0.25 ? { type: 'fold' } : x < 0.7 ? { type: 'call' } : { type: 'raise', to: L.minTo + Math.floor(rng() * 8) * room.bb * (rng() < 0.2 ? 20 : 1) };
+        if (rng() < 0.01) R.leave(room, s.uid);
+        if (rng() < 0.02) { ev = R.timeout(room); acts++; continue; }
+      }
+      if (h.street === 0 && s && s.bot) { if (a.type === 'call' || a.type === 'raise') vp.add(seat); if (a.type === 'raise') pr.add(seat); }
+      ev = R.action(room, seat, a); acts++;
+      assert.ok(ev, 'action rejected');
+      if (ev[0].kind === 'raise' || ev[0].kind === 'bet') assert.equal(R.mask(ev, -1, null)[0].kind, ev[0].kind, '레이즈 이벤트가 가려지면 안 된다');
+      const sum = h.players.reduce((t, p) => t + p.stack + p.bet, 0) + h.pot;
+      assert.equal(sum, startSum, 'chips leaked mid-hand');
+      for (const p of h.players) { assert.ok(p.stack >= 0 && p.bet >= 0); assert.equal(p.stack % room.unit, 0); }
+      if (!h.done) assert.equal(ev[ev.length - 1].t, 'turn');
+    }
+    h.players.forEach((p) => { const s = room.seats[p.seat]; if (p.inHand && s && s.bot) { const st = stat[s.style]; st.h++; if (vp.has(p.seat)) st.vpip++; if (pr.has(p.seat)) st.pfr++; } });
+    // 판 도중에 나간 사람의 칩은 hand 안에 남아 있다가 자리 제거와 함께 빠진다
+    const gone = h.players.reduce((s, p) => s + (p.inHand && !room.seats[p.seat] ? p.stack : 0), 0);
+    assert.equal(total() + gone, before, 'chips changed across a hand');
+    bank += gone;
+    const sm = R.summarize(h, ev);
+    assert.equal(Object.values(sm).reduce((s, x) => s + x.net, 0), 0);
+  }
+  console.log('   ', hands, 'hands,', acts, 'actions; AI 참여율/레이즈율:', STYLES.map((s, i) => `${s.key} ${(100 * stat[i].vpip / stat[i].h).toFixed(0)}/${(100 * stat[i].pfr / stat[i].h).toFixed(0)}`).join('  '));
+  ok('무작위 대전: 칩 보존·규칙·종료');
+}
+
+// 5. AI 끼리만: 성향별 성적 (참고용)
+{
+  const rng = E.rng32(5);
+  const room = R.createRoom('b');
+  const DEEP = room.bb * 100;
+  STYLES.forEach((s, i) => R.addBot(room, s.key, i, DEEP));
+  R.addBot(room, 'tag2', 1, DEEP);
+  const net = [0, 0, 0, 0, 0, 0];
+  let sd = 0, hands = 0;
+  for (let i = 0; i < 4000; i++) {
+    room.seats.forEach((s) => { s.stack = DEEP; });
+    room.hand = null;
+    let ev = R.begin(room, rng); hands++;
+    while (R.active(room)) { const seat = R.toAct(room); ev = R.action(room, seat, R.botAction(room, seat, rng, { iters: 60 })); }
+    if (ev.some((e) => e.t === 'showdown')) sd++;
+    room.seats.forEach((s, k) => { net[k] += s.stack - DEEP; });
+  }
+  console.log('    쇼다운 비율', (100 * sd / hands).toFixed(0) + '%', '· 100판당 BB:', room.seats.map((s, k) => `${s.name} ${(net[k] / room.bb / hands * 100).toFixed(1)}`).join('  '));
+  assert.equal(net.reduce((a, b) => a + b, 0), 0);
+  assert.ok(preflopPct(C('As Ad')) === 1 && preflopPct(C('7s 2d')) < 0.05);
+  ok('AI 대전');
+}
+
+// 6. 리그: 칩 값·바이인이 리그마다 커지고, AI 는 리그가 올라가도 조금씩만 나아진다
+{
+  assert.deepEqual(LEAGUES.map((l) => l.unit), [100, 500, 1000, 5000, 10000, 50000]);
+  assert.deepEqual([R.RULES.unit, R.RULES.sb, R.RULES.bb, R.RULES.minBuy, R.RULES.maxBuy], [100, 100, 200, 8000, 20000]);
+  LEAGUES.forEach((l, i) => {
+    assert.ok(l.minBuy % l.unit === 0 && l.maxBuy % l.unit === 0 && l.maxBuy > l.minBuy);
+    if (i) { assert.ok(l.maxBuy / l.bb > LEAGUES[i - 1].maxBuy / LEAGUES[i - 1].bb, '위 리그일수록 블라인드 대비로도 더 많이 가져간다'); assert.ok(l.entry > LEAGUES[i - 1].maxBuy); assert.ok(l.bot.noise < LEAGUES[i - 1].bot.noise); }
+  });
+  assert.deepEqual([rankFor(0, 0), rankFor(299999, 0), rankFor(300000, 0), rankFor(5e9, 0), rankFor(0, 3)], [0, 0, 1, 5, 3], '골드로 열리고, 열린 리그는 닫히지 않는다');
+  assert.ok(LEAGUES.every((l, i) => !i || l.unit / LEAGUES[i - 1].unit <= 5), '리그 사이에 칩 값이 다섯 배 넘게 뛰지 않는다');
+  // AI 세기는 구조로 정한다: 위 리그일수록 엉뚱한 수(noise)가 줄고, 막 따라가거나 막 지르는 성향(bear·fire)의 비중이 줄고, 계산이 꼼꼼해진다
+  const weak = (l) => (l.bot.w[3] + l.bot.w[4]) / l.bot.w.reduce((a, b) => a + b, 0);
+  LEAGUES.forEach((l, i) => { if (i) { assert.ok(weak(l) <= weak(LEAGUES[i - 1]) && l.bot.iters >= LEAGUES[i - 1].bot.iters); } });
+  assert.ok(weak(LEAGUES[0]) - weak(LEAGUES[5]) > 0.2, '리그 사이의 차이가 느껴져야 한다');
+  // 판으로도 확인한다. 기준 플레이어(tag 성향, 실수 없음) 한 명이 리그 AI 다섯과 친다. 200판마다 AI 를 새로 뽑는다.
+  const vs = (lg, play, N, seed) => {
+    const rng = E.rng32(seed);
+    let net = 0, room;
+    for (let i = 0; i < N; i++) {
+      if (i % 200 === 0) { room = R.createRoom('lg', { league: lg }); R.join(room, { uid: 'h', name: 'h', stack: room.bb * 100 }); R.maintain(room, { rng, name: () => 'b' }); }
+      room.seats.forEach((x) => { x.stack = room.bb * 100; });
+      room.hand = null;
+      R.begin(room, rng);
+      while (R.active(room)) { const seat = R.toAct(room); R.action(room, seat, room.seats[seat].bot ? R.botAction(room, seat, rng, { iters: 40 }) : play(room.hand, seat, E.legal(room.hand), rng)); }
+      net += room.seats[R.seatOf(room, 'h')].stack - room.bb * 100;
+    }
+    return (net / room.bb / N) * 100;
+  };
+  {
+    const room = R.createRoom('lg5', { league: 5 });
+    assert.equal(room.league, 5); assert.equal(room.unit, LEAGUES[5].unit);
+    R.join(room, { uid: 'h', name: 'h', stack: room.bb * 100 });
+    R.maintain(room, { rng: E.rng32(3), name: () => 'b' });
+    assert.ok(room.seats.every((x) => x && x.stack % room.unit === 0 && (x.uid || (x.stack >= room.botBuy * 0.69 && x.stack <= room.botBuy * 1.31))));
+  }
+  // 멍청하지 않다: 무조건 따라가기·무조건 올리기 같은 뻔한 전략은 가장 낮은 리그에서도 크게 진다
+  const station = vs(0, (h, s, L) => (L.canCheck ? { type: 'check' } : { type: 'call' }), 3000, 21);
+  const raiser = vs(0, (h, s, L) => (L.canRaise ? { type: 'raise', to: Math.min(L.maxTo, L.minTo + h.bb * 2) } : L.canCheck ? { type: 'check' } : { type: 'call' }), 3000, 22);
+  // 너무 세지 않다: 가장 높은 리그에서도 탄탄한 플레이어가 크게 지지 않는다 (마스터 AI 는 실력 있는 취미 플레이어 수준)
+  const solid = vs(5, (h, s, L, rng) => decide(h, s, STYLES[1], rng, { iters: 40 }), 6000, 23);
+  console.log('    브론즈에서 100판당 BB: 무조건 콜', station.toFixed(0), '· 무조건 레이즈', raiser.toFixed(0), '/ 마스터에서 탄탄한 플레이어', solid.toFixed(0));
+  assert.ok(station < -300 && raiser < -300, '뻔한 전략에 지면 안 된다');
+  assert.ok(solid > -30, '마스터 AI 가 너무 세면 안 된다');
+  ok('리그: 칩 값·바이인·승급 / AI 는 보통 사람 수준에서 조금씩 단단해짐');
+}
+
+// 7. 캐릭터의 카드 운: 가장 비싼 캐릭터도 시작 패가 아주 조금 좋아질 뿐이고, 카드는 한 장도 늘거나 겹치지 않는다
+{
+  const rng = E.rng32(21);
+  const room = R.createRoom('luck');
+  R.join(room, { uid: 'lucky', name: 'lucky', skin: 'robot', stack: 20000 });
+  R.join(room, { uid: 'plain', name: 'plain', skin: 'potato', stack: 20000 });
+  R.addBot(room, 'bot', 1, 20000, 'robot');
+  const sum = [0, 0, 0];
+  const N = 60000;
+  for (let i = 0; i < N; i++) {
+    room.seats.forEach((x) => { if (x) x.stack = 20000; });
+    room.hand = null;
+    const ev = R.begin(room, rng), h = room.hand, deal = ev.find((e) => e.t === 'deal');
+    const all = h.deck.concat(...h.players.filter((p) => p.inHand).map((p) => p.hole));
+    assert.equal(all.length, 52); assert.equal(new Set(all).size, 52);
+    deal.order.forEach((seat, k) => { assert.deepEqual(deal.holes[k], h.players[seat].hole); sum[seat] += preflopPct(h.players[seat].hole); });
+  }
+  const avg = sum.map((x) => x / N);
+  console.log('    시작 패 평균 순위(0~1): 로봇 캐릭터', avg[0].toFixed(4), '· 감자', avg[1].toFixed(4), '· AI(로봇 모습)', avg[2].toFixed(4));
+  assert.ok(avg[0] - avg[1] > 0.008 && avg[0] - avg[1] < 0.026, '운의 크기가 예상(약 +0.017)에서 벗어났다: ' + (avg[0] - avg[1]));
+  assert.ok(Math.abs(avg[2] - avg[1]) < 0.006, 'AI 에게는 운이 없어야 한다');
+  assert.ok(SKINS.every((k) => k.luck >= 0 && k.luck <= 0.1) && SKINS[0].luck === 0);
+  ok('카드 운: 최대 10% · 영향은 작게 · AI 제외 · 카드 52장 그대로');
+}
+
+// 8. 경기 기록: 앉아 있는 동안 가져온 칩과 돌려받은 칩으로 결과를 낸다
+{
+  const rng = E.rng32(31);
+  const room = R.createRoom('g', { code: 'ABCDEF' });
+  R.join(room, { uid: 'u', name: 'u', stack: 10000, at: 1234 });
+  R.maintain(room, { rng, name: () => 'b' });
+  let hands = 0;
+  for (let i = 0; i < 30; i++) {
+    room.hand = null;
+    if (room.seats[0].stack < room.bb) { const r = R.setStack(room, 'u', 8000); assert.ok(r); }
+    if (!R.begin(room, rng).length) break;
+    hands++;
+    while (R.active(room)) { const seat = R.toAct(room); R.action(room, seat, room.seats[seat].bot ? R.botAction(room, seat, rng, { iters: 30 }) : { type: rng() < 0.3 ? 'fold' : 'call' }); }
+  }
+  const s = room.seats[0], stack = s.stack, sess = { ...s.sess };
+  const out = R.leave(room, 'u');
+  assert.equal(out.credit, stack);
+  assert.deepEqual([out.game.uid, out.game.league, out.game.friends, out.game.at, out.game.hands], ['u', 0, true, 1234, hands]);
+  assert.equal(out.game.net, stack + sess.back - sess.buy);
+  assert.ok(out.game.wins <= hands && out.game.big >= 0);
+  ok('경기 기록: 판 수·결과·가장 큰 팟');
+}
+// 9. 세트: 그 사람이 낀 세트가 자리 정보·입장 알림·현재 상태에 실려 모두에게 간다. AI 도 가끔 세트를 낀다.
+{
+  const rng = E.rng32(41);
+  const room = R.createRoom('s');
+  const j = R.join(room, { uid: 'u', name: 'u', skin: 'cat', set: 'hole', stack: 10000 });
+  assert.equal(j.events.find((e) => e.t === 'join').set, 'hole');
+  assert.equal(R.join(R.createRoom('s2'), { uid: 'v', name: 'v', stack: 10000 }).events[0].set, 'classic', '세트가 없으면 기본');
+  const sets = {};
+  for (let i = 0; i < 60; i++) {
+    const rm = R.createRoom('b' + i);
+    R.join(rm, { uid: 'u', name: 'u', set: 'crane', stack: 10000 });
+    R.maintain(rm, { rng, name: () => 'b' });
+    const v = R.view(rm, 0);
+    assert.equal(v.seats[0].set, 'crane');
+    for (const x of v.seats.slice(1)) { assert.ok(DECKS.some((d) => d.id === x.set)); sets[x.set] = (sets[x.set] || 0) + 1; }
+  }
+  const total = Object.values(sets).reduce((a, b) => a + b, 0);
+  assert.ok(sets.classic / total > 0.45 && sets.classic / total < 0.75, 'AI 는 열에 넷쯤 세트를 낀다: ' + JSON.stringify(sets));
+  assert.ok((sets.crane || 0) >= (sets.hole || 0), '싼 세트가 더 흔하다');
+  assert.equal(new Set(DECKS.map((d) => d.id)).size, DECKS.length);
+  assert.ok(DECKS.every((d, i) => !i || d.price > DECKS[i - 1].price), '세트는 값 순서대로');
+  ok('세트: 자리·입장·현재 상태에 실린다 / AI 의 세트');
+}
+console.log(n + ' groups passed');

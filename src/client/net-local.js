@@ -1,0 +1,207 @@
+// 서버 없이 이 브라우저 안에서 도는 테이블(데모·연습). 서버와 같은 room 로직을 쓰고, 기록은 이 브라우저에만 남긴다.
+// 친구·선물·친구 방은 진짜 상대가 없으니 예시 친구로 흐름만 보여 준다(선물은 골드가 줄지 않는다).
+import * as R from '../core/room.js';
+import { cryptoRng, rng32 } from '../core/engine.js';
+import { SKINS, DECKS } from '../core/skins.js';
+import { LEAGUES, rankFor } from '../core/leagues.js';
+import { GIFT, newCode, dayStart } from '../core/social.js';
+
+const KEY = 'holdem-han-pan:v2';
+export const NAMES = ['민트초코', '새벽두시', '감자튀김', '주말농부', '달빛산책', '고양이발', '라면물', '솔방울', '비오는날', '늦잠꾸러기', '파란대문', '옥상정원', '두부한모', '귤껍질', '버스정류장', '모닥불', '겨울바다', '자전거', '호두과자', '종이비행기'];
+const SAMPLE = () => [
+  { name: '하늘', skin: 'cat', set: 'crane', state: 'friend', league: 1, stats: { hands: 412, wins: 131, big: 96000, bestName: '풀하우스' } },
+  { name: '준이', skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 4150000, bestName: '스트레이트 플러시' } },
+  { name: '소라', skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 14200, bestName: '투페어' } },
+];
+const fail = (code) => { const e = new Error(code); e.code = code; return e; };
+const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
+const fresh = () => ({ name: '나', gold: R.RULES.startGold, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
+const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.every((id) => list.some((x) => x.id === id));
+
+// 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
+function restore(d, s) {
+  if (!s || s.v !== 2) return d;
+  Object.assign(d.stats, s.stats); Object.assign(d.settings, s.settings);
+  d.gold = Math.max(0, Math.round(Number(s.gold) || 0) + Math.round(Number(s.chips) || 0));
+  if (typeof s.name === 'string' && s.name) d.name = s.name.slice(0, 16);
+  if (owns(SKINS, s.skins, s.skin)) { d.skins = s.skins; d.skin = s.skin; }
+  if (owns(DECKS, s.decks, s.deck)) { d.decks = s.decks; d.deck = s.deck; }
+  if (Array.isArray(s.friends)) d.friends = s.friends;
+  if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50);
+  d.giftDay = s.giftDay || 0; d.giftSent = s.giftSent || 0;
+  d.league = rankFor(d.gold, s.league);
+  return d;
+}
+function load() {
+  try { return restore(fresh(), JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { return fresh(); } // 저장소를 못 쓰는 곳에서는 그냥 새로 시작한다
+}
+
+export function createLocal(opt) {
+  const rng = opt.seed != null ? rng32(opt.seed) : cryptoRng();
+  const me = opt.snap && opt.snap.v === 2 ? restore(fresh(), opt.snap) : load();
+  const subs = [];
+  let room = null, busy = false, token = 0;
+  const pack = () => ({ v: 2, name: me.name, gold: me.gold, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
+  const rank = () => { me.league = rankFor(me.gold, me.league); };
+  const emit = (ev) => { if (ev && ev.length) { const m = R.mask(ev, 0, 'me'); for (const f of subs) f(m); } };
+  const name = (rm) => { const used = rm.seats.filter(Boolean).map((s) => s.name); const free = NAMES.filter((n) => !used.includes(n)); return free[Math.floor(rng() * free.length)]; };
+  const roll = () => { const d = dayStart(Date.now()); if (me.giftDay !== d) { me.giftDay = d; me.giftSent = 0; } };
+  const friend = (n) => me.friends.find((f) => f.name === n);
+  const tally = (sm) => {
+    const st = me.stats;
+    st.hands++;
+    if (sm.net > 0) st.wins++;
+    if (sm.won > st.big) st.big = sm.won;
+    if (sm.score > st.best) { st.best = sm.score; st.bestName = sm.name; }
+  };
+  const finished = (ev) => {
+    if (!room || !room.hand || !room.hand.done) return;
+    const sm = R.summarize(room.hand, ev)[0];
+    if (sm) tally(sm);
+    save();
+  };
+  // 자리에서 일어날 때 그 자리의 결과를 기록에 남긴다 (한 판이라도 했을 때만)
+  const record = (g) => { if (g && g.hands > 0) { me.hist.unshift({ at: Date.now(), league: g.league, friends: g.friends, hands: g.hands, net: g.net, best: g.bestName || '' }); me.hist.length = Math.min(me.hist.length, 50); } };
+  // 지금 앉을 수 있는 가장 높은 리그 (예시 친구의 방은 이 리그로 열려 있다고 친다)
+  const playable = () => { let i = Math.min(me.league, Number(me.settings.league) || 0); while (i > 0 && me.gold < LEAGUES[i].minBuy) i--; return i; };
+
+  async function pump() {
+    if (busy) return;
+    busy = true;
+    const tk = token;
+    try {
+      while (tk === token && room) {
+        if (R.active(room)) {
+          const seat = R.autoSeat(room);
+          if (seat < 0) break; // 내 차례: act() 를 기다린다
+          const a = R.botAction(room, seat, rng);
+          const ev = R.action(room, seat, a, { think: R.thinkMs(room, a, rng) });
+          finished(ev); emit(ev);
+        } else {
+          await opt.idle(); // 화면이 앞 판을 다 보여 준 뒤에 다음 판을 시작한다
+          if (tk !== token || !room) break;
+          const m = R.maintain(room, { rng, name });
+          emit(m.events);
+          if (m.dead || !R.humanReady(room)) break;
+          emit(R.begin(room, rng));
+        }
+      }
+    } finally { busy = false; }
+  }
+
+  return {
+    mode: 'local', me,
+    on(f) { subs.push(f); },
+    async init() { return true; },
+    // target: { league } 내 리그의 테이블, { create } 또는 { friend } 면 친구 방(예시 친구가 함께 앉는다)
+    async match(buyIn, target) {
+      const lg = Math.max(0, Math.min(LEAGUES.length - 1, Number(target && target.league) || 0)), L = LEAGUES[lg];
+      if (target && target.code) throw fail('demo_code');
+      if (lg > me.league) throw fail('league_locked');
+      if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy) || buyIn % L.unit) throw fail('bad_buyin');
+      if (buyIn > me.gold) throw fail('gold');
+      token++;
+      const priv = !!(target && (target.create || target.friend));
+      room = R.createRoom('local', priv ? { league: lg, code: newCode(rng) } : { league: lg });
+      me.gold -= buyIn;
+      R.join(room, { uid: 'me', name: me.name, skin: me.skin, set: me.deck, stack: buyIn, at: Date.now() });
+      if (priv) for (const f of me.friends.filter((x) => x.state === 'friend').slice(0, 5)) R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
+      R.maintain(room, { rng, name });
+      save();
+      return { view: R.view(room, 0), code: room.code };
+    },
+    async peek(target) { if (target.code) throw fail('demo_code'); if (!friend(target.friend)) throw fail('not_friend'); return { ok: true, league: playable() }; },
+    ready() { pump(); },
+    act(a) {
+      if (!room) return;
+      const ev = R.action(room, 0, a);
+      if (!ev) return;
+      finished(ev); emit(ev); pump();
+    },
+    async sitOut(on) { if (room) { R.sitOut(room, 'me', on); if (!on) pump(); } },
+    async exchange(target) {
+      const seat = room && room.seats[0];
+      if (!seat) throw fail('bad_exchange');
+      if (target - seat.stack > me.gold) throw fail('gold'); // 칩을 바꾸기 전에 골드부터 확인한다
+      const r = R.setStack(room, 'me', target);
+      if (!r) throw fail('bad_exchange');
+      me.gold -= r.delta;
+      save(); emit(r.events); pump();
+      return { gold: me.gold, stack: target };
+    },
+    async leave() {
+      token++;
+      const s = room && room.seats[0];
+      if (s) {
+        // 판 도중에 일어나면 이미 낸 칩은 두고 간다 (그 판은 접은 것으로 센다)
+        const p = R.active(room) && room.hand.players[0].inHand ? room.hand.players[0] : null;
+        const credit = p ? p.stack : s.stack;
+        if (p) { if (s.sess) s.sess.hands++; me.stats.hands++; }
+        me.gold += credit;
+        record(R.gameOf(room, s, credit));
+        rank();
+      }
+      room = null;
+      save();
+      return { gold: me.gold };
+    },
+    async free() { if (!room && me.gold < LEAGUES[0].minBuy) { me.gold = R.RULES.freeGold; save(); } return me.gold; },
+    // kind: 'skin'(캐릭터) 또는 'deck'(카드 스킨)
+    async buy(kind, id) {
+      const list = kind === 'deck' ? DECKS : SKINS, own = kind === 'deck' ? me.decks : me.skins, s = list.find((x) => x.id === id);
+      if (!s) throw fail('bad_item');
+      if (own.includes(id)) throw fail('owned');
+      if (me.gold < s.price) throw fail('gold');
+      me.gold -= s.price; own.push(id);
+      if (kind === 'deck') me.deck = id; else me.skin = id;
+      save();
+    },
+    async wear(kind, id) {
+      if (!(kind === 'deck' ? me.decks : me.skins).includes(id)) throw fail('not_owned');
+      if (kind === 'deck') me.deck = id; else me.skin = id;
+      save();
+    },
+    async friends() {
+      roll();
+      const waiting = me.friends.find((f) => f.state === 'friend');
+      return { demo: true, list: me.friends.map((f) => ({ ...f, league: f.league || 0, stats: f.stats || {}, room: f === waiting })), gift: { cap: GIFT.send, left: GIFT.send - me.giftSent } };
+    },
+    async friendAdd(n) {
+      if (!n) throw fail('no_user');
+      if (n === me.name) throw fail('self');
+      if (friend(n)) throw fail('already');
+      me.friends.push({ name: n, skin: 'potato', state: 'out', league: 0, stats: {} });
+      save();
+    },
+    async friendAccept(n) { const f = friend(n); if (!f || f.state !== 'in') throw fail('no_request'); f.state = 'friend'; save(); },
+    async friendRemove(n) { me.friends = me.friends.filter((f) => f.name !== n); save(); },
+    async gift(n, amount) {
+      roll();
+      const f = friend(n);
+      if (!f || f.state !== 'friend') throw fail('not_friend');
+      if (!(amount >= GIFT.step) || amount % GIFT.step) throw fail('bad_amount');
+      if (me.giftSent + amount > GIFT.send) throw fail('cap_send');
+      me.giftSent += amount;
+      save();
+      return { gold: me.gold, left: GIFT.send - me.giftSent, demo: true };
+    },
+    async history() { return { list: me.hist.slice() }; },
+    async rename(n) {
+      n = String(n || '').trim().slice(0, 16);
+      if (!n) throw fail('bad_username');
+      if (n === me.name) throw fail('same');
+      if (room) throw fail('in_room');
+      me.name = n; save();
+    },
+    // 골드·전적·기록·리그를 처음으로 돌린다. 캐릭터·카드·친구·설정은 그대로 둔다.
+    async reset() {
+      if (room) throw fail('in_room');
+      me.gold = R.RULES.startGold; me.league = 0; me.stats = zero(); me.hist = []; me.settings.league = 0;
+      save();
+    },
+    saveSettings() { save(); },
+    async sync() { return room ? R.view(room, 0) : null; },
+    snapshot() { const p = pack(); p.gold += p.chips; p.chips = 0; return p; },
+  };
+}

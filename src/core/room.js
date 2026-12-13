@@ -1,0 +1,308 @@
+// 테이블 하나의 자리와 판 진행. 시계·저장·통신이 없는 순수 로직이라 브라우저(데모)와 서버(Supabase)가 같은 코드를 쓴다.
+// room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
+import * as E from './engine.js';
+import { decide, STYLES, preflopPct } from './bots.js';
+import { SKINS, skinOf, DECKS } from './skins.js';
+import { LEAGUES, leagueAt } from './leagues.js';
+
+const L0 = LEAGUES[0];
+// 기본값은 브론즈 리그. 가장 작은 칩 100, 블라인드 100/200.
+export const RULES = { size: 6, sb: L0.sb, bb: L0.bb, unit: L0.unit, minBuy: L0.minBuy, maxBuy: L0.maxBuy, botBuy: L0.botBuy, turnMs: 25000, startGold: 100000, freeGold: 40000 };
+
+// cfg.league 를 주면 그 리그의 칩 값·바이인으로 테이블을 만든다.
+export function createRoom(id, cfg) {
+  const lg = leagueAt(cfg && cfg.league);
+  const c = { ...RULES, sb: lg.sb, bb: lg.bb, unit: lg.unit, minBuy: lg.minBuy, maxBuy: lg.maxBuy, botBuy: lg.botBuy, ...(cfg || {}) };
+  return {
+    id, league: LEAGUES.indexOf(lg), size: c.size, sb: c.sb, bb: c.bb, unit: c.unit, minBuy: c.minBuy, maxBuy: c.maxBuy, botBuy: c.botBuy, turnMs: c.turnMs,
+    seats: Array.from({ length: c.size }, () => null), button: -1, handNo: 0, hand: null, queue: [], deadline: 0,
+    code: c.code || null, // 친구 방이면 6자리 코드, 아무나 만나는 테이블이면 null
+  };
+}
+
+export const active = (room) => !!(room.hand && !room.hand.done);
+export const humans = (room) => room.seats.filter((s) => s && !s.bot).length + room.queue.length;
+export const seatOf = (room, uid) => room.seats.findIndex((s) => s && s.uid === uid);
+export const toAct = (room) => (active(room) ? room.hand.toAct : -1);
+
+// 이 자리에 앉아 있던 동안의 결과 (경기 기록용). credit = 일어나며 돌려받는 칩.
+export function gameOf(room, s, credit) {
+  const g = s && s.sess;
+  return g ? { uid: s.uid, league: room.league || 0, friends: !!room.code, at: g.at, hands: g.hands, wins: g.wins, big: g.big, bestName: g.bestName, net: credit + g.back - g.buy } : null;
+}
+
+function sit(room, seat, who) {
+  // set: 그 사람이 낀 세트. 칩 모양과 행동 효과가 모두에게 그 세트대로 보인다 (카드 그림은 보는 사람의 세트).
+  room.seats[seat] = { uid: who.uid || null, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', bot: !!who.bot, style: who.style ?? null, stack: who.stack, away: 0, idle: 0, leaving: false, out: false,
+    // 사람 자리에는 앉아 있는 동안의 기록을 붙여 둔다: 가져온 칩(buy)·중간에 돌려보낸 칩(back)·판 수·딴 판·가장 큰 팟·최고 족보
+    sess: who.bot ? null : { at: who.at || 0, buy: who.stack, back: 0, hands: 0, wins: 0, big: 0, best: 0, bestName: '' } };
+  const ev = [{ t: 'join', seat, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', stack: who.stack }];
+  if (who.uid) ev.push({ t: 'you', seat, only: who.uid });
+  return ev;
+}
+
+// 사람을 앉힌다. 판이 진행 중이면 기다렸다가 다음 판 사이에 앉는다(queued).
+export function join(room, who) {
+  if (seatOf(room, who.uid) >= 0 || room.queue.some((q) => q.uid === who.uid)) return { events: [], queued: false, already: true };
+  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, stack: who.stack, at: who.at || 0 }); return { events: [], queued: true }; }
+  let seat = room.seats.findIndex((s) => !s);
+  const ev = [];
+  if (seat < 0) { seat = room.seats.findIndex((s) => s && s.bot); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
+  return { events: ev.concat(sit(room, seat, who)), queued: false };
+}
+
+export function addBot(room, name, style, stack, skin, set) {
+  const seat = room.seats.findIndex((s) => !s);
+  return seat < 0 ? [] : sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
+}
+// AI 의 세트: 열에 넷쯤은 세트를 끼고 있고, 싼 세트일수록 흔하다
+const botSet = (rng) => (rng() < 0.4 ? DECKS[1 + Math.floor(Math.pow(rng(), 1.6) * (DECKS.length - 1))].id : 'classic');
+
+// 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
+// ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지 }
+// credits: 자리에서 나간 사람에게 돌려줄 칩 { uid, amount, reason, game } — game 은 그 자리의 경기 기록
+export function maintain(room, ctx) {
+  const ev = [], credits = [];
+  if (active(room)) return { events: ev, credits, dead: false };
+  room.hand = null;
+  room.seats.forEach((s, i) => {
+    if (!s || s.bot) return;
+    if (s.leaving || s.away >= 2 || s.idle > 4) {
+      credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
+      room.seats[i] = null;
+      ev.push({ t: 'leave', seat: i }, { t: 'kick', only: s.uid, amount: s.stack });
+    }
+  });
+  while (room.queue.length) {
+    const who = room.queue.shift();
+    let seat = room.seats.findIndex((s) => !s);
+    if (seat < 0) {
+      seat = room.seats.findIndex((s) => s && s.bot);
+      if (seat < 0) { credits.push({ uid: who.uid, amount: who.stack, reason: 'full' }); ev.push({ t: 'kick', only: who.uid, amount: who.stack }); continue; }
+      ev.push({ t: 'leave', seat });
+    }
+    ev.push(...sit(room, seat, who));
+  }
+  const nHumans = room.seats.filter((s) => s && !s.bot).length;
+  if (!nHumans) return { events: ev, credits, dead: true };
+  room.seats.forEach((s, i) => {
+    if (!s || !s.bot) return;
+    if (s.stack < room.bb * 10) { s.stack = room.botBuy; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); }
+    else if (s.stack > room.botBuy * 3) { s.stack = Math.round((room.botBuy * 1.5) / room.unit) * room.unit; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); }
+  });
+  if (ctx && ctx.fill !== false) {
+    const w = leagueAt(room.league).bot.w, step = room.unit * 5;
+    while (room.seats.some((s) => !s)) {
+      // 성향은 리그의 비중대로 뽑는다 (낮은 리그일수록 잘 따라오고 잘 지는 성향이 많다)
+      let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
+      while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
+      const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
+      ev.push(...addBot(room, ctx.name(room), style, stack, SKINS[Math.floor(ctx.rng() * SKINS.length)].id, botSet(ctx.rng)));
+    }
+  }
+  for (const e of ev) if (e.t === 'you') e.view = view(room, e.seat);
+  return { events: ev, credits, dead: false };
+}
+
+function after(room, ev) {
+  const h = room.hand;
+  if (h.done) {
+    const sm = summarize(h, ev);
+    for (const p of h.players) {
+      const s = p.inHand ? room.seats[p.seat] : null;
+      if (!s) continue;
+      s.stack = p.stack;
+      const g = s.sess, x = sm[p.seat];
+      if (g && x) { g.hands++; if (x.net > 0) g.wins++; if (x.won > g.big) g.big = x.won; if (x.score > g.best) { g.best = x.score; g.bestName = x.name; } }
+    }
+  } else {
+    ev.push({ t: 'turn', seat: h.toAct, legal: E.legal(h), ms: room.turnMs });
+  }
+  return ev;
+}
+
+// 새 판을 시작한다. 칩 있는 사람이 둘 미만이면 빈 배열.
+export function begin(room, rng, deck) {
+  if (active(room)) return [];
+  const r = E.startHand({
+    n: room.size, button: room.button, sb: room.sb, bb: room.bb, unit: room.unit, handNo: room.handNo + 1,
+    seats: room.seats.map((s, i) => (s && !s.out && s.stack >= room.unit ? { seat: i, stack: s.stack } : null)),
+  }, rng, deck);
+  if (!r) return [];
+  room.hand = r.hand; room.handNo = r.hand.handNo; room.button = r.hand.button;
+  // 패를 못 받은 판 수를 센다 (오래 쉬면 자리를 비워 준다)
+  room.seats.forEach((s, i) => { if (s && !s.bot) s.idle = r.hand.players[i].inHand ? 0 : s.idle + 1; });
+  if (!deck) applyLuck(room, r.hand, r.events, rng);
+  return after(room, r.events);
+}
+
+// 캐릭터의 카드 운: 운이 든 판에는 시작 패를 한 벌 더 받아 좋은 쪽을 갖고, 나머지 두 장은 덱 아무 데나 다시 넣는다.
+// 사람에게만 적용하고, 가장 비싼 캐릭터도 열 판에 한 판꼴이다.
+function applyLuck(room, hand, ev, rng) {
+  const deal = ev.find((e) => e.t === 'deal');
+  if (!deal) return;
+  for (const seat of deal.order) {
+    const s = room.seats[seat], luck = s && !s.bot ? skinOf(s.skin).luck : 0;
+    if (!(luck > 0) || rng() >= luck || hand.deck.length < 12) continue;
+    const p = hand.players[seat], d = hand.deck, alt = [d.pop(), d.pop()];
+    const better = preflopPct(alt) > preflopPct(p.hole), back = better ? p.hole : alt;
+    if (better) p.hole = alt;
+    for (const c of back) d.splice(Math.floor(rng() * (d.length + 1)), 0, c);
+  }
+  deal.holes = deal.order.map((s) => hand.players[s].hole.slice());
+}
+
+// 차례인 자리의 행동을 반영한다. 차례가 아니면 null.
+export function action(room, seat, a, extra) {
+  if (!active(room) || room.hand.toAct !== seat) return null;
+  const ev = E.act(room.hand, a);
+  if (extra && ev[0]) Object.assign(ev[0], extra);
+  return after(room, ev);
+}
+
+// 지금 차례가 AI(또는 나가려는 사람)면 그 자리 번호, 아니면 -1
+export function autoSeat(room) {
+  const i = toAct(room);
+  if (i < 0) return -1;
+  const s = room.seats[i];
+  return !s || s.bot || s.leaving ? i : -1;
+}
+
+export function botAction(room, seat, rng, opts) {
+  const s = room.seats[seat];
+  if (!s || !s.bot) return { type: 'fold' }; // 나가려는 사람: 체크할 수 있으면 엔진이 체크로 바꾼다
+  const B = leagueAt(room.league).bot;
+  const a = decide(room.hand, seat, STYLES[s.style ?? 1], rng, { iters: B.iters, ...(opts || {}) });
+  // 가끔은 엉뚱하게 소극적인 수를 둔다: 걸 자리에서 그냥 넘기거나, 접을 자리에서 따라간다. 리그가 낮을수록 잦다.
+  if (rng() < B.noise) {
+    const lg = E.legal(room.hand);
+    if (lg.canCheck) return { type: 'check' };
+    if (lg.toCall <= lg.pot / 2 && lg.toCall < lg.stack) return { type: 'call' };
+  }
+  return a;
+}
+
+export function thinkMs(room, a, rng) {
+  const quick = a.type === 'fold' && room.hand.street === 0;
+  return Math.round(quick ? 350 + 350 * rng() : 600 + 900 * rng() + (a.type === 'raise' ? 300 : 0));
+}
+
+// 시간 초과: 체크할 수 있으면 체크, 아니면 폴드. 두 번 연속이면 다음 판 사이에 자리에서 내보낸다.
+export function timeout(room) {
+  const i = toAct(room);
+  if (i < 0) return null;
+  const s = room.seats[i];
+  if (s && !s.bot) s.away++;
+  return action(room, i, { type: 'fold' }, { auto: true });
+}
+
+// 자리에서 일어난다. 판에 걸려 있으면 차례가 올 때 자동으로 접고, 판이 끝난 뒤 칩을 돌려준다.
+export function leave(room, uid) {
+  const q = room.queue.findIndex((x) => x.uid === uid);
+  if (q >= 0) { const [who] = room.queue.splice(q, 1); return { events: [], credit: who.stack, done: true }; }
+  const i = seatOf(room, uid);
+  if (i < 0) return { events: [], credit: 0, done: true };
+  const s = room.seats[i];
+  const p = active(room) ? room.hand.players[i] : null;
+  if (p && p.inHand && !p.folded) { s.leaving = true; return { events: [], credit: 0, done: false }; }
+  const credit = p && p.inHand ? p.stack : s.stack;
+  if (p && p.inHand) { p.gone = true; if (s.sess) s.sess.hands++; } // 접고 일어난 판도 한 판으로 센다
+  const game = gameOf(room, s, credit);
+  room.seats[i] = null;
+  return { events: [{ t: 'leave', seat: i }], credit, done: true, game };
+}
+
+// 판 사이에 내 칩을 target 으로 맞춘다(골드 ↔ 칩). 돌려줄/받을 골드 차이를 알려 준다.
+export function setStack(room, uid, target) {
+  const i = seatOf(room, uid);
+  if (i < 0) return null;
+  const s = room.seats[i];
+  if (active(room) && room.hand.players[i].inHand) return null;
+  target = Math.round(target / room.unit) * room.unit;
+  if (target < 0 || target > Math.max(room.maxBuy, s.stack)) return null;
+  if (target !== s.stack && target !== 0 && target < room.minBuy) return null;
+  const delta = target - s.stack;
+  if (s.sess) { if (delta > 0) s.sess.buy += delta; else s.sess.back -= delta; }
+  s.stack = target; s.idle = 0; s.out = false;
+  return { seat: i, delta, events: [{ t: 'rebuy', seat: i, stack: target }] };
+}
+
+// 다음 판부터 잠깐 쉰다(칩 교환 화면을 여는 동안). 칩을 맞추면(setStack) 다시 들어온다.
+export function sitOut(room, uid, on) {
+  const i = seatOf(room, uid);
+  if (i < 0) return false;
+  room.seats[i].out = !!on;
+  if (!on) room.seats[i].idle = 0;
+  return true;
+}
+
+// 패를 받을 사람(쉬지 않고 칩이 있는 사람)이 있는지 — 없으면 판을 돌리지 않는다
+export const humanReady = (room) => room.seats.some((s) => s && !s.bot && !s.out && !s.leaving && s.stack >= room.unit);
+
+// 한 사람에게 보여 줄 수 있는 현재 상태 전체 (접속·재접속·어긋남 복구용)
+export function view(room, seat) {
+  const h = active(room) ? room.hand : null;
+  return {
+    id: room.id, size: room.size, sb: room.sb, bb: room.bb, unit: room.unit, minBuy: room.minBuy, maxBuy: room.maxBuy,
+    handNo: room.handNo, button: room.button, you: seat, turnMs: room.turnMs, code: room.code || null, league: room.league || 0,
+    seats: room.seats.map((s, i) => {
+      if (!s) return null;
+      const p = h && h.players[i].inHand ? h.players[i] : null;
+      return { seat: i, name: s.name, skin: s.skin, set: s.set || 'classic', stack: p ? p.stack : s.stack, bet: p ? p.bet : 0, inHand: !!p, folded: !!(p && p.folded), allIn: !!(p && p.allIn) };
+    }),
+    hand: h ? {
+      street: h.street, board: h.board.slice(), pot: h.pot, toAct: h.toAct, sbSeat: h.sbSeat, bbSeat: h.bbSeat,
+      legal: h.toAct >= 0 ? E.legal(h) : null,
+      mine: seat >= 0 && h.players[seat].inHand ? h.players[seat].hole.slice() : null,
+      shown: h.revealed ? h.players.filter((p) => p.inHand && !p.folded).map((p) => ({ seat: p.seat, cards: p.hole.slice() })) : null,
+    } : null,
+  };
+}
+
+// 이벤트에서 남의 패를 뺀다. only 가 붙은 이벤트는 그 사람에게만 간다. (레이즈 금액 필드 to 와 헷갈리지 않게 이름을 따로 쓴다)
+export function mask(events, seat, uid) {
+  const out = [];
+  for (const e of events) {
+    if (e.only !== undefined) { if (uid != null && e.only === uid) out.push(e); continue; }
+    if (e.t === 'deal') { const k = e.order.indexOf(seat); out.push({ t: 'deal', order: e.order, mine: k >= 0 ? e.holes[k] : null }); continue; }
+    out.push(e);
+  }
+  return out;
+}
+
+// 화면이 이 이벤트들을 재생하는 데 걸리는 대략의 시간. 서버가 제한 시간을 넉넉히 잡을 때 쓴다.
+export function estimateMs(events) {
+  let ms = 0;
+  for (const e of events) {
+    switch (e.t) {
+      case 'hand': ms += 500; break;
+      case 'blind': ms += 200; break;
+      case 'deal': ms += 1500 + 90 * e.order.length * 2; break;
+      case 'act': ms += (e.think || 0) + 450; break;
+      case 'refund': ms += 300; break;
+      case 'collect': ms += 500; break;
+      case 'street': ms += e.street === 1 ? 1500 : 1000; break;
+      case 'reveal': ms += 1400; break;
+      case 'showdown': ms += 1000; break;
+      case 'award': ms += 1600 * e.pots.length; break;
+      case 'end': ms += 1800; break;
+      default: ms += 100;
+    }
+  }
+  return ms;
+}
+
+// 판이 끝났을 때 자리별 결과 (전적 저장용)
+export function summarize(hand, events) {
+  const out = {};
+  const sd = events.find((e) => e.t === 'showdown');
+  const aw = events.find((e) => e.t === 'award');
+  for (const p of hand.players) {
+    if (!p.inHand) continue;
+    let won = 0;
+    if (aw) for (const pot of aw.pots) for (const w of pot.winners) if (w.seat === p.seat) won += w.amount;
+    const sh = sd && sd.hands.find((x) => x.seat === p.seat);
+    out[p.seat] = { net: p.stack - p.start, won, score: sh && won > 0 ? sh.score : 0, name: sh && won > 0 ? sh.name : '' };
+  }
+  return out;
+}

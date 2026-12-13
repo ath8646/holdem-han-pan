@@ -1,0 +1,8 @@
+node_modules/
+dist/
+vendor/
+shots/
+test/.server.bundle.mjs
+.env
+.env.*
+.DS_Store

@@ -1,0 +1,905 @@
+// 화면 흐름: 홈(점) → 칩 교환 → 매칭(또는 친구 방) → 테이블, 내 차례의 조작(내 칩을 눌러 건다),
+// 리그·상점(캐릭터·카드)·친구(프로필·선물·친구 방)·기록·설정(아이디·처음부터 다시·개발자 도구).
+import * as A from './anim.js';
+import * as C from './chips.js';
+import { Snd } from './sound.js';
+import * as TB from './table.js';
+import { T, P, el, $, fmt, fmtFull } from './table.js';
+import { avatar } from './avatars.js';
+import { swatch } from './themes.js';
+import * as D from './decks.js';
+import * as SE from './sets.js';
+import { RULES } from '../core/room.js';
+import { SKINS, skinOf, DECKS, deckOf } from '../core/skins.js';
+import { LEAGUES } from '../core/leagues.js';
+import { GIFT, normCode } from '../core/social.js';
+
+let conn;
+const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0 };
+const show = (node, on) => { node.hidden = !on; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const unit = () => T.rules.unit || 100;
+const downU = (n) => Math.floor(n / unit()) * unit();
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const online = () => conn.mode === 'online';
+
+function nope(text) {
+  Snd.nope(); Snd.buzz([10, 40, 10]);
+  if (text) TB.say(text);
+}
+function shake(node) {
+  if (node.animate && !A.reduced) node.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 260, easing: 'ease-out' });
+}
+const ERR = {
+  gold: '골드가 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '지금은 바꿀 수 없어요. 이 판이 끝나면 다시 해 주세요', busy: '테이블이 바빠요. 한 번 더 눌러 주세요',
+  league_locked: '아직 열리지 않은 리그예요', in_room: '테이블에서 일어난 뒤에 할 수 있어요',
+  no_room: '그 방을 찾지 못했어요. 코드를 다시 확인해 주세요', room_full: '방이 꽉 찼어요. 자리가 나면 다시 해 주세요', not_friend: '친구가 된 뒤에 할 수 있어요',
+  no_user: '그 아이디를 찾지 못했어요. 다시 확인해 주세요', self: '내 아이디예요. 다른 아이디를 적어 주세요', already: '이미 친구이거나 요청을 보낸 아이디예요', friends_full: '친구는 50명까지 둘 수 있어요', no_request: '받은 요청이 없어요',
+  cap_send: '오늘 보낼 수 있는 선물을 다 보냈어요. 내일 다시 보내 주세요', cap_recv: '친구가 오늘 받을 수 있는 선물을 다 받았어요', keep: '선물하고 나서도 골드 ' + fmt(GIFT.keep) + '은 남아야 해요', bad_amount: '쓸 수 없는 금액이에요',
+  demo_code: '연습 모드에서는 코드로 들어갈 수 없어요. 방 만들기를 눌러 보세요', owned: '이미 가지고 있어요', not_owned: '아직 사지 않았어요',
+  taken: '이미 누가 쓰는 아이디예요. 다른 아이디로 해 주세요', bad_username: '아이디는 영문 소문자·숫자·밑줄로 3~16자예요', same: '지금 쓰는 아이디예요',
+  rename_wait: '아이디는 7일에 한 번 바꿀 수 있어요. 며칠 뒤에 다시 해 주세요', reset_wait: '처음부터 다시는 하루에 한 번 할 수 있어요. 내일 다시 해 주세요', not_admin: '개발자 계정만 할 수 있어요',
+};
+const errText = (e) => ERR[e && e.code] || '연결이 고르지 않아요. 한 번 더 눌러 주세요';
+
+/* ───────── 설정 · 홈 · 리그 ───────── */
+
+function applySettings() {
+  const s = conn.me.settings;
+  Snd.on = !!s.sound; Snd.haptic = !!s.haptic;
+  A.setRate(Number(s.speed) || 1);
+  $('#btnSnd').classList.toggle('off', !s.sound);
+  $('#btnSnd').setAttribute('aria-label', s.sound ? '소리를 꺼요' : '소리를 켜요');
+  for (const seg of document.querySelectorAll('.seg[data-set]')) for (const b of seg.children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === Number(s[seg.dataset.set])));
+  TB.setDeck(conn.me.deck);
+}
+
+// 앉을 수 있는 리그: 열려 있고, 그 리그의 최소 칩만큼 골드가 있어야 한다
+const canPlay = (i) => i <= conn.me.league && conn.me.gold >= LEAGUES[i].minBuy;
+function pickLeague() {
+  let i = clamp(Number(conn.me.settings.league) || 0, 0, conn.me.league);
+  while (i > 0 && !canPlay(i)) i--;
+  return i;
+}
+function chooseLeague(i) {
+  conn.me.settings.league = i;
+  conn.saveSettings();
+  renderHome('');
+}
+
+function renderHome(msg) {
+  if (msg !== undefined) S.msg = msg || '';
+  const me = conn.me, broke = me.gold < LEAGUES[0].minBuy;
+  if (me.league > S.rank) { // 새 리그가 열렸다: 그 리그로 옮겨 앉는다
+    S.rank = me.league; me.settings.league = me.league; conn.saveSettings();
+    if (msg === undefined || !msg) S.msg = LEAGUES[me.league].name + ' 리그가 열렸어요';
+  }
+  S.league = pickLeague();
+  const lg = LEAGUES[S.league];
+  if (S.screen !== 'table') TB.setLeague(S.league);
+  $('#hGold').textContent = fmtFull(me.gold);
+  $('#hLeague').innerHTML = swatch(S.league) + lg.name + ' <small>바꾸기</small>';
+  $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinOf(me.skin).name + '</span>';
+  show($('#btnFree'), broke);
+  $('#btnFree').textContent = '무료 골드 ' + fmt(RULES.freeGold) + ' 받기';
+  $('#homeSay').textContent = S.msg || (broke ? '골드가 거의 다 떨어졌어요' : lg.name + ' 리그에서 한 판 할까요?');
+  $('#homeCtx').textContent = (online() ? me.name + ' 님' : '혼자 하는 연습') + ' · 블라인드 ' + fmt(lg.sb) + '/' + fmt(lg.bb);
+  $('#nameNow').textContent = '아이디 ' + me.name;
+  show($('#optAcct'), online()); show($('#optAdmin'), me.role === 'admin');
+}
+
+function renderLeagues() {
+  const me = conn.me;
+  $('#lgList').innerHTML = LEAGUES.map((l, i) => {
+    const open = i <= me.league, now = i === S.league;
+    const info = '블라인드 ' + fmt(l.sb) + '/' + fmt(l.bb) + ' · 칩 ' + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy);
+    const state = !open ? '골드 ' + fmt(l.entry) + '부터 열려요' : me.gold < l.minBuy ? '앉으려면 골드 ' + fmt(l.minBuy) + '이 필요해요' : info;
+    return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + l.name + '</b><small>' + (open && me.gold >= l.minBuy ? info : state) + '</small></span>'
+      + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">여기서 하기</button>') + '</li>';
+  }).join('');
+}
+
+// 점이 화면을 덮을 만큼 커졌다가 걷히면 테이블이 나온다. 돌아올 때는 거꾸로.
+async function bloom(open) {
+  const b = $('#bloom'), home = $('#home'), table = $('#table');
+  if (!open) show(home, true);
+  const app = $('#app').getBoundingClientRect(), d = $('#dot').getBoundingClientRect();
+  const x = d.left - app.left + d.width / 2, y = d.top - app.top + d.height / 2;
+  const far = Math.max(Math.hypot(x, y), Math.hypot(app.width - x, y), Math.hypot(x, app.height - y), Math.hypot(app.width - x, app.height - y));
+  const big = (far / 32) * 1.08;
+  if (A.reduced) { show(table, open); show(home, !open); return; }
+  show(b, true);
+  if (open) {
+    A.set(b, { x, y, s: 1, o: 1 });
+    Snd.bloom();
+    A.to(b, { s: big }, { k: 170, c: 24 });
+    await A.wait(310);
+    show(table, true); show(home, false);
+    await A.fade(b, 0, 140);
+  } else {
+    A.set(b, { x, y, s: big, o: 0 });
+    await A.fade(b, 1, 140);
+    show(table, false);
+    A.to(b, { s: 1 }, { k: 170, c: 24 });
+    await A.wait(360);
+  }
+  show(b, false);
+}
+
+// 아래 가운데 알약 버튼의 글자. 긴 문구는 글자를 조금 줄여 잘리지 않게 한다.
+function pill(label, ok) {
+  const main = $('#aMain');
+  if (main.textContent !== label) main.textContent = label;
+  main.classList.toggle('long', label.length > 12);
+  main.disabled = !ok; main.style.visibility = '';
+}
+
+/* ───────── 칩 교환 (골드 ↔ 칩) ───────── */
+
+const X = { on: false, wait: false, first: true, base: 0, res: null, waitText: '' };
+const xMax = () => Math.max(T.rules.maxBuy, X.base);
+const xMin = () => T.rules.minBuy;
+const xTotal = () => P.stack[0].total();
+const xGold = () => conn.me.gold - (xTotal() - X.base);
+const rackPos = (v) => { const p = TB.pt(TB.rackChip(v)); return { x: p.x, y: p.y, s: 1.25 }; };
+
+function renderX() {
+  const t = xTotal(), left = $('#aLeft');
+  $('#xGold').textContent = fmtFull(xGold());
+  TB.myTotal(t);
+  $('#aRight').style.visibility = 'hidden';
+  left.textContent = '홈으로'; left.style.visibility = X.first && !X.wait ? '' : 'hidden';
+  let label, ok = !X.wait;
+  if (X.wait) label = X.waitText || '자리를 찾고 있어요';
+  else if (t === 0) { label = X.first ? '칩을 담아 주세요' : '일어나기'; ok = !X.first; }
+  else if (t !== X.base && t < xMin()) { label = '최소 ' + fmt(xMin()) + ' 칩'; ok = false; }
+  else label = X.first ? fmt(t) + ' 칩으로 앉기' : t === X.base ? '그대로 계속하기' : fmt(t) + ' 칩으로 계속';
+  pill(label, ok);
+}
+
+function openX(first, text) {
+  X.on = true; X.wait = false; X.first = first; X.base = xTotal();
+  el.table.classList.add('xmode');
+  show(el.xpanel, true);
+  // 바로 담기 버튼: 최소 · 중간 · 최대
+  const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, mid = Math.round((lo + hi) / 2 / step) * step;
+  [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = fmt(v); });
+  if (el.xpanel.animate && !A.reduced) el.xpanel.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
+  el.bar.classList.remove('off'); el.presets.classList.add('off');
+  TB.layout();
+  TB.say(text || (first ? '칩을 얼마나 바꿀까요?' : X.base <= 0 ? '칩이 다 떨어졌어요. 더 바꿀까요?' : '칩을 더 바꿀까요?'));
+  renderX();
+  return new Promise((res) => { X.res = res; });
+}
+function hideX() {
+  if (!X.on) return;
+  X.on = false; X.wait = false;
+  el.table.classList.remove('xmode');
+  show(el.xpanel, false);
+  el.bar.classList.add('off');
+  $('#aMain').disabled = false;
+  if (X.res) { const r = X.res; X.res = null; r(null); }
+}
+function xAdd(v) {
+  if (X.wait) return;
+  if (xGold() < v) return nope('골드가 모자라요');
+  if (xTotal() + v > xMax()) return nope('한 번에 ' + fmt(xMax()) + ' 칩까지 가져갈 수 있어요');
+  C.give(P.stack[0], [C.spawn(el.Lrail, v, { ...rackPos(v), o: 1 }, T.deck)], { lift: 0.24, vel: 0.9 });
+  Snd.buzz(8);
+  renderX();
+}
+function xRemove(v) {
+  if (X.wait) return;
+  const cs = P.stack[0].of(v);
+  if (!cs.length) return nope();
+  const c = cs[cs.length - 1];
+  P.stack[0].chips.splice(P.stack[0].chips.indexOf(c), 1);
+  C.discard([c], rackPos);
+  C.place(P.stack[0]);
+  Snd.buzz(6);
+  renderX();
+}
+function xSet(amount) {
+  if (X.wait) return;
+  amount = downU(Math.min(amount, xMax(), X.base + conn.me.gold));
+  const d = amount - xTotal();
+  if (d > 0) {
+    C.give(P.stack[0], C.niceBreak(d).map((v) => C.spawn(el.Lrail, v, { ...rackPos(v), o: 1 }, T.deck)), { stagger: 26, lift: 0.24 });
+    A.wait(900).then(() => { if (X.on && !X.wait) C.tidy(P.stack[0]); });
+  } else if (d < 0) {
+    C.discard(C.take(P.stack[0], -d), rackPos);
+    C.place(P.stack[0]);
+  }
+  Snd.buzz(10);
+  renderX();
+}
+// 요청이 실패했을 때: 담아 둔 칩은 그대로 두고 다시 고르게 한다
+function rearmX(msg) {
+  X.wait = false;
+  if (msg) TB.say(msg);
+  renderX();
+  return new Promise((res) => { X.res = res; });
+}
+function xConfirm() {
+  if (!X.res || $('#aMain').disabled) return;
+  const r = X.res;
+  X.res = null;
+  r(xTotal());
+}
+
+/* ───────── 내 차례 (시간제한 있음) ───────── */
+
+const K = { on: false, L: null, staged: 0, hist: [], res: null, prev: '', seq: 0, end: 0, wall: 0, miss: 0 };
+// 남은 시간(초). 화면 시계와 실제 시계 가운데 먼저 끝나는 쪽을 따른다.
+const secLeft = () => (K.end ? Math.ceil(Math.min((K.end - A.time()) / A.getRate(), K.wall ? K.wall - Date.now() : Infinity) / 1000) : 99);
+
+function renderK() {
+  const L = K.L, to = L.bet + K.staged, left = $('#aLeft'), right = $('#aRight');
+  let label, ok = true;
+  if (!K.staged) label = L.canCheck ? '체크' : (L.toCall >= L.stack ? '올인 ' : '콜 ') + fmt(L.toCall);
+  else if (to === L.maxTo) label = '올인 ' + fmt(to);
+  else if (K.staged === L.toCall && L.toCall > 0) label = '콜 ' + fmt(L.toCall);
+  else if (K.staged < L.toCall) { label = fmt(L.toCall - K.staged) + ' 더 올려 주세요'; ok = false; }
+  else if (to < L.minTo) { label = '최소 ' + fmt(L.minTo); ok = false; }
+  else label = (L.currentBet > 0 ? '레이즈 ' : '베팅 ') + fmt(to);
+  const sec = secLeft();
+  if (sec <= 10) label += ' · ' + Math.max(0, sec) + '초'; // 마지막 10초는 남은 시간을 같이 보여 준다
+  pill(label, ok);
+  left.textContent = K.staged ? '취소' : '폴드';
+  left.style.visibility = K.staged || !L.canCheck ? '' : 'hidden';
+  right.textContent = L.currentBet > 0 ? '레이즈' : '베팅';
+  right.style.visibility = !K.staged && L.canRaise ? '' : 'hidden';
+}
+
+function stage(n) {
+  const L = K.L;
+  n = clamp(downU(n), 0, L.stack);
+  if (n === K.staged) return;
+  K.staged = n;
+  TB.chipsToBet(T.me, L.bet + n);
+  TB.myTotal(L.stack - n);
+  TB.label(T.me, n ? fmt(L.bet + n) : K.prev);
+  Snd.buzz(8);
+  renderK();
+}
+
+// 시간이 다 되면 체크할 수 있으면 체크, 아니면 접는다. 두 번 연속이면 자리에서 일어난다.
+function timeUp(id) {
+  if (!K.on || K.seq !== id) return;
+  const L = K.L;
+  K.miss++;
+  if (K.staged) stage(0);
+  T.echo = false;
+  kDone({ type: L.canCheck ? 'check' : 'fold' });
+  if (K.miss >= 2) leave('두 번 연속으로 시간이 지나서 자리에서 일어났어요');
+}
+function tickK(id) {
+  if (!K.on || K.seq !== id) return;
+  if (K.wall && Date.now() > K.wall) return timeUp(id); // 화면이 느려 시계가 밀렸을 때도 제때 끝낸다
+  renderK();
+  A.wait(250 * A.getRate()).then(() => tickK(id));
+}
+function ask(L, ms) {
+  K.on = true; K.L = L; K.staged = 0; K.hist = [];
+  K.prev = L.bet ? fmt(L.bet) : '';
+  const id = ++K.seq;
+  K.end = ms ? A.time() + ms * A.getRate() : 0;
+  K.wall = ms && !window.__manualClock ? Date.now() + ms + 1500 : 0;
+  el.bar.classList.remove('off');
+  el.presets.classList.toggle('off', !L.canRaise);
+  TB.say(L.canCheck ? (L.canRaise ? '체크할까요, 걸까요?' : '체크할 차례예요') : L.toCall >= L.stack ? '남은 칩을 모두 걸까요?' : fmt(L.toCall) + ' 칩, 받을까요?');
+  renderK();
+  if (ms) { A.wait(ms * A.getRate()).then(() => timeUp(id)); tickK(id); }
+  return new Promise((res) => { K.res = res; });
+}
+function kDone(a) {
+  K.on = false; K.end = 0; K.wall = 0;
+  el.bar.classList.add('off'); el.presets.classList.add('off');
+  $('#aMain').disabled = false;
+  const r = K.res;
+  K.res = null;
+  if (r) r(a);
+}
+// 앞에 쌓아 둔 칩을 밀어 넣는다. 효과는 내 세트대로 (다른 사람에게도 같은 효과가 보인다)
+function shove(kind, allIn) {
+  for (const c of P.bet[0].chips) A.kick(c.el, { y: -150, s: 0.4 });
+  Snd.chip(1, 0.85); Snd.slide(0.14);
+  if (!allIn) Snd.buzz(14);
+  TB.actFx(T.me, kind, allIn);
+}
+function kMain() {
+  const L = K.L, to = L.bet + K.staged;
+  if (!K.on || $('#aMain').disabled) return;
+  if (!K.staged) {
+    T.echo = true; K.miss = 0;
+    if (L.canCheck) { TB.knock(T.me); TB.actFx(T.me, 'check'); return kDone({ type: 'check' }); }
+    TB.chipsToBet(T.me, L.bet + L.toCall, L.toCall >= L.stack);
+    TB.myTotal(L.stack - L.toCall);
+    Snd.buzz(12);
+    TB.actFx(T.me, 'call', L.toCall >= L.stack);
+    return kDone({ type: 'call' });
+  }
+  if (K.staged === L.toCall && L.toCall > 0) { T.echo = true; K.miss = 0; shove('call', L.toCall >= L.stack); return kDone({ type: 'call' }); }
+  if (K.staged < L.toCall || (to < L.minTo && to < L.maxTo) || to <= L.currentBet) return nope();
+  T.echo = true; K.miss = 0;
+  shove(L.currentBet > 0 ? 'raise' : 'bet', to === L.maxTo);
+  kDone({ type: 'raise', to });
+}
+function kFold() {
+  if (!K.on) return;
+  if (K.staged) return stage(0);
+  if (K.L.canCheck) return;
+  T.echo = true; K.miss = 0;
+  TB.foldCards(T.me); Snd.fold();
+  kDone({ type: 'fold' });
+}
+function potTo(f) {
+  const L = K.L, u = unit();
+  return clamp(Math.ceil((L.currentBet + f * (L.pot + L.toCall)) / u) * u, L.minTo, L.maxTo);
+}
+function kPreset(p) {
+  const L = K.L;
+  if (!K.on || !L.canRaise) return;
+  K.hist = [];
+  stage((p === 'min' ? L.minTo : p === 'all' ? L.maxTo : potTo(p === 'half' ? 0.5 : 1)) - L.bet);
+}
+function colTap(v) {
+  Snd.unlock();
+  if (X.on) return xRemove(v);
+  if (K.on && K.L.canRaise) {
+    if (K.staged + v > K.L.stack) { K.hist = []; return stage(K.L.stack); }
+    K.hist.push(v);
+    return stage(K.staged + v);
+  }
+  C.riffle(P.stack[0], v);
+}
+
+/* ───────── 시트 ───────── */
+
+let sheet = null;
+function openSheet(id) {
+  closeSheet(true);
+  const sh = $('#' + id), sc = $('#scrim');
+  sheet = sh;
+  show(sc, true); show(sh, true);
+  sh.scrollTop = 0;
+  if (sc.animate) sc.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  A.set(sh, { y: sh.offsetHeight + 20 });
+  A.to(sh, { y: 0 }, A.FLAT);
+}
+function closeSheet(now) {
+  const sh = sheet;
+  if (!sh) return;
+  sheet = null;
+  show($('#scrim'), false);
+  if (now || A.reduced) { show(sh, false); return; }
+  A.to(sh, { y: sh.offsetHeight + 20 }, A.FLAT);
+  A.wait(240).then(() => { if (sheet !== sh) show(sh, false); });
+}
+function buildGuide() {
+  const rows = [['로열 플러시', 'As Ks Qs Js Ts', 5], ['스트레이트 플러시', '9h 8h 7h 6h 5h', 5], ['포카드', 'Qs Qh Qd Qc 4s', 4], ['풀하우스', 'Js Jh Jd 8c 8s', 5], ['플러시', 'Ad Jd 8d 6d 3d', 5], ['스트레이트', 'Ts 9h 8d 7c 6s', 5], ['트리플', '7s 7h 7d Kc 2s', 3], ['투페어', 'As Ah 9d 9c 5s', 4], ['원페어', 'Ks Kh Jd 8c 3s', 2], ['하이카드', 'As Jh 9d 6c 3s', 1]];
+  $('#ranks').innerHTML = rows.map(([name, cards, n]) => '<li><span class="nm">' + name + '</span><span class="mini">' + cards.split(' ').map((c, i) => {
+    const s = 'shdc'.indexOf(c[1]);
+    return '<span class="' + (s === 1 || s === 2 ? 'red' : '') + (i >= n ? ' dim' : '') + '">' + (c[0] === 'T' ? '10' : c[0]) + '<svg viewBox="0 0 24 24"><use href="#s' + s + '"/></svg></span>';
+  }).join('') + '</span></li>').join('');
+}
+
+/* ───────── 상점 (골드로 캐릭터와 카드 스킨 사기) ───────── */
+
+const SH = { tab: 'skin', sel: { skin: 'potato', deck: 'classic' }, busy: false };
+const shopItems = () => (SH.tab === 'skin' ? SKINS : DECKS);
+const shopOwned = () => (SH.tab === 'skin' ? conn.me.skins : conn.me.decks);
+const shopUsing = () => (SH.tab === 'skin' ? conn.me.skin : conn.me.deck);
+// 고른 세트가 실제로 움직이는 모습: 카드를 나눠 뒤집고, 그 세트의 칩을 쌓은 뒤 올인 효과를 보여 준다
+function playDeck() {
+  if (SH.tab !== 'deck') return;
+  const st = $('#deckStage'), id = SH.sel.deck;
+  D.demo(st, id);
+  const run = st.dataset.run, alive = () => st.dataset.run === run && st.isConnected && SH.tab === 'deck';
+  A.wait(1350).then(() => {
+    if (!alive()) return;
+    const lc = st.firstElementChild, W = st.clientWidth, H = st.clientHeight, x = W * 0.87, y = H * 0.62, k = 0.62;
+    C.DENOMS.slice().reverse().forEach((v, i) => A.wait(i * 70).then(() => {
+      if (!alive()) return;
+      const n = document.createElement('i');
+      n.className = C.chipClass(v, id);
+      n.style.zIndex = 20 + i;
+      lc.appendChild(n);
+      A.set(n, { x, y: y - 60, s: k, o: 0 }); A.fade(n, 1, 90);
+      A.fly(n, { x, y: y - i * 40 * k * 0.17 }, { lift: 0.18, onLand: () => Snd.chip(0.6) });
+    }));
+    A.wait(5 * 70 + 380).then(() => { if (alive()) SE.allin(id, { layer: st.lastElementChild, at: { x, y }, bet: { x, y: y - 14 }, k: 0.72, hi: getComputedStyle(document.documentElement).getPropertyValue('--chip-hi').trim() }); });
+  });
+}
+function buildShop() {
+  const g = $('#shop'), deck = SH.tab === 'deck';
+  g.classList.toggle('decks', deck);
+  g.innerHTML = shopItems().map((s) => '<button class="sk press" data-id="' + s.id + '" aria-label="' + s.name + '">' + (deck ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : avatar(s.id)) + '<b>' + s.name + '</b><span></span></button>').join('');
+  for (const b of $('#shopTab').children) b.setAttribute('aria-pressed', String(b.dataset.v === SH.tab));
+  show($('#deckStage'), deck);
+}
+function renderShop(msg) {
+  const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
+  const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
+  $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : '어떤 모습으로 앉을까요?';
+  $('#shopSub').textContent = msg || (deck ? s.desc + ' 카드는 내 화면에서만, 칩과 올인·행동 효과는 모두에게 보여요. 내 골드 ' + fmtFull(me.gold) : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
+  for (const b of $('#shop').children) {
+    const k = shopItems().find((x) => x.id === b.dataset.id);
+    b.setAttribute('aria-pressed', String(k.id === s.id));
+    b.lastChild.textContent = using === k.id ? '사용 중' : owned.includes(k.id) ? '보유' : fmt(k.price);
+  }
+  go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? s.name + (deck ? ' 세트로 바꾸기' : ' 모습으로 바꾸기') : me.gold < s.price ? '골드가 ' + fmt(s.price - me.gold) + ' 모자라요' : fmt(s.price) + ' 골드로 사기';
+  go.disabled = SH.busy || using === s.id || (!own && me.gold < s.price);
+}
+function openShop() { SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); playDeck(); }
+async function shopGo() {
+  const me = conn.me, kind = SH.tab, s = shopItems().find((x) => x.id === SH.sel[kind]);
+  if (SH.busy || !s || shopUsing() === s.id) return;
+  SH.busy = true; renderShop();
+  let msg = '';
+  try {
+    if (shopOwned().includes(s.id)) { await conn.wear(kind, s.id); Snd.tap(); msg = s.name + (kind === 'skin' ? ' 모습으로 바꿨어요.' : ' 세트로 바꿨어요.'); }
+    else { await conn.buy(kind, s.id); Snd.win(); Snd.buzz([15, 30, 15]); msg = s.name + (kind === 'skin' ? ' 캐릭터를 샀어요.' : ' 세트를 샀어요.') + ' 내 골드 ' + fmtFull(me.gold); }
+  } catch (e) { msg = errText(e); Snd.nope(); }
+  SH.busy = false;
+  T.skin = me.skin; TB.setDeck(me.deck);
+  renderShop(msg); renderHome();
+}
+
+/* ───────── 친구 · 프로필 · 선물 · 친구 방 ───────── */
+
+const F = { data: null, busy: false, to: '', amt: 0, note: '', cut: false };
+const friendOf = (name) => (F.data ? F.data.list.find((f) => f.name === name) : null);
+const tier = (i) => '<em class="tier">' + swatch(i || 0) + LEAGUES[i || 0].name + '</em>';
+function friendRow(f) {
+  const n = esc(f.name);
+  const st = f.state === 'in' ? '친구 요청이 왔어요' : f.state === 'out' ? '수락을 기다려요' : f.room ? '방에서 기다리고 있어요' : '친구';
+  const btn = (act, text) => '<button class="txt press" data-act="' + act + '" data-name="' + n + '">' + text + '</button>';
+  const who = avatar(f.skin) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b><small>' + st + '</small></span>';
+  if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', '수락') + btn('remove', '거절') : btn('remove', '취소')) + '</li>';
+  return '<li><button class="fbtn press" data-act="profile" data-name="' + n + '" aria-label="' + n + ' 님의 프로필을 봐요">' + who + '</button>' + (f.room ? btn('join', '같이 하기') : '') + '</li>';
+}
+function renderFriends() {
+  const d = F.data;
+  $('#frSub').textContent = F.note || (!d ? '친구 목록을 불러오고 있어요.' : d.demo ? '연습 모드라 예시 친구가 보여요. 실제 사이트에서는 아이디로 친구를 맺어요.' : '친구를 누르면 프로필이 나와요. 선물은 오늘 골드 ' + fmt(d.gift.left) + '까지 더 보낼 수 있어요.');
+  $('#frList').innerHTML = !d ? '' : d.list.length ? d.list.map(friendRow).join('') : '<li class="none">아직 친구가 없어요. 위에 친구 아이디를 적어 요청을 보내 보세요.</li>';
+}
+async function loadFriends() {
+  try { F.data = await conn.friends(); } catch (e) { $('#frErr').textContent = errText(e); }
+  renderFriends();
+}
+function openFriends(note) {
+  F.note = note || ''; F.busy = false;
+  $('#frErr').textContent = '';
+  renderFriends();
+  openSheet('shFriends');
+  return loadFriends();
+}
+// 친구 시트 안의 동작 하나를 실행한다. 실패하면 이유를 시트에 적는다.
+async function friendDo(fn, note, errAt) {
+  if (F.busy) return;
+  F.busy = true;
+  const err = $(errAt || '#frErr');
+  err.textContent = '';
+  try { await fn(); F.note = note || ''; await loadFriends(); } catch (e) { err.textContent = errText(e); Snd.nope(); }
+  F.busy = false;
+}
+const joinFriend = (name, errAt) => friendDo(async () => { const r = await conn.peek({ friend: name }); closeSheet(true); enter({ friend: name, league: r.league }); }, '', errAt);
+function friendAct(act, name) {
+  Snd.tap();
+  if (act === 'accept') return friendDo(() => conn.friendAccept(name), name + ' 님과 친구가 됐어요.');
+  if (act === 'remove') return friendDo(() => conn.friendRemove(name));
+  if (act === 'profile') return openProfile(name);
+  if (act === 'join') return joinFriend(name);
+}
+function friendAdd() {
+  const inp = $('#frId'), u = inp.value.trim().toLowerCase();
+  if (!u) return;
+  if (online() && !/^[a-z0-9_]{3,16}$/.test(u)) { $('#frErr').textContent = ERR.bad_username; return; }
+  friendDo(async () => { await conn.friendAdd(u); inp.value = ''; }, u + ' 님에게 친구 요청을 보냈어요.');
+}
+function joinByCode() {
+  const code = normCode($('#frCode').value);
+  if (!code) { $('#frErr').textContent = '방 코드는 6자리예요. 다시 확인해 주세요.'; return; }
+  friendDo(async () => { const r = await conn.peek({ code }); $('#frCode').value = ''; closeSheet(true); enter({ code, league: r.league }); });
+}
+
+// 친구 프로필: 캐릭터, 최고 리그, 전적. 선물·같이 하기·친구 끊기는 여기서 한다.
+function renderProfile(err) {
+  const f = friendOf(F.to);
+  if (!f) return;
+  const st = f.stats || {};
+  $('#fpAv').innerHTML = avatar(f.skin);
+  $('#fpName').textContent = f.name;
+  $('#fpTier').innerHTML = '최고 리그' + tier(f.league) + (f.room ? ' · 방에서 기다리고 있어요' : '');
+  $('#fpStats').innerHTML = [['지금까지', st.hands ? fmt(st.hands) + '판 · ' + fmt(st.wins || 0) + '번 땄어요' : '아직 첫 판 전이에요'], ['가장 큰 팟', st.big ? fmt(st.big) + ' 칩' : '없어요'], ['최고 족보', st.bestName || '없어요']]
+    .map(([k, v]) => '<li><span>' + k + '</span><span>' + esc(v) + '</span></li>').join('');
+  $('#fpErr').textContent = err || '';
+  show($('#fpJoin'), !!f.room);
+  $('#fpCut').textContent = F.cut ? '한 번 더 누르면 친구를 끊어요' : '친구 끊기';
+}
+function openProfile(name) { F.to = name; F.cut = false; F.busy = false; renderProfile(); openSheet('shFriend'); }
+async function profileCut() {
+  if (!F.cut) { F.cut = true; return renderProfile(); }
+  const name = F.to;
+  try { await conn.friendRemove(name); openFriends(name + ' 님과 친구를 끊었어요.'); } catch (e) { F.cut = false; renderProfile(errText(e)); }
+}
+
+function renderGift(err) {
+  const d = F.data, left = d ? d.gift.left : GIFT.send;
+  $('#giftSay').textContent = F.to + ' 님에게 얼마나 보낼까요?';
+  $('#giftSub').textContent = d && d.demo ? '연습 모드에서는 보내는 흉내만 내요. 골드는 줄지 않아요.' : '오늘 더 보낼 수 있는 골드 ' + fmt(left) + ' · 내 골드 ' + fmtFull(conn.me.gold) + ' · 받는 사람도 하루에 ' + fmt(GIFT.recv) + '까지만 받아요.';
+  $('#giftErr').textContent = err || '';
+  $('#giftAmt').innerHTML = GIFT.options.map((v) => '<button data-v="' + v + '" aria-pressed="' + (v === F.amt) + '"' + (v > left ? ' disabled' : '') + '>' + fmt(v) + '</button>').join('');
+  const go = $('#giftGo');
+  go.textContent = left < GIFT.options[0] ? '오늘은 다 보냈어요' : '골드 ' + fmt(F.amt) + ' 보내기';
+  go.disabled = F.busy || F.amt > left;
+}
+function openGift() {
+  const left = F.data ? F.data.gift.left : GIFT.send;
+  F.busy = false;
+  F.amt = GIFT.options.filter((v) => v <= left).slice(0, 2).pop() || GIFT.options[0];
+  renderGift();
+  openSheet('shGift');
+}
+async function giftGo() {
+  if (F.busy) return;
+  F.busy = true; renderGift();
+  try {
+    const r = await conn.gift(F.to, F.amt);
+    if (F.data) F.data.gift.left = r.left;
+    Snd.win(); Snd.buzz([15, 30, 15]);
+    F.busy = false;
+    renderHome();
+    openFriends(F.to + ' 님에게 골드 ' + fmt(F.amt) + '을 보냈어요. 오늘 ' + fmt(r.left) + ' 더 보낼 수 있어요.');
+  } catch (e) { F.busy = false; Snd.nope(); renderGift(errText(e)); }
+}
+
+async function copyCode() {
+  if (!T.code) return;
+  Snd.tap();
+  try { await navigator.clipboard.writeText(T.code); if (!K.on && !X.on) TB.say('방 코드 ' + T.code + '를 복사했어요'); } catch (e) { if (!K.on && !X.on) TB.say('방 코드는 ' + T.code + '예요'); }
+}
+
+/* ───────── 기록 (내가 한 경기) ───────── */
+
+const when = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+async function openHist() {
+  const st = conn.me.stats;
+  $('#histSay').textContent = st.hands ? '지금까지 ' + fmt(st.hands) + '판을 했어요' : '아직 기록이 없어요';
+  $('#histSub').textContent = st.hands ? '딴 판 ' + fmt(st.wins) + '번 · 가장 큰 팟 ' + (st.big ? fmt(st.big) + ' 칩' : '없음') + ' · 최고 족보 ' + (st.bestName || '없음') : '첫 경기를 마치고 자리에서 일어나면 여기에 남아요.';
+  $('#histList').innerHTML = '';
+  openSheet('shHist');
+  let list = [];
+  try { list = (await conn.history()).list; } catch (e) { $('#histSub').textContent = errText(e); return; }
+  $('#histList').innerHTML = list.map((g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + when(g.at) + '</b><small>' + LEAGUES[g.league || 0].name + (g.friends ? ' · 친구 방' : '') + ' · ' + fmt(g.hands) + '판' + (g.best ? ' · ' + esc(g.best) : '') + '</small></span>'
+    + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>').join('');
+}
+
+/* ───────── 설정: 아이디 바꾸기 · 처음부터 다시 · 개발자 도구 ───────── */
+
+function openName() {
+  $('#nameIn').value = ''; $('#nameErr').textContent = '';
+  $('#nameSub').textContent = online() ? '지금 아이디는 ' + conn.me.name + '예요. 영문 소문자·숫자·밑줄 3~16자로, 아직 아무도 쓰지 않는 아이디만 돼요. 7일에 한 번 바꿀 수 있어요.' : '지금 이름은 ' + conn.me.name + '예요. 연습 모드에서는 이 기기에만 저장돼요.';
+  openSheet('shName');
+  $('#nameIn').focus();
+}
+let nameBusy = false;
+async function nameGo() {
+  const u = $('#nameIn').value.trim().toLowerCase(), err = $('#nameErr');
+  if (nameBusy) return;
+  err.textContent = '';
+  if (online() ? !/^[a-z0-9_]{3,16}$/.test(u) : !u) { err.textContent = ERR.bad_username; return; }
+  nameBusy = true;
+  try { await conn.rename(u); Snd.tap(); renderHome(); openSheet('shSet'); } catch (e) { err.textContent = errText(e); Snd.nope(); }
+  nameBusy = false;
+}
+
+const RS = { armed: false, busy: false };
+function renderReset(err) {
+  $('#resetSub').textContent = '골드가 ' + fmt(RULES.startGold) + '으로 돌아가고 전적·경기 기록·리그가 지워져요. 캐릭터, 세트, 친구는 그대로예요. 되돌릴 수 없어요.' + (online() ? ' 하루에 한 번만 할 수 있어요.' : '');
+  $('#resetErr').textContent = err || '';
+  $('#resetGo').textContent = RS.busy ? '지우는 중' : RS.armed ? '한 번 더 누르면 모두 지워져요' : '모두 지우고 다시 시작';
+  $('#resetGo').disabled = RS.busy;
+}
+function openReset() { RS.armed = false; RS.busy = false; renderReset(); openSheet('shReset'); }
+async function resetGo() {
+  if (RS.busy) return;
+  if (!RS.armed) { RS.armed = true; Snd.tap(); return renderReset(); }
+  RS.busy = true; renderReset();
+  try {
+    await conn.reset();
+    S.rank = conn.me.league; T.skin = conn.me.skin;
+    closeSheet();
+    renderHome('처음부터 다시 시작해요');
+  } catch (e) { RS.busy = false; RS.armed = false; Snd.nope(); renderReset(errText(e)); }
+}
+
+const AD = { who: null, mode: 'add', busy: false };
+function renderAdmin(err) {
+  const w = AD.who;
+  $('#admWho').textContent = w ? w.name + ' 님 · 골드 ' + fmtFull(w.gold) + ' · ' + LEAGUES[w.league || 0].name + ' · ' + fmt((w.stats && w.stats.hands) || 0) + '판' : '아이디를 적고 찾기를 눌러 주세요.';
+  for (const b of $('#admMode').children) b.setAttribute('aria-pressed', String(b.dataset.v === AD.mode));
+  $('#admErr').textContent = err || '';
+}
+function openAdmin() { AD.who = null; AD.mode = 'add'; AD.busy = false; $('#admId').value = ''; $('#admAmt').value = ''; renderAdmin(); openSheet('shAdmin'); }
+async function adminFind() {
+  const u = $('#admId').value.trim().toLowerCase();
+  if (!u || AD.busy) return;
+  AD.busy = true;
+  try { AD.who = await conn.adminFind(u); renderAdmin(); } catch (e) { AD.who = null; renderAdmin(errText(e)); }
+  AD.busy = false;
+}
+async function adminApply() {
+  const amount = Number($('#admAmt').value.replace(/[^0-9]/g, ''));
+  if (AD.busy) return;
+  if (!AD.who) return renderAdmin('먼저 플레이어를 찾아 주세요');
+  if (!Number.isFinite(amount) || (AD.mode !== 'set' && amount <= 0)) return renderAdmin(ERR.bad_amount);
+  AD.busy = true;
+  try {
+    const r = await conn.adminGold(AD.who.name, AD.mode, amount);
+    AD.who.gold = r.after;
+    $('#admAmt').value = '';
+    Snd.tap();
+    renderAdmin();
+    $('#admWho').textContent += ' (' + fmtFull(r.before) + ' → ' + fmtFull(r.after) + ')';
+    if (AD.who.name === conn.me.name && conn.refresh) { await conn.refresh(); renderHome(); }
+  } catch (e) { renderAdmin(errText(e)); }
+  AD.busy = false;
+}
+
+/* ───────── 들어가기 · 나가기 ───────── */
+
+async function toHome(msg) {
+  C.discard(P.stack[0].chips.splice(0), rackPos, { stagger: 8, sound: false });
+  hideX();
+  await A.wait(200);
+  TB.reset();
+  await bloom(false);
+  S.screen = 'home'; S.busy = false;
+  renderHome(msg || '');
+}
+
+// target: 없으면 내 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로 들어가기, { friend } 친구가 있는 방으로.
+// 친구 방에 들어갈 때는 그 방의 리그(target.league)를 따른다.
+async function enter(target) {
+  Snd.unlock();
+  if (S.busy || S.screen !== 'home') return;
+  const lg = target && target.league != null ? clamp(Number(target.league) || 0, 0, LEAGUES.length - 1) : S.league;
+  if (conn.me.gold < LEAGUES[lg].minBuy) {
+    shake($('#dot')); Snd.nope();
+    renderHome(conn.me.gold < LEAGUES[0].minBuy ? '골드가 모자라요. 아래에서 무료 골드를 받아 주세요' : LEAGUES[lg].name + ' 리그에 앉으려면 골드 ' + fmt(LEAGUES[lg].minBuy) + '이 필요해요');
+    return;
+  }
+  S.busy = true; S.wantX = false; S.startGold = conn.me.gold; K.miss = 0;
+  $('#btnX').setAttribute('aria-pressed', 'false');
+  T.skin = conn.me.skin;
+  TB.reset();
+  TB.setLeague(lg);
+  T.me = 0;
+  await bloom(true);
+  S.screen = 'table';
+  X.waitText = !target ? '자리를 찾고 있어요' : target.create ? '방을 만들고 있어요' : '방에 들어가고 있어요';
+  let amount = await openX(true, !target ? '' : target.create ? '방에 가져갈 칩을 골라요' : '친구 방에 가져갈 칩을 골라요');
+  for (;;) {
+    if (amount == null) { if (S.screen === 'table' && !S.leaving) await toHome(); return; }
+    X.wait = true; renderX();
+    TB.say(X.waitText);
+    try {
+      const r = await conn.match(amount, { ...(target || {}), league: lg });
+      hideX();
+      if (r.view) { TB.push([{ t: 'sync', view: r.view }]); TB.say(target && target.create && r.code ? '방 코드는 ' + r.code + '예요. 친구에게 알려 주세요' : '자리에 앉았어요'); } else TB.say('다음 판부터 함께해요');
+      conn.ready();
+      break;
+    } catch (e) {
+      if (['no_room', 'room_full', 'not_friend', 'demo_code', 'league_locked'].includes(e.code)) { await toHome(errText(e)); return; }
+      amount = await rearmX(errText(e));
+    }
+  }
+  S.busy = false;
+}
+
+async function leave(msg) {
+  if (S.leaving || S.screen !== 'table') return;
+  S.leaving = true;
+  closeSheet(true);
+  if (K.on) kDone(null);
+  hideX();
+  const to = TB.pt($('#btnLeave'));
+  C.discard(P.stack[0].chips.splice(0), () => ({ x: to.x, y: to.y, s: 0.5 }), { stagger: 10, sound: false });
+  Snd.slide(0.3);
+  TB.cancel();
+  try { await conn.leave(); } catch (e) { /* 연결이 끊겨도 화면은 홈으로 돌아간다 */ }
+  await A.wait(300);
+  TB.reset();
+  await bloom(false);
+  S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
+  const d = conn.me.gold - S.startGold;
+  renderHome(msg || (d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
+  if (conn.refresh) setTimeout(() => conn.refresh().then(() => { if (S.screen === 'home') renderHome(); }).catch(() => {}), 3000);
+}
+
+// 판이 끝날 때: 칩이 떨어졌거나 교환을 눌러 뒀으면 교환소를 연다
+async function onEnd() {
+  const s = T.seats[T.me];
+  if (!s || S.leaving) return;
+  if (s.stack > 0 && !S.wantX) return;
+  if (s.stack <= 0 && conn.me.gold < xMin()) { TB.say('칩과 골드가 다 떨어졌어요'); await A.wait(1200); leave(conn.me.gold < LEAGUES[0].minBuy ? '골드가 다 떨어졌어요. 무료 골드를 받아 주세요' : '이 리그에 다시 앉기에는 골드가 모자라요'); return; }
+  S.wantX = false;
+  $('#btnX').setAttribute('aria-pressed', 'false');
+  X.waitText = '칩을 바꾸고 있어요';
+  let t = await openX(false);
+  for (;;) {
+    if (S.leaving) return;
+    if (t == null || t === 0) { hideX(); leave(); return; }
+    try {
+      if (t === X.base) await conn.sitOut(false); else await conn.exchange(t);
+      hideX();
+      break;
+    } catch (e) { t = await rearmX(errText(e)); }
+  }
+  TB.say('다음 판을 기다려요');
+  if (conn.resync && TB.backlog() > 0) conn.resync().catch(() => {}); // 그동안 지나간 판은 건너뛴다
+}
+
+/* ───────── 계정 (온라인) ───────── */
+
+const AU = { step: 0, id: '', exists: false, busy: false };
+function renderAuth(goText) {
+  const id = $('#authId'), pw = $('#authPw'), dots = $('.steps').children;
+  dots[0].classList.toggle('on', AU.step === 0); dots[1].classList.toggle('on', AU.step === 1);
+  $('#authSay').textContent = AU.step === 0 ? '아이디가 뭐예요?' : AU.exists ? '비밀번호를 알려 주세요' : '처음이네요. 비밀번호를 정해 주세요';
+  show(id, AU.step === 0); show(pw, AU.step === 1);
+  pw.autocomplete = AU.exists ? 'current-password' : 'new-password';
+  $('#authSub').textContent = AU.step === 0 ? '처음이면 쓰고 싶은 아이디를 적어 주세요. 이메일은 필요 없어요.' : AU.exists ? AU.id + ' 님, 다시 왔네요.' : '6자 이상이면 돼요. 잊어버리면 되찾을 방법이 없으니 꼭 기억해 두세요.';
+  show($('#authBack'), AU.step === 1);
+  const go = $('#authGo');
+  go.textContent = goText || (AU.step === 0 ? '다음' : AU.exists ? '들어가기' : '가입하고 시작하기');
+  go.disabled = AU.busy;
+}
+function showAuth() { show($('#home'), false); show($('#auth'), true); AU.step = 0; AU.busy = false; S.screen = 'auth'; renderAuth(); }
+async function authGo() {
+  if (AU.busy) return;
+  const err = $('#authErr'), net = '연결이 고르지 않아요. 잠시 뒤에 다시 눌러 주세요.';
+  err.textContent = '';
+  if (AU.step === 0) {
+    const u = $('#authId').value.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = ERR.bad_username; return; }
+    AU.busy = true; renderAuth('확인하는 중');
+    try { AU.exists = await conn.check(u); AU.id = u; AU.step = 1; } catch (e) { err.textContent = net; }
+    AU.busy = false; renderAuth();
+    if (AU.step === 1) $('#authPw').focus();
+    return;
+  }
+  const pw = $('#authPw').value;
+  if (pw.length < 6) { err.textContent = '비밀번호는 6자 이상이에요.'; return; }
+  AU.busy = true; renderAuth(AU.exists ? '들어가는 중' : '만드는 중');
+  try {
+    if (AU.exists) await conn.login(AU.id, pw); else await conn.signup(AU.id, pw);
+    $('#authPw').value = '';
+    show($('#auth'), false); show($('#home'), true);
+    S.screen = 'home';
+    T.skin = conn.me.skin; S.rank = conn.me.league;
+    applySettings();
+    renderHome(AU.exists ? '' : '반가워요. 골드 ' + fmt(conn.me.gold) + '을 드렸어요');
+  } catch (e) {
+    err.textContent = e.code === 'wrong' ? '비밀번호가 맞지 않아요. 다시 적어 주세요.' : e.code === 'taken' ? '방금 다른 사람이 쓴 아이디예요. 뒤로 가서 다른 아이디로 해 주세요.' : net;
+  }
+  AU.busy = false; renderAuth();
+}
+
+/* ───────── 연결 ───────── */
+
+function bind() {
+  const tap = (id, fn) => $(id).addEventListener('click', fn);
+  const open = (id, fn) => tap(id, () => { Snd.unlock(); Snd.tap(); fn(); });
+  tap('#dot', () => enter());
+  open('#tabShop', openShop);
+  open('#tabFriends', () => openFriends());
+  open('#tabSet', () => openSheet('shSet'));
+  open('#tabHist', openHist);
+  open('#hLeague', () => { renderLeagues(); openSheet('shLeague'); });
+  tap('#lgList', (e) => { const b = e.target.closest('button[data-lg]'); if (b) { Snd.tap(); chooseLeague(Number(b.dataset.lg)); renderLeagues(); } });
+  open('#btnGuide', () => openSheet('shGuide'));
+  open('#btnGuide2', () => openSheet('shGuide'));
+  tap('#scrim', () => closeSheet());
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => closeSheet());
+  tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome('골드를 채웠어요. 한 판 할까요?'); } catch (e) { renderHome('연결이 고르지 않아요. 한 번 더 눌러 주세요'); } });
+  for (const seg of document.querySelectorAll('.seg[data-set]')) seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    conn.me.settings[seg.dataset.set] = Number(b.dataset.v);
+    applySettings(); conn.saveSettings(); Snd.unlock(); Snd.tap();
+  });
+  tap('#btnSnd', () => { conn.me.settings.sound = conn.me.settings.sound ? 0 : 1; applySettings(); conn.saveSettings(); Snd.unlock(); Snd.tap(); });
+  // 설정에서 여는 화면들
+  open('#btnName', openName);
+  $('#nameForm').addEventListener('submit', (e) => { e.preventDefault(); nameGo(); });
+  tap('#nameBack', () => openSheet('shSet'));
+  open('#btnReset', openReset);
+  tap('#resetGo', resetGo);
+  tap('#resetBack', () => openSheet('shSet'));
+  open('#btnAdmin', openAdmin);
+  $('#admFind').addEventListener('submit', (e) => { e.preventDefault(); adminFind(); });
+  $('#admForm').addEventListener('submit', (e) => { e.preventDefault(); adminApply(); });
+  tap('#admMode', (e) => { const b = e.target.closest('button'); if (b) { AD.mode = b.dataset.v; Snd.tap(); renderAdmin(); } });
+  tap('#admBack', () => openSheet('shSet'));
+  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; showAuth(); });
+  // 상점
+  tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); playDeck(); } });
+  tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) { SH.sel[SH.tab] = b.dataset.id; Snd.unlock(); Snd.tap(); renderShop(); playDeck(); } });
+  tap('#deckStage', () => { Snd.unlock(); playDeck(); });
+  tap('#shopGo', shopGo);
+  // 친구 · 프로필 · 선물 · 친구 방
+  tap('#frList', (e) => { const b = e.target.closest('button[data-act]'); if (b) friendAct(b.dataset.act, b.dataset.name); });
+  $('#frAdd').addEventListener('submit', (e) => { e.preventDefault(); friendAdd(); });
+  $('#frJoin').addEventListener('submit', (e) => { e.preventDefault(); joinByCode(); });
+  tap('#frRoom', () => { Snd.tap(); closeSheet(true); enter({ create: true }); });
+  tap('#fpGift', () => { Snd.tap(); openGift(); });
+  tap('#fpJoin', () => { Snd.tap(); joinFriend(F.to, '#fpErr'); });
+  tap('#fpBack', () => openFriends());
+  tap('#fpCut', profileCut);
+  tap('#giftAmt', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { F.amt = Number(b.dataset.v); Snd.tap(); renderGift(); } });
+  tap('#giftGo', giftGo);
+  tap('#giftBack', () => { renderProfile(); openSheet('shFriend'); });
+  tap('#tMeta', copyCode);
+  // 테이블
+  tap('#btnLeave', () => {
+    Snd.tap();
+    if (X.on && X.first) { if (X.res && !X.wait) { const r = X.res; X.res = null; r(null); } return; }
+    const s = T.seats[T.me];
+    if (T.live && s && s.inHand && !s.folded) { $('#leaveSay').textContent = '지금 일어나면 이 판은 접게 돼요'; openSheet('shLeave'); } else leave();
+  });
+  tap('#btnLeaveGo', () => leave());
+  tap('#btnX', () => {
+    if (X.on || S.leaving) return;
+    S.wantX = !S.wantX;
+    $('#btnX').setAttribute('aria-pressed', String(S.wantX));
+    conn.sitOut(S.wantX);
+    Snd.tap();
+  });
+  tap('#aMain', () => { Snd.unlock(); if (X.on) xConfirm(); else if (K.on) kMain(); });
+  tap('#aLeft', () => { if (X.on) { if (X.first && X.res && !X.wait) { const r = X.res; X.res = null; r(null); } } else if (K.on) kFold(); });
+  tap('#aRight', () => { if (K.on && !K.staged && K.L.canRaise) { K.hist = []; stage(K.L.minTo - K.L.bet); } });
+  el.presets.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) kPreset(b.dataset.p); });
+  el.cols.addEventListener('click', (e) => { const b = e.target.closest('.col'); if (b) colTap(Number(b.dataset.v)); });
+  el.betTap.addEventListener('click', () => { if (K.on && K.staged) { const v = K.hist.pop(); stage(v ? K.staged - v : 0); } });
+  el.rack.addEventListener('click', (e) => { const b = e.target.closest('.rkb'); if (b) { Snd.unlock(); xAdd(Number(b.dataset.v)); } });
+  tap('#xPre', (e) => { const b = e.target.closest('button'); if (b) { Snd.unlock(); xSet(Number(b.dataset.a) || X.base); } });
+  $('#authForm').addEventListener('submit', (e) => { e.preventDefault(); authGo(); });
+  tap('#authBack', () => { AU.step = 0; $('#authErr').textContent = ''; renderAuth(); $('#authId').focus(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'Escape') { if (sheet) return closeSheet(); if (K.on && K.staged) return stage(0); }
+    if (!K.on || sheet || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if ((k === ' ' || k === 'enter') && e.target && e.target.closest && e.target.closest('button')) return;
+    if (k === 'f') kFold();
+    else if (k === 'c' || k === ' ' || k === 'enter') { e.preventDefault(); kMain(); }
+    else if (k === 'r') $('#aRight').click();
+    else if (k >= '1' && k <= '5') colTap(C.DENOMS[5 - Number(k)]);
+  });
+  let rz = 0;
+  window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (S.screen === 'table') TB.layout(); }); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && conn.resync && S.screen === 'table' && !X.on) conn.resync().catch(() => {}); });
+}
+
+export async function start(make) {
+  TB.build();
+  buildGuide();
+  const hot = window.claude && window.claude.hot;
+  const boot = async (snap) => {
+    conn = make({ idle: TB.idle, flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
+    conn.on((ev) => TB.push(ev));
+    T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
+    T.onKick = () => leave('자리를 오래 비워서 테이블에서 나왔어요');
+    bind();
+    if (window.__manualClock) A.useManual(); else A.start();
+    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, renderHome };
+    if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
+    let ok = true;
+    try { ok = await conn.init(); } catch (e) { ok = false; }
+    if (online() && !ok) showAuth(); else { T.skin = conn.me.skin; S.rank = conn.me.league; applySettings(); renderHome(''); }
+  };
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+}

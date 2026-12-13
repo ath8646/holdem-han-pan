@@ -1,0 +1,17 @@
+{
+  "name": "holdem",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/core.test.mjs && node test/server.test.mjs && node test/sql.test.mjs",
+    "build": "node tools/build.mjs && node tools/pack-function.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "acorn": "^8.19.2",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}
