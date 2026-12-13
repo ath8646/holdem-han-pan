@@ -6,7 +6,7 @@ import { Snd } from './sound.js';
 import * as TB from './table.js';
 import { T, P, el, $, fmt, fmtFull } from './table.js';
 import { avatar } from './avatars.js';
-import { swatch } from './themes.js';
+import { swatch, paintOf } from './themes.js';
 import * as D from './decks.js';
 import * as SE from './sets.js';
 import { RULES } from '../core/room.js';
@@ -15,7 +15,8 @@ import { LEAGUES } from '../core/leagues.js';
 import { GIFT, normCode } from '../core/social.js';
 
 let conn;
-const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0 };
+// booting: 서버에서 내 정보를 아직 못 받았다. warm: 그동안 이 기기에 남겨 둔 내 정보로 홈을 보여 주고 있다. ready: 받으면 끝나는 약속
+const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0, booting: true, warm: false, ready: null };
 const show = (node, on) => { node.hidden = !on; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = () => T.rules.unit || 100;
@@ -86,6 +87,7 @@ function renderHome(msg) {
   $('#homeCtx').textContent = (online() ? me.name + ' 님' : '혼자 하는 연습') + ' · 블라인드 ' + fmt(lg.sb) + '/' + fmt(lg.bb);
   $('#nameNow').textContent = '아이디 ' + me.name;
   show($('#optAcct'), online()); show($('#optAdmin'), me.role === 'admin');
+  if (conn.keep && S.screen === 'home' && (!S.booting || S.warm)) conn.keep(paintOf(S.league)); // 다음에 열 때 이 화면 그대로 먼저 그린다
 }
 
 function renderLeagues() {
@@ -376,6 +378,19 @@ function closeSheet(now) {
   A.to(sh, { y: sh.offsetHeight + 20 }, A.FLAT);
   A.wait(240).then(() => { if (sheet !== sh) show(sh, false); });
 }
+// 목록을 불러오는 동안 자리를 잡아 두는 회색 줄 (av: 친구처럼 얼굴 자리가 있는 줄, 아니면 기록처럼 리그 색 점과 숫자 자리)
+// 클래스 이름은 다른 곳(테이블 좌석의 .av 등)과 겹치지 않게 ph- 로 시작한다
+const skel = (n, av) => ('<li class="skel" aria-hidden="true">' + (av ? '<i class="ph-face"></i>' : '<i class="sw"></i>')
+  + '<span class="fn"><b>&nbsp;</b><small>&nbsp;</small></span>' + (av ? '' : '<b class="res">&nbsp;</b>') + '</li>').repeat(n);
+// 목록을 채운다. 같은 내용이면 그대로 두고 (깜빡이지 않게), 회색 줄이 진짜 줄로 바뀔 때만 짧게 나타나게 한다.
+const shown = new WeakMap();
+function fill(ul, html) {
+  const was = shown.get(ul);
+  if (was === html) return;
+  shown.set(ul, html);
+  ul.innerHTML = html;
+  if (was && was.includes('class="skel"') && !html.includes('class="skel"') && ul.animate && !A.reduced) ul.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+}
 function buildGuide() {
   const rows = [['로열 플러시', 'As Ks Qs Js Ts', 5], ['스트레이트 플러시', '9h 8h 7h 6h 5h', 5], ['포카드', 'Qs Qh Qd Qc 4s', 4], ['풀하우스', 'Js Jh Jd 8c 8s', 5], ['플러시', 'Ad Jd 8d 6d 3d', 5], ['스트레이트', 'Ts 9h 8d 7c 6s', 5], ['트리플', '7s 7h 7d Kc 2s', 3], ['투페어', 'As Ah 9d 9c 5s', 4], ['원페어', 'Ks Kh Jd 8c 3s', 2], ['하이카드', 'As Jh 9d 6c 3s', 1]];
   $('#ranks').innerHTML = rows.map(([name, cards, n]) => '<li><span class="nm">' + name + '</span><span class="mini">' + cards.split(' ').map((c, i) => {
@@ -448,7 +463,7 @@ async function shopGo() {
 
 /* ───────── 친구 · 프로필 · 선물 · 친구 방 ───────── */
 
-const F = { data: null, busy: false, to: '', amt: 0, note: '', cut: false };
+const F = { data: null, busy: false, to: '', amt: 0, note: '', cut: false, failed: false };
 const friendOf = (name) => (F.data ? F.data.list.find((f) => f.name === name) : null);
 const tier = (i) => '<em class="tier">' + swatch(i || 0) + LEAGUES[i || 0].name + '</em>';
 function friendRow(f) {
@@ -461,15 +476,15 @@ function friendRow(f) {
 }
 function renderFriends() {
   const d = F.data;
-  $('#frSub').textContent = F.note || (!d ? '친구 목록을 불러오고 있어요.' : d.demo ? '연습 모드라 예시 친구가 보여요. 실제 사이트에서는 아이디로 친구를 맺어요.' : '친구를 누르면 프로필이 나와요. 선물은 오늘 골드 ' + fmt(d.gift.left) + '까지 더 보낼 수 있어요.');
-  $('#frList').innerHTML = !d ? '' : d.list.length ? d.list.map(friendRow).join('') : '<li class="none">아직 친구가 없어요. 위에 친구 아이디를 적어 요청을 보내 보세요.</li>';
+  $('#frSub').textContent = F.note || (!d ? (F.failed ? '' : '친구 목록을 불러오고 있어요.') : d.demo ? '연습 모드라 예시 친구가 보여요. 실제 사이트에서는 아이디로 친구를 맺어요.' : '친구를 누르면 프로필이 나와요. 선물은 오늘 골드 ' + fmt(d.gift.left) + '까지 더 보낼 수 있어요.');
+  fill($('#frList'), !d ? (F.failed ? '' : skel(2, true)) : d.list.length ? d.list.map(friendRow).join('') : '<li class="none">아직 친구가 없어요. 위에 친구 아이디를 적어 요청을 보내 보세요.</li>');
 }
 async function loadFriends() {
-  try { F.data = await conn.friends(); } catch (e) { $('#frErr').textContent = errText(e); }
+  try { F.data = await conn.friends(); F.failed = false; } catch (e) { F.failed = true; $('#frErr').textContent = errText(e); }
   renderFriends();
 }
 function openFriends(note) {
-  F.note = note || ''; F.busy = false;
+  F.note = note || ''; F.busy = false; F.failed = false;
   $('#frErr').textContent = '';
   renderFriends();
   openSheet('shFriends');
@@ -563,18 +578,38 @@ async function copyCode() {
 
 /* ───────── 기록 (내가 한 경기) ───────── */
 
+// 이 기기에 남겨 둔 기록을 먼저 보여 주고, 서버에서 새로 받으면 달라진 경우에만 다시 그린다.
+// 남겨 둔 기록이 없으면 회색 줄로 자리를 잡아 둔다. 테이블에서 일어나면 새 경기가 생기니 미리 받아 둔다.
+const H = { list: null, err: null, dirty: false, busy: false };
 const when = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-async function openHist() {
+const histRow = (g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + when(g.at) + '</b><small>' + LEAGUES[g.league || 0].name + (g.friends ? ' · 친구 방' : '') + ' · ' + fmt(g.hands) + '판' + (g.best ? ' · ' + esc(g.best) : '') + '</small></span>'
+  + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>';
+const histOpen = () => !!sheet && sheet.id === 'shHist';
+function renderHist() {
   const st = conn.me.stats;
   $('#histSay').textContent = st.hands ? '지금까지 ' + fmt(st.hands) + '판을 했어요' : '아직 기록이 없어요';
-  $('#histSub').textContent = st.hands ? '딴 판 ' + fmt(st.wins) + '번 · 가장 큰 팟 ' + (st.big ? fmt(st.big) + ' 칩' : '없음') + ' · 최고 족보 ' + (st.bestName || '없음') : '첫 경기를 마치고 자리에서 일어나면 여기에 남아요.';
-  $('#histList').innerHTML = '';
-  openSheet('shHist');
-  let list = [];
-  try { list = (await conn.history()).list; } catch (e) { $('#histSub').textContent = errText(e); return; }
-  $('#histList').innerHTML = list.map((g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + when(g.at) + '</b><small>' + LEAGUES[g.league || 0].name + (g.friends ? ' · 친구 방' : '') + ' · ' + fmt(g.hands) + '판' + (g.best ? ' · ' + esc(g.best) : '') + '</small></span>'
-    + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>').join('');
+  $('#histSub').textContent = H.err ? errText(H.err) : st.hands ? '딴 판 ' + fmt(st.wins) + '번 · 가장 큰 팟 ' + (st.big ? fmt(st.big) + ' 칩' : '없음') + ' · 최고 족보 ' + (st.bestName || '없음') : '첫 경기를 마치고 자리에서 일어나면 여기에 남아요.';
+  // 목록을 아직 모르면: 한 판이라도 했으면 회색 줄, 아니면 빈 목록
+  fill($('#histList'), H.list ? H.list.map(histRow).join('') : st.hands && !H.err ? skel(3) : '');
 }
+async function loadHist() {
+  if (H.busy) return;
+  H.busy = true;
+  try { H.list = (await conn.history()).list || []; H.err = null; H.dirty = false; } catch (e) { if (!H.list) H.err = e; }
+  H.busy = false;
+  if (histOpen()) renderHist();
+}
+function openHist() {
+  const c = conn.histCached ? conn.histCached() : null;
+  H.list = c ? c.list : null; H.err = null;
+  renderHist();
+  openSheet('shHist');
+  if (c && !H.dirty && Date.now() - c.at < 15000) return; // 방금 받아 둔 기록이면 다시 묻지 않는다
+  if (H.busy) return; // 미리 받는 중: 받으면 이 시트를 다시 그린다
+  return loadHist();
+}
+// 기록을 미리 받아 둔다 (시트를 열면 바로 보이게). 온라인에서만: 연습 모드는 기기 안에 있어서 늘 바로 나온다
+function prefetchHist() { if (online() && conn.me.stats.hands) loadHist(); }
 
 /* ───────── 설정: 아이디 바꾸기 · 처음부터 다시 · 개발자 도구 ───────── */
 
@@ -609,6 +644,7 @@ async function resetGo() {
   RS.busy = true; renderReset();
   try {
     await conn.reset();
+    H.list = null; H.dirty = false;
     S.rank = conn.me.league; T.skin = conn.me.skin;
     closeSheet();
     renderHome('처음부터 다시 시작해요');
@@ -664,6 +700,8 @@ async function toHome(msg) {
 // 친구 방에 들어갈 때는 그 방의 리그(target.league)를 따른다.
 async function enter(target) {
   Snd.unlock();
+  // 서버에서 내 정보를 받기 전: 점만 있는 시작 화면이면 누르지 않은 셈 치고, 남겨 둔 정보로 그린 홈이면 받을 때까지 기다렸다가 들어간다
+  if (S.booting) { if (!S.warm || !(await S.ready)) return; }
   if (S.busy || S.screen !== 'home') return;
   const lg = target && target.league != null ? clamp(Number(target.league) || 0, 0, LEAGUES.length - 1) : S.league;
   if (conn.me.gold < LEAGUES[lg].minBuy) {
@@ -716,7 +754,8 @@ async function leave(msg) {
   S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
   const d = conn.me.gold - S.startGold;
   renderHome(msg || (d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
-  if (conn.refresh) setTimeout(() => conn.refresh().then(() => { if (S.screen === 'home') renderHome(); }).catch(() => {}), 3000);
+  H.dirty = true; // 방금 한 경기가 기록에 더해진다
+  if (conn.refresh) setTimeout(() => conn.refresh().then(() => { if (S.screen === 'home') renderHome(); if (histOpen()) renderHist(); prefetchHist(); }).catch(() => {}), 3000);
 }
 
 // 판이 끝날 때: 칩이 떨어졌거나 교환을 눌러 뒀으면 교환소를 연다
@@ -824,7 +863,7 @@ function bind() {
   $('#admForm').addEventListener('submit', (e) => { e.preventDefault(); adminApply(); });
   tap('#admMode', (e) => { const b = e.target.closest('button'); if (b) { AD.mode = b.dataset.v; Snd.tap(); renderAdmin(); } });
   tap('#admBack', () => openSheet('shSet'));
-  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; showAuth(); });
+  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; showAuth(); });
   // 상점
   tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); playDeck(); } });
   tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) { SH.sel[SH.tab] = b.dataset.id; Snd.unlock(); Snd.tap(); renderShop(); playDeck(); } });
@@ -884,22 +923,58 @@ function bind() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && conn.resync && S.screen === 'table' && !X.on) conn.resync().catch(() => {}); });
 }
 
+/* ───────── 시작 ───────── */
+// 처음 보이는 화면은 <head> 의 작은 스크립트가 정해 둔다 (data-boot: 로그인 화면, 또는 점만 있는 홈).
+// 여기서는 서버에 내 정보를 묻는 일을 화면을 만드는 일보다 먼저 시작하고, 준비되는 대로 홈을 보인다.
+
+const NOTE = '연결이 고르지 않아요. 다시 연결하고 있어요';
+function goHome(msg) { T.skin = conn.me.skin; S.rank = conn.me.league; applySettings(); renderHome(msg); }
+function reveal() { const d = document.documentElement; d.removeAttribute('data-boot'); d.removeAttribute('data-paint'); }
+// 서버에 내 정보를 묻는다. 연결 문제면 홈에 알리고 잠시 뒤에 다시 묻는다 (로그아웃으로 착각하지 않는다).
+async function connect() {
+  for (let i = 0; ; i++) {
+    try { return await conn.init(); } catch (e) { /* 연결 문제: 잠시 뒤에 다시 묻는다 */ }
+    if (S.screen === 'home') { if (S.warm) renderHome(NOTE); else $('#homeSay').textContent = NOTE; }
+    await new Promise((r) => setTimeout(r, Math.min(8000, 1500 * (i + 1))));
+  }
+}
+
 export async function start(make) {
-  TB.build();
-  buildGuide();
   const hot = window.claude && window.claude.hot;
   const boot = async (snap) => {
     conn = make({ idle: TB.idle, flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
+    // 온라인: 로그인 기록과 이 기기에 남겨 둔 내 정보를 바로 읽고, 서버에 묻기 시작한 뒤에 화면을 만든다
+    const pre = online() ? conn.boot() : null;
+    S.ready = online() ? connect() : null;
+    TB.build();
+    buildGuide();
     conn.on((ev) => TB.push(ev));
     T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
     T.onKick = () => leave('자리를 오래 비워서 테이블에서 나왔어요');
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
-    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, renderHome };
+    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, renderHome };
     if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
-    let ok = true;
-    try { ok = await conn.init(); } catch (e) { ok = false; }
-    if (online() && !ok) showAuth(); else { T.skin = conn.me.skin; S.rank = conn.me.league; applySettings(); renderHome(''); }
+    if (!online()) { // 혼자 하는 연습: 이 기기 안에 다 있어서 바로 준비된다
+      try { await conn.init(); } catch (e) { /* 남겨 둔 값이 깨졌으면 새로 시작한 것으로 친다 */ }
+      S.booting = false; goHome(''); reveal();
+      return;
+    }
+    S.warm = pre.warm;
+    if (!pre.signedIn) { showAuth(); reveal(); } // 로그인 기록이 없다: 홈을 거치지 않고 로그인 화면
+    else if (pre.warm) { goHome(''); reveal(); } // 남겨 둔 내 정보로 홈을 바로 그린다
+    else { // 처음 쓰는 기기: 점만 둔 채로 기다린다. 오래 걸리면 한 줄로 알린다
+      document.documentElement.removeAttribute('data-paint');
+      setTimeout(() => { if (S.booting && S.screen === 'home' && !$('#homeSay').textContent) $('#homeSay').textContent = '내 정보를 불러오고 있어요'; }, 1500);
+    }
+    const ok = await S.ready;
+    S.booting = false; S.warm = false;
+    if (!ok) { if (S.screen !== 'auth') showAuth(); }
+    else if (S.screen === 'auth') { // 로그인 기록을 못 읽었는데 서버는 알고 있었다: 아직 아무것도 안 적었으면 홈으로
+      if (!AU.busy && AU.step === 0 && !$('#authId').value) { show($('#auth'), false); show($('#home'), true); S.screen = 'home'; goHome(''); }
+    } else if (S.screen === 'home') goHome(S.msg === NOTE ? '' : undefined);
+    reveal();
+    if (ok) setTimeout(() => { const c = conn.histCached(); if (!c || Date.now() - c.at > 60000) prefetchHist(); }, 1200);
   };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 }

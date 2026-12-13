@@ -41,6 +41,9 @@ export const mark = (i) => '<svg viewBox="0 0 64 64" aria-hidden="true" fill="no
 // 목록에 쓰는 작은 테이블 표시 (펠트 색 원 + 레일 색 테두리)
 export const swatch = (i) => { const t = THEMES[i] || THEMES[0]; return '<i class="sw" style="background:' + t.felt + ';box-shadow:0 0 0 1.5px ' + t.hi + ',0 0 0 4px ' + t.rail + '"></i>'; };
 
+// 점을 칠하는 데 드는 색만 (첫 화면을 그리기 전에 <head> 의 스크립트가 이 값으로 점을 칠한다)
+export const paintOf = (i) => { const t = THEMES[i] || THEMES[0]; return { '--accent': t.felt, '--on-accent': t.on, '--rail': t.rail, '--rail-hi': t.hi }; };
+
 export function applyTheme(i) {
   const t = THEMES[i] || THEMES[0], r = document.documentElement;
   const set = (k, v) => r.style.setProperty(k, v);

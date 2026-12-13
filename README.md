@@ -58,6 +58,7 @@ docs/DESIGN.md  디자인 값과 예외 규칙
 npm install
 npm test          # 규칙·AI, 서버 함수(가짜 Supabase), DB 함수(PGlite) 시험
 npm run build     # dist/demo, dist/site, dist/function 을 다시 만들어요
+python3 test/boot.py   # 첫 화면·기록·친구 목록이 가짜 글 없이 뜨는지 (느린 가짜 서버로 프레임마다 확인)
 ```
 
 자주 바꿀 숫자: `src/core/leagues.js`(리그별 칩 값·바이인·열리는 골드·AI), `src/core/room.js` 의 `RULES`(시작 골드·무료 골드·제한 시간), `src/core/skins.js`(캐릭터·세트 값), `src/core/social.js` 의 `GIFT`(선물 한도), `src/client/themes.js`(리그별 테이블).
@@ -78,6 +79,7 @@ npm run build     # dist/demo, dist/site, dist/function 을 다시 만들어요
 ## 알아 둘 것
 
 - 비밀번호를 잊으면 되찾을 방법이 없어요 (이메일을 받지 않아요).
+- 마지막으로 받은 내 정보와 경기 기록은 계정마다 이 기기(localStorage)에 남겨 두고, 다음에 열 때 서버 답을 기다리지 않고 먼저 그려요. 로그아웃하면 지워요. 처음 쓰는 기기에서는 점만 있는 시작 화면이 보이다가 다 받으면 홈이 한 번에 나와요.
 - 방 코드 입력과 요청 횟수에 제한을 두지 않았어요. 공개로 열 때는 제한을 넣는 게 좋아요.
 - 빈자리를 AI 가 채울 수 있다는 안내 한 줄은 교환 화면에 있어요. 지우지 마세요.
 - 한국에서 공개 서비스로 열 계획이면 게임물 등급분류와 포커류(웹보드) 게임 규정을 먼저 확인하세요.

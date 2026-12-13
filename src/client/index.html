@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!--HINTS-->
 <title>홀덤 한 판</title>
 <meta name="claude:search" content="게임 칩으로만 즐기는 노리밋 텍사스 홀덤 포커 카드게임이에요. 골드를 칩으로 바꿔 6인 테이블에 앉고, 내 칩을 직접 눌러 베팅하면 칩과 카드가 실제처럼 움직여요. 브론즈부터 마스터까지 여섯 리그가 있고 리그마다 테이블 색이 달라요. 무채색 바탕에 펠트 테이블, 동그란 캐릭터 얼굴, 흑백 칩이 놓인 단순한 화면이고, 상점에서 골드로 캐릭터와 카드 스킨을 살 수 있어요. 결제나 현금 환전은 없어요. Texas Hold'em poker, play money.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
@@ -26,6 +27,27 @@ button{font-family:inherit;touch-action:manipulation}
 .num{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>window.HOLDEM=/*CONFIG*/null;</script>
+<script>
+// 첫 화면을 그리기 전에 (아래의 큰 스크립트가 돌기 전에도) 화면을 맞춰 둔다. 가짜 글이 잠깐 보이지 않게 한다.
+//  · 로그인 기록이 없으면 홈 대신 로그인 화면을 바로 보인다.
+//  · 홈의 글과 목록은 내 정보가 준비될 때까지 숨기고 점만 둔다 (data-boot, app.js 가 뗀다).
+//  · 이 기기에 남겨 둔 내 정보가 있으면 그 리그 색으로 점을 칠해 둔다 (data-paint).
+(function () {
+  var d = document.documentElement;
+  d.setAttribute('data-boot', 'wait');
+  try {
+    var cfg = window.HOLDEM, ls = window.localStorage;
+    if (!cfg || !cfg.url) return; // 혼자 하는 연습: 로그인이 없다
+    var s = JSON.parse(ls.getItem('holdem-auth') || 'null'), uid = s && s.refresh_token && s.user && s.user.id;
+    if (!uid) { d.setAttribute('data-boot', 'auth'); return; }
+    var c = JSON.parse(ls.getItem('holdem-han-pan:me:' + uid) || 'null'), p = c && c.v === 1 && c.paint;
+    if (!p) return;
+    for (var k in p) if (/^--[a-z-]+$/.test(k) && typeof p[k] === 'string') d.style.setProperty(k, p[k]);
+    d.setAttribute('data-paint', '');
+  } catch (e) { /* 저장 공간을 못 쓰면 기본 화면으로 시작한다 */ }
+})();
+</script>
 </head>
 <body>
 <div id="app">
@@ -52,14 +74,21 @@ button{font-family:inherit;touch-action:manipulation}
 .dock{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
 .dock .side{flex:1;min-width:0;display:flex;gap:4px}.dock .side:first-child{justify-content:flex-end}
 /* 점은 지금 고른 리그의 작은 테이블이다: 펠트 색 원에 레일 색 테두리 */
-.dot{position:relative;width:64px;height:64px;border-radius:999px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;padding:0;margin:0 18px;flex:none;box-shadow:0 0 0 1.5px var(--rail-hi),0 0 0 5px var(--rail)}
-.dot svg{width:28px;height:28px}
+.dot{position:relative;width:64px;height:64px;border-radius:999px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;padding:0;margin:0 18px;flex:none;box-shadow:0 0 0 1.5px var(--rail-hi),0 0 0 5px var(--rail);transition:transform 140ms var(--out),background-color 180ms var(--out),box-shadow 180ms var(--out),color 180ms var(--out)}
+.dot svg{width:28px;height:28px;fill:currentColor}
 .tab{min-width:52px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);font:600 15px/20px var(--font);cursor:pointer;border-radius:12px}
 #bloom{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px;border-radius:50%;background:var(--accent);pointer-events:none;z-index:20;will-change:transform}
+/* 시작 화면: 내 정보가 준비될 때까지 홈에는 점만 둔다 (글과 목록은 숨긴다). 준비되면 180ms 동안 나타난다.
+   이 기기에 남겨 둔 리그 색이 없으면 점도 무채색으로 두었다가, 준비되면 리그 색으로 바뀐다. */
+#home .h-top,#home .list,#home .dock .side{transition:opacity 180ms var(--out),visibility 0s}
+html[data-boot] #home .h-top,html[data-boot] #home .list,html[data-boot] #home #btnFree,html[data-boot] #home .dock .side{opacity:0;visibility:hidden}
+html[data-boot]:not([data-paint]) #home .dot{background:var(--line);color:transparent;box-shadow:none}
+html[data-boot="auth"] #home{display:none}
+html[data-boot="auth"] #auth[hidden]{display:flex!important}
 </style>
 <main id="home" class="rest">
-  <div class="h-top"><p class="ctx" id="homeCtx">노리밋 홀덤</p><span class="plat"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span></div>
-  <h1 class="sentence" id="homeSay">한 판 할까요?</h1>
+  <div class="h-top"><p class="ctx" id="homeCtx"></p><span class="plat"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span></div>
+  <h1 class="sentence" id="homeSay"></h1>
   <ul class="list">
     <li><span class="lk">골드</span><span class="lv" id="hGold"></span></li>
     <li><span class="lk">리그</span><button class="lv lbtn press" id="hLeague" aria-label="리그를 골라요"></button></li>
@@ -439,6 +468,13 @@ button{font-family:inherit;touch-action:manipulation}
 .flist .res{font:700 15px/20px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
 .flist .res.down{color:var(--ink-sub);font-weight:600}
 .flist li.now b::after{content:" · 지금 리그";font-weight:400;color:var(--ink-sub)}
+/* 목록을 불러오는 동안 자리를 잡아 두는 회색 줄. 진짜 줄과 높이가 같고 움직이지 않는다. */
+.flist li.skel{pointer-events:none}
+.flist li.skel .sw,.flist li.skel .ph-face{background:var(--line);box-shadow:none}
+.flist li.skel .ph-face{width:36px;height:36px;border-radius:50%;flex:none}
+.flist li.skel b,.flist li.skel small{color:transparent;background:var(--line);border-radius:6px}
+.flist li.skel .fn b{width:44%}.flist li.skel .fn small{width:64%;margin-top:4px}
+.flist li.skel .res{width:56px;flex:none}
 .fine2{font:400 13px/18px var(--font);color:var(--ink-sub);margin:0}
 .pill.danger{background:var(--err);color:#fff}
 .sheet .err{color:var(--err);min-height:0;margin:0}.sheet .err:empty{display:none}
@@ -548,7 +584,6 @@ button{font-family:inherit;touch-action:manipulation}
   <symbol id="s2" viewBox="0 0 24 24"><path d="M12 2l7.600 10L12 22 4.400 12z"/></symbol>
   <symbol id="s3" viewBox="0 0 24 24"><path d="M12 2.600a4.500 4.500 0 00-3.800 6.900A4.500 4.500 0 1011 15.200c-.2 2.300-.9 4.300-2.300 6.200h6.600c-1.400-1.900-2.100-3.900-2.300-6.200a4.500 4.500 0 102.800-5.700A4.500 4.500 0 0012 2.600z"/></symbol>
 </svg>
-<script>window.HOLDEM=/*CONFIG*/null;</script>
 <script>/*BUNDLE*/</script>
 </body>
 </html>

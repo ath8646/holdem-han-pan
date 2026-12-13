@@ -13,8 +13,11 @@ async function bundle(entry, minify) {
   const r = await build({ entryPoints: [root + entry], bundle: true, format: 'iife', target: 'es2020', minify, write: false, legalComments: 'none', charset: 'utf8' });
   return r.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 }
+// 실제 서비스용 페이지는 Supabase 서버에 미리 연결해 둔다 (큰 스크립트를 읽는 동안 연결이 끝나 있게)
+const attr = (s) => String(s).replace(/[&"<>]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 function page(js, config) {
-  return html.replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
+  const hints = config && config.url ? '<link rel="preconnect" href="' + attr(new URL(config.url).origin) + '" crossorigin>' : '';
+  return html.replace('<!--HINTS-->', () => hints).replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
 }
 for (const d of ['dist/demo', 'dist/site', 'dist/function']) mkdirSync(root + d, { recursive: true });
 writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false), null));
