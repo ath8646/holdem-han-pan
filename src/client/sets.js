@@ -4,13 +4,12 @@
 //     이겼을 때는 더해서 { pot: 팟 자리, area: 펠트 {x0,y0,x1,y1}, mine: 나, big: 큰 팟, M: 크기 배율, lag: 칩이 도착할 때까지(ms) }
 import * as A from './anim.js';
 import { Snd } from './sound.js';
-import { part, ring, burst, ghost, gearSvg, PEARL, faceFade, flash, sheen, wind, again, CROWN_G } from './decks.js';
+import { part, ring, burst, ghost, gearSvg, PEARL, faceFade, flash, sheen, wind, again, CROWN_G, FXT, later } from './decks.js';
 import { LG, raysOf } from './league-look.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const P2 = Math.PI * 2, UP = -Math.PI / 2;
 const sz = (c, w) => ({ layer: c.layer, w: w * c.k });
-const later = (ms, fn) => A.wait(ms).then(fn);
 // 종이학 한 마리 (카드 뒷면의 종이학과 같은 그림)
 const CRANE = (a, b, c) => '<svg viewBox="-36 -36 72 62"><path d="M0-6L-34-20-9 7z" fill="' + a + '"/><path d="M0-6L34-20 9 7z" fill="' + b + '"/><path d="M-9 7L0-6 9 7 0 24z" fill="' + a + '"/><path d="M0-6L9 7 0 24z" fill="' + c + '"/><path d="M-3.5-5L0-34 3.5-5z" fill="' + a + '"/><path d="M0-34l9 4-8 3z" fill="' + b + '"/></svg>';
 const CRANES = [CRANE('#FFFFFF', '#F1DFD0', '#E7D2C0'), CRANE('#E0483B', '#B02A20', '#8E2219'), CRANE('#FBF3EA', '#EAD9C6', '#D9C2A8')];
@@ -124,9 +123,10 @@ export const SETS = {
     win(c) {
       const a = c.at, M = c.M, hi = c.hi || '#FFFFFF';
       later(c.lag - 60, () => {
+        if (c.table) part(sz(c, 90 * M), 'flash', hi, { x: a.x, y: a.y, s: 0.4 * c.k * M, o: 0.55 }, { s: 1.6 * c.k * M }, { cfg: { k: 80, c: 17 }, ms: 420, hold: 60 });
         ring(sz(c, 70 * M), a.x, a.y, hi, { s0: 0.5, s1: 2.4, w: 3 });
         ring(sz(c, 70 * M), a.x, a.y, '#FFFFFF', { s0: 0.5, s1: 1.8, w: 2, delay: 110, o: 0.8 });
-        burst(sz(c, 60 * M), a.x, a.y, c.mine ? 14 : 8, 'dot', [hi, '#FFFFFF'], { from: UP - 1.25, arc: 2.5, d0: 0.8, d1: 1.6, fall: 0.5, ms: 560, hold: 160, cfg: { k: 34, c: 8 }, size: 0.8 });
+        burst(sz(c, 60 * M), a.x, a.y, c.mine || c.table ? 14 : 8, 'dot', [hi, '#FFFFFF'], { from: UP - 1.25, arc: 2.5, d0: 0.8, d1: 1.6, fall: 0.5, ms: 560, hold: 160, cfg: { k: 34, c: 8 }, size: 0.8 });
         if (c.big) later(240, () => ring(sz(c, 70 * M), a.x, a.y, hi, { s0: 0.6, s1: 3, w: 2.5 }));
       });
     },
@@ -837,13 +837,18 @@ export function allin(set, c) {
   if (!A.reduced) of(set).allin(c);
 }
 // 팟을 가져갈 때: 팟에서 그 사람의 색으로 한 번 울리고, 칩이 도착할 즈음 이긴 사람의 효과가 터진다
+// c.quick: 시간 배율 (테이블 효과는 0.6 으로 짧게). 이 안에서 만들거나 미룬 효과가 모두 그 배율을 쓴다.
 export function win(set, c) {
   Snd.card(set, 'win');
   if (A.reduced) return;
   const s = of(set);
   c = { M: c.mine ? 1.45 : 1, lag: 300, ...c };
-  if (c.pot) ring(sz(c, 56), c.pot.x, c.pot.y, s.tint || c.hi || '#FFFFFF', { s0: 0.4, s1: 1.9, w: 2.5 });
-  s.win(c);
+  const f0 = FXT.f;
+  FXT.f = c.quick || 1;
+  try {
+    if (c.pot && !c.table) ring(sz(c, 56), c.pot.x, c.pot.y, s.tint || c.hi || '#FFFFFF', { s0: 0.4, s1: 1.9, w: 2.5 });
+    s.win(c);
+  } finally { FXT.f = f0; }
 }
 // 팟에서 칩이 날아가는 모습 (chips.js 의 give/discard 에 넘긴다)
 export function flight(set, c) {

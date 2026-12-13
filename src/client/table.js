@@ -395,11 +395,14 @@ function pay(seat, amount, delay) {
 }
 // 펠트의 자리 (눈송이·별이 내리는 곳)
 function feltBox() { const r = el.felt.getBoundingClientRect(), a = el.table.getBoundingClientRect(); return { x0: r.left - a.left, y0: r.top - a.top, x1: r.right - a.left, y1: r.bottom - a.top }; }
-// 이긴 사람의 효과: 그 사람의 세트대로 모두에게 보인다 (내가 이기면 크게). 내가 이기면 이긴 카드들이 내 카드 스킨대로 기뻐한다.
+// 이긴 사람의 효과: 그 사람의 세트대로, 테이블 가운데(이긴 사람 쪽으로 조금)에서 크고 짧게 터진다.
+// 누가 이겼든 같은 테이블의 모두에게 같은 크기로 보인다 (사용자: "게임 참여한 모든 사람에게 보이는 테이블 이펙트, 큰 짧은 효과").
+// 내가 이기면 이긴 카드들이 내 카드 스킨대로 기뻐한다.
 export function winFx(seat, big, cards) {
-  const c = { ...fxAt(seat), pot: pt(el.aPot), area: feltBox(), mine: vi(seat) === 0, big: !!big };
-  if (c.mine) c.at = { x: c.at.x, y: c.at.y - 24 * T.k }; // 내 자리는 테이블 끝이라 조금 위(펠트 쪽)에서 터뜨린다
-  S.win(setOf(seat), c);
+  const f = feltBox(), cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, s = fxAt(seat);
+  const at = { x: cx + (s.at.x - cx) * 0.22, y: cy + (s.at.y - cy) * 0.22 };
+  const M = Math.max(1.4, Math.min(2.4, Math.min(f.x1 - f.x0, f.y1 - f.y0) / (170 * T.k)));
+  S.win(setOf(seat), { ...s, at, M, quick: 0.6, lag: 60, table: true, pot: { x: cx, y: cy }, area: f, mine: false, big: !!big });
   if (vi(seat) === 0 && cards && cards.length) D.cheer(T.deck, cards.map((c) => c.el), fxc({}));
 }
 

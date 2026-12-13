@@ -533,30 +533,51 @@ function buildShop() {
   g.innerHTML = shopItems().map((s) => '<button class="sk press" data-id="' + s.id + '" aria-label="' + s.name + '">' + (deck ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : avatar(s.id)) + '<b>' + s.name + '</b><span></span></button>').join('');
   for (const b of $('#shopTab').children) b.setAttribute('aria-pressed', String(b.dataset.v === SH.tab));
   show($('#deckStage'), deck);
+  SH.subH = 0; // 설명 칸의 높이는 시트가 보인 뒤에 잰다 (renderShop)
+}
+// 설명 칸의 높이를 이 탭에서 가장 긴 설명에 맞춘다: 세트·캐릭터를 바꿔 골라도 아래 칸이 들썩이지 않게 (사용자: "카드 선택할 때 조금 깜빡인다")
+// 보이지 않는 복사본에 글을 넣어 재서, 화면의 글은 건드리지 않는다.
+function holdSubHeight() {
+  const p = $('#shopSub');
+  if (SH.subH || !p.offsetParent) return;
+  const m = p.cloneNode(false), w = p.getBoundingClientRect().width;
+  m.removeAttribute('id');
+  m.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;min-height:0;box-sizing:border-box;width:' + w + 'px';
+  p.parentNode.appendChild(m);
+  let h = 0;
+  for (const k of shopItems()) { m.textContent = shopNote(k); h = Math.max(h, m.offsetHeight); }
+  m.remove();
+  SH.subH = h;
+  p.style.minHeight = h + 'px';
 }
 // 세트를 설명하는 한 줄: 무엇이 바뀌는지와 카드 운 (리그 세트는 리그가 높을수록, 상점 세트는 비쌀수록 운이 아주 조금 좋다)
 // 고른 세트·캐릭터의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
 const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : '자수정 ' + fmt(s.price) + '개짜리 세트예요. ');
 const deckNote = (s) => deckPrice(s) + s.desc + ' 카드·칩·테두리·효과가 모두에게 이 세트로 보이고, ' + (s.league != null ? '높은 리그 세트일수록' : '비싼 세트일수록') + ' 카드 운이 아주 조금 좋아져요.';
 const skinNote = (s) => pp(s.name, '은', '는') + ' ' + (s.price ? fmt(s.price) + ' 골드짜리 캐릭터예요.' : '처음부터 가진 캐릭터예요.') + ' 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.';
+const shopNote = (s) => { const me = conn.me, deck = SH.tab === 'deck'; return (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : deck ? ' 내 자수정 ' + fmtFull(me.gems || 0) + '개' : ' 내 골드 ' + fmtFull(me.gold)); };
 function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
   $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : s.name + ' 모습으로 앉을까요?';
-  $('#shopSub').textContent = msg || (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : deck ? ' 내 자수정 ' + fmtFull(me.gems || 0) + '개' : ' 내 골드 ' + fmtFull(me.gold));
+  holdSubHeight();
+  const sub = msg || shopNote(s);
+  if ($('#shopSub').textContent !== sub) $('#shopSub').textContent = sub;
+  // 바뀐 칸만 고친다 (전부 다시 쓰면 휴대폰에서 목록 전체가 다시 그려지며 깜빡인다)
   for (const b of $('#shop').children) {
-    const k = shopItems().find((x) => x.id === b.dataset.id);
-    b.setAttribute('aria-pressed', String(k.id === s.id));
-    b.lastChild.innerHTML = using === k.id ? '사용 중' : owned.includes(k.id) ? (SH.mine ? '' : '보유') : k.top ? '1등 전용' : k.league != null ? LEAGUES[k.league].name + ' 리그' : deck ? '자수정 ' + fmt(k.price) : fmt(k.price);
+    const k = shopItems().find((x) => x.id === b.dataset.id), on = String(k.id === s.id);
+    if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    const label = using === k.id ? '사용 중' : owned.includes(k.id) ? (SH.mine ? '' : '보유') : k.top ? '1등 전용' : k.league != null ? LEAGUES[k.league].name + ' 리그' : deck ? '자수정 ' + fmt(k.price) : fmt(k.price);
+    if (b.lastChild.textContent !== label) b.lastChild.textContent = label;
   }
   const money = deck ? me.gems || 0 : me.gold; // 세트는 자수정, 캐릭터는 골드
   go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? s.name + (deck ? ' 세트로 바꾸기' : ' 모습으로 바꾸기') : s.top ? '랭킹 1등이 되면 받아요' : s.league != null ? LEAGUES[s.league].name + ' 리그에 오르면 받아요'
     : money < s.price ? (deck ? '자수정이 ' + fmt(s.price - money) + '개 모자라요' : '골드가 ' + fmt(s.price - money) + ' 모자라요') : deck ? '자수정 ' + fmt(s.price) + '개로 사기' : fmt(s.price) + ' 골드로 사기';
   go.disabled = SH.busy || using === s.id || (!own && (s.top || s.league != null || money < s.price));
 }
-function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); playDeck(); }
+function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); playDeck(); }
 // 홈의 「내 캐릭터」: 가진 캐릭터와 세트만 보여 주고 둘 다 바꿀 수 있다
-function openMine() { SH.mine = true; SH.tab = 'skin'; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); }
+function openMine() { SH.mine = true; SH.tab = 'skin'; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); }
 async function shopGo() {
   const me = conn.me, kind = SH.tab, s = shopItems().find((x) => x.id === SH.sel[kind]);
   if (SH.busy || !s || shopUsing() === s.id) return;

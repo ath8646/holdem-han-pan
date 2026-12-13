@@ -579,6 +579,10 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .pv{position:relative;display:block;width:74px;height:52px;margin-bottom:6px;pointer-events:none}
 .pv>.chip{left:auto;top:auto;right:-6px;bottom:-4px;transform:scale(.5);transform-origin:100% 100%}
 .pv .card{left:0;top:0;transform-origin:0 0;transform:translate(0,7px) rotate(-7deg) scale(.32);will-change:auto}
+/* 가볍게: 상점 목록의 작은 그림과 테이블의 다른 사람 패는 장식이 움직이지 않는다 (한꺼번에 여러 장이 움직이면 휴대폰이 버벅인다).
+   움직임은 위의 큰 미리보기와 내 패 · 테이블 가운데 카드에서 본다. */
+.pv *,.pv *::before,.pv *::after,#Lcards .card:not([data-mine]) .cf *,#Lcards .card:not([data-mine]) .cf::after{animation:none!important}
+.pv .ss,.pv .em,.pv .rp,#Lcards .card:not([data-mine]) :is(.ss,.em,.rp,.tw){display:none}
 .pv .card.f .front{transform:none}
 .pv .card.f{transform:translate(22px,3px) scale(.32)}
 .pv .card.f+.card.f{transform:translate(43px,8px) rotate(7deg) scale(.32)}

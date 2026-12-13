@@ -146,8 +146,16 @@ export const deckPreview = (deck, chip) => '<span class="pv" aria-hidden="true">
 /* ───────── 이펙트 ───────── */
 
 // 잠깐 나타났다 사라지는 조각 하나. from 에서 to 로 스프링으로 옮기고, hold 뒤에 ms 동안 흐려진다. 만든 요소를 돌려준다.
+// 효과의 시간 배율: 이긴 사람의 테이블 효과는 크고 짧게 하려고 sets.win 이 잠깐 줄인다.
+// later 로 미룬 효과도 같은 배율을 쓰도록, 미룰 때의 배율을 들고 가서 그동안 다시 세운다.
+export const FXT = { f: 1 };
+export function later(ms, fn) {
+  const f = FXT.f;
+  return A.wait(ms * f).then(() => { const p = FXT.f; FXT.f = f; try { fn(); } finally { FXT.f = p; } });
+}
 export function part(c, kind, color, from, to, o) {
   if (A.reduced || !c.layer || !c.layer.isConnected) return null;
+  const tf = FXT.f;
   const n = document.createElement('i');
   n.className = 'fx fx-' + kind; // fx- 를 붙여 화면의 다른 클래스(.dot·.bar 등)와 겹치지 않게 한다
   if (color) n.style.setProperty('--c', color);
@@ -156,17 +164,17 @@ export function part(c, kind, color, from, to, o) {
   c.layer.appendChild(n);
   A.set(n, { o: 1, ...from });
   if (to) A.to(n, to, o.cfg || { k: 120, c: 16 });
-  A.wait(o.hold || 0).then(() => A.fade(n, 0, o.ms || 320)).then(() => { A.drop(n); n.remove(); });
+  A.wait((o.hold || 0) * tf).then(() => A.fade(n, 0, (o.ms || 320) * tf)).then(() => { A.drop(n); n.remove(); });
   return n;
 }
 // 퍼져 나가는(s1 > s0) 또는 빨려 드는(s1 < s0) 고리. s0·s1 은 c.w 의 몇 배인지, w 는 선 굵기(px)
 export function ring(c, x, y, color, o) {
   const k = c.w / 100, go = () => part(c, 'ring', color, { x, y, s: k * o.s0, o: o.o ?? 0.95 }, { s: k * o.s1 }, { cfg: o.cfg || { k: 60, c: 15.5 }, ms: o.ms || 420, hold: o.hold ?? 40, bw: o.w / (k * (o.s0 + o.s1) * 0.5) });
-  if (o.delay) A.wait(o.delay).then(go); else go();
+  if (o.delay) later(o.delay, go); else go();
 }
 // 사방(또는 from 에서 arc 만큼의 부채꼴)으로 튀는 조각 n 개. d0·d1 은 날아가는 거리(c.w 의 배수), fall 은 아래로 처지는 정도
 export function burst(c, x, y, n, kind, colors, o) {
-  if (o.delay) { A.wait(o.delay).then(() => burst(c, x, y, n, kind, colors, { ...o, delay: 0 })); return; }
+  if (o.delay) { later(o.delay, () => burst(c, x, y, n, kind, colors, { ...o, delay: 0 })); return; }
   const w = c.w, base = o.from ?? Math.random() * P2;
   for (let i = 0; i < n; i++) {
     const a = base + ((o.arc ?? P2) * (i + rnd(-0.25, 0.25))) / n, d = w * rnd(o.d0, o.d1), k = (0.5 + w / 100) * (o.size || 1) * rnd(0.75, 1.2);
@@ -624,7 +632,13 @@ export function cheer(deck, els, c) {
 export function demo(stage, deck) {
   const run = String((Number(stage.dataset.run) || 0) + 1);
   stage.dataset.run = run;
-  for (const n of [...stage.querySelectorAll('.card,.fx,.chip')]) { A.drop(n); n.remove(); }
+  // 앞의 카드·칩은 바로 지우지 않고 잠깐 흐려지며 사라진다 (빈 화면이 한 번 번쩍이지 않게). 카드는 3D 라서 두 면을 따로 흐린다.
+  for (const n of [...stage.querySelectorAll('.card,.fx,.chip')]) {
+    if (n.dataset.gone) continue;
+    n.dataset.gone = '1';
+    if (n.classList.contains('card')) faceFade(n, 0, 140); else A.fade(n, 0, 140);
+    A.wait(150).then(() => { A.drop(n); n.remove(); });
+  }
   const lc = stage.firstElementChild, lf = stage.lastElementChild, W = stage.clientWidth, H = stage.clientHeight;
   if (!W || !H) return;
   const s = Math.min(0.56, (H - 26) / 140), y = H / 2, alive = () => stage.dataset.run === run && stage.isConnected;
