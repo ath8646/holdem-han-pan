@@ -367,6 +367,7 @@ const MOVE = {
 // ───── 자수정 새 세트 ─────
 const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30'];
 const PH = ['#FF8A1F', '#FFB23A', '#FF5A1A', '#FFD25A'], PHF = ['#FFD25A', '#FF8A1F', '#E8420E', '#FFE7A0']; // 불사조: 불씨 · 깃털
+const GUNSP = ['#FFF1C9', '#FFD25A', '#FFFFFF']; // 리볼버: 불똥
 // 판화: 가는 은빛 고리가 물결처럼 차례로 퍼진다
 function ripple(c, x, y, n, big, col) {
   for (let i = 0; i < n; i++) ring(c, x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.3) + i * 0.45, w: 1.1, delay: i * 80, o: 0.9 - i * 0.12, ms: 520 });
@@ -449,6 +450,26 @@ Object.assign(MOVE, {
       A.kick(el, { s: 0.8 * c.k });
       if (!c.plain) burst(c, c.x, c.y - c.w * 0.3, c.small ? 1 : 3, 'feather', PHF, { from: UP - 0.9, arc: 1.8, d0: 0.5, d1: 0.95, rot: 1, fall: 0.5, ms: 520, hold: 120, cfg: { k: 24, c: 7.5 }, size: 0.6 });
       return A.to(el, { ry: 180 }, { k: 200, c: 21 });
+    },
+  },
+  // 리볼버: 빙글 돌며 총알처럼 일직선으로 날아와 탁 멈춘다. 뒤집을 땐 철컥 빠르게
+  gun: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 200 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 240, c: 26 }, lift: 0.06, bounce: -0.35 * t.s,
+        onLand: () => landed('gun', c, () => {
+          if (!c.small) burst(c, t.x, t.y + c.w * 0.3, 3, 'spark', GUNSP, { from: UP - 0.6, arc: 1.2, d0: 0.4, d1: 0.8, ms: 200, hold: 40, cfg: { k: 300, c: 26 }, size: 0.6 });
+          A.kick(el, { r: c.d * 40 });
+        }) });
+      A.to(el, { r: t.r }, { k: 170, c: 18 });
+      for (let i = 1; i <= (c.small ? 1 : 2); i++) A.wait(28 * i).then(() => ghost(c, el, 'ghost', 'rgba(255,226,160,.22)', 160));
+      return p;
+    },
+    flip(el, c) {
+      sheen(el);
+      A.kick(el, { s: 1.2 * c.k });
+      if (!c.plain) burst(c, c.x, c.y - c.w * 0.3, c.small ? 1 : 3, 'spark', GUNSP, { from: UP - 0.7, arc: 1.4, d0: 0.4, d1: 0.8, ms: 180, hold: 30, cfg: { k: 300, c: 26 }, size: 0.55 });
+      return A.to(el, { ry: 180 }, { k: 320, c: 26 });
     },
   },
   // 수정 해골: 빙글 돌며 무지갯빛 잔상을 끌고 와서, 내려앉으면 수정 조각이 튄다
@@ -654,6 +675,13 @@ Object.assign(CHEER, {
     part(c, 'flame', '#F2641A', { x: c.x, y: c.y + c.w * 0.5, s: (c.w / 40) * 0.4, o: 0.9 }, { y: c.y + c.w * 0.2, s: (c.w / 40) * 1.05 }, { cfg: { k: 90, c: 14 }, ms: 300, hold: 80 });
     burst(c, c.x, c.y - c.w * 0.3, 4, 'feather', PHF, { from: UP - 1.2, arc: 2.4, d0: 0.6, d1: 1.2, rot: 1, fall: 0.6, ms: 600, hold: 160, cfg: { k: 22, c: 6.5 }, size: 0.75 });
     burst(c, c.x, c.y - c.w * 0.2, 4, 'ember', PH, { from: UP - 0.8, arc: 1.6, d0: 0.6, d1: 1.3, ms: 520, hold: 160, cfg: { k: 20, c: 7 }, size: 0.8 });
+  },
+  gun(el, c) {
+    sheen(el);
+    A.kick(el, { y: -8 * c.w, s: 1.5 * c.k });
+    part(c, 'boom', null, { x: c.x, y: c.y - c.w * 0.55, s: 0.4 * c.k, r: rnd(0, 36), o: 1 }, { s: 1.4 * c.k }, { cfg: { k: 300, c: 24 }, ms: 160, hold: 30 });
+    burst(c, c.x, c.y - c.w * 0.5, 5, 'spark', GUNSP, { from: UP - 1, arc: 2, d0: 0.5, d1: 1.1, ms: 220, hold: 40, cfg: { k: 280, c: 25 }, size: 0.7 });
+    burst(c, c.x, c.y - c.w * 0.5, 2, 'smoke', ['#C8CDD4'], { from: UP - 0.4, arc: 0.8, d0: 0.3, d1: 0.7, ms: 520, hold: 120, cfg: { k: 14, c: 6 }, size: 1 });
   },
   skull(el, c) {
     flash(el);

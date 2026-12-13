@@ -78,6 +78,29 @@ function phoenixUp(c, x, y, S, up, hold) {
   later(hold * 0.42, () => flap(30, { k: 170, c: 15 }));
   later(hold * 0.42 + 150, () => flap(-6, { k: 120, c: 11 }));
 }
+// 리볼버: 총알이 박힌 자리 (구멍 · 총구 불꽃 · 불똥 · 연기). m: 크기, hold: 구멍이 남는 시간
+function impact(c, to, m, hold) {
+  const k = c.k;
+  part(sz(c, 40), 'hole', null, { x: to.x, y: to.y, s: 1.5 * k * m, r: rnd(0, 360), o: 1 }, { s: k * m }, { cfg: { k: 420, c: 30 }, ms: 260, hold: hold ?? 520 });
+  part(sz(c, 50 * m), 'boom', null, { x: to.x, y: to.y, s: 0.4 * k * m, r: rnd(0, 36), o: 1 }, { s: 1.5 * k * m }, { cfg: { k: 320, c: 26 }, ms: 140, hold: 20 });
+  burst(sz(c, 50 * m), to.x, to.y, 9, 'spark', GUNSP, { d0: 0.5, d1: 1.3, ms: 200, hold: 40, cfg: { k: 300, c: 26 } });
+  burst(sz(c, 40 * m), to.x, to.y, 2, 'smoke', SMOKE, { from: UP - 0.5, arc: 1, d0: 0.3, d1: 0.6, ms: 520, hold: 120, cfg: { k: 14, c: 6 }, size: 1.2 });
+}
+// 총알 한 발: from 에서 to 로 빛줄기가 날아가 박힌다
+function gunshot(c, from, to, m, hold) {
+  part(sz(c, 40), 'tracer', null, { x: from.x, y: from.y, s: c.k * m, r: (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI, o: 1 }, { x: to.x, y: to.y }, { cfg: { k: 900, c: 60 }, ms: 90, hold: 40 });
+  later(70, () => impact(c, to, m, hold));
+}
+// 탄피 하나가 튀어 올랐다 떨어진다 (dir: 1 이면 오른쪽, -1 이면 왼쪽)
+const eject = (c, x, y, dir) => burst(sz(c, 40), x, y, 1, 'casing', ['#fff'], { from: UP + dir * 0.6, arc: 0.3, d0: 0.7, d1: 1.1, rot: 1, fall: 1.3, ms: 260, hold: 360, cfg: { k: 22, c: 5 }, size: 1.1 });
+// 탄창이 나타나 times(ms) 마다 한 칸(60°)씩 찰칵 돌아간다
+function cylSpin(c, x, y, s, times, hold) {
+  const n = part(sz(c, 60), 'cyl', null, { x, y, s: s * 0.5, r: 0, o: 0 }, { s }, { cfg: { k: 160, c: 16 }, ms: 200, hold });
+  if (!n) return null;
+  A.fade(n, 1, 100);
+  times.forEach((ms, i) => later(ms, () => { if (n.isConnected) A.to(n, { r: 60 * (i + 1) }, { k: 900, c: 40 }); }));
+  return n;
+}
 // 블랙홀 하나가 열렸다가 hold 뒤에 닫힌다 (px: 지름)
 function orb(c, x, y, px, hold) {
   const n = part({ layer: c.layer, w: px }, 'orb', null, { x, y, s: (0.1 * px) / 60, o: 1 }, { s: px / 60 }, { cfg: { k: 140, c: 18 }, ms: 160, hold: hold + 120 });
@@ -523,6 +546,7 @@ export const SETS = {
 // ───────── 자수정 새 세트 (그림은 shop-look.js) ─────────
 const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30', '#F2D28A'];
 const PH = ['#FF8A1F', '#FFB23A', '#FF5A1A', '#FFD25A'], PHF = ['#FFD25A', '#FF8A1F', '#E8420E', '#FFE7A0'], FL = ['#E8420E', '#F2641A', '#FF8A1F']; // 불사조: 불씨 · 깃털 · 불꽃
+const GUNSP = ['#FFF1C9', '#FFD25A', '#FFFFFF'], SMOKE = ['#C8CDD4']; // 리볼버: 불똥 · 연기
 function ripple(c, w, x, y, n, big, col, delay) {
   for (let i = 0; i < n; i++) ring(sz(c, w), x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.4) + i * 0.5, w: 1.2, delay: (delay || 0) + i * 90, o: 0.95 - i * 0.12, ms: 560 });
 }
@@ -728,6 +752,65 @@ Object.assign(SETS, {
       });
     },
     fly: { lift: 0.24, cfg: { k: 140, c: 17 }, stagger: 24, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 1, 'ember', PH, { from: UP, arc: 1.2, d0: 0.5, d1: 1, ms: 380, hold: 100, cfg: { k: 30, c: 8 }, size: 0.6 }); } },
+  },
+  // 리볼버: 체크하면 조준경이 좁혀 들고, 베팅은 총구 불꽃, 접으면 카드가 총에 맞아 튕겨 나가고, 올인은 탄창이 돌다 한 발, 이기면 총알이 연달아 박힌다.
+  // 소리(sound.js 의 gun)와 같은 때에 맞춘다
+  gun: {
+    tint: '#E0B85A',
+    check(c) {
+      const n = part(sz(c, 40), 'reticle', null, { x: c.at.x, y: c.at.y, s: 1.5 * c.k, r: -45, o: 0 }, { s: 0.85 * c.k, r: 0 }, { cfg: { k: 150, c: 16 }, ms: 200, hold: 260 });
+      if (n) A.fade(n, 1, 90);
+    },
+    bet(c, big) {
+      later(220, () => {
+        const x = c.bet.x, y = c.bet.y - 6 * c.k, w = sz(c, 40);
+        if (big) { impact(c, { x, y }, 0.8, 300); return; }
+        part(w, 'boom', null, { x, y, s: 0.25 * c.k, r: rnd(0, 36), o: 1 }, { s: 0.55 * c.k }, { cfg: { k: 320, c: 26 }, ms: 140, hold: 20 });
+        burst(w, x, y, 3, 'spark', GUNSP, { from: UP - 0.8, arc: 1.6, d0: 0.4, d1: 0.9, ms: 200, hold: 40, cfg: { k: 300, c: 26 } });
+        burst(w, x, y, 1, 'smoke', SMOKE, { from: UP, arc: 0.6, d0: 0.4, d1: 0.7, ms: 480, hold: 100, cfg: { k: 14, c: 6 }, size: 0.9 });
+      });
+    },
+    // 접기: 카드에 총알이 박혀 구멍이 나고, 맞은 카드가 빙글 튕겨 나가며 흐려진다
+    fold(c, els, d, o) {
+      els.forEach((el, j) => later(j * 90, () => {
+        if (!el.isConnected) return;
+        const p = now(el), m = p.w / 100;
+        impact(c, { x: p.x + rnd(-8, 8) * m, y: p.y + rnd(-10, 10) * m }, p.w / (170 * c.k), 180);
+        A.kick(el, { r: (j ? 1 : -1) * 300, y: -140 });
+        A.to(el, { y: p.y + 14 * c.k, s: p.s * 0.9 }, { k: 60, c: 12 });
+        if (o.mine) faceFade(el, 0, 380); else A.fade(el, 0, 340);
+      }));
+      return o.mine ? 520 : 460;
+    },
+    // 올인: 탄창이 나타나 찰칵찰칵 돌다가 멈추고, 한 발이 터진다
+    allin(c) {
+      const b = c.bet, k = c.k, y = b.y - 64 * k, w = sz(c, 90); // 칩 더미 위에 뜬다
+      const cy = cylSpin(c, b.x, y, k, [60, 130, 190, 240, 285, 325, 360], 560);
+      later(520, () => {
+        if (cy && cy.isConnected) A.kick(cy, { s: 2.5 * k });
+        part(w, 'flash', '#FFE9A8', { x: b.x, y, s: 0.4 * k, o: 0.9 }, { s: 1.8 * k }, { cfg: { k: 140, c: 20 }, ms: 260, hold: 40 });
+        part(w, 'boom', null, { x: b.x, y, s: 0.4 * k, r: rnd(0, 36), o: 1 }, { s: 1.9 * k }, { cfg: { k: 300, c: 24 }, ms: 160, hold: 30 });
+        ring(w, b.x, y, '#E0B85A', { s0: 0.3, s1: 2.4, w: 3 });
+        burst(w, b.x, y, 10, 'spark', GUNSP, { d0: 0.8, d1: 1.6, ms: 220, hold: 50, cfg: { k: 280, c: 25 } });
+        burst(sz(c, 60), b.x, y, 3, 'smoke', SMOKE, { from: UP - 0.8, arc: 1.6, d0: 0.4, d1: 0.9, ms: 600, hold: 160, cfg: { k: 12, c: 6 }, size: 1.4 });
+        eject(c, b.x + 10 * k, y, 1);
+      });
+    },
+    // 이기면: 이긴 사람 쪽에서 테이블 가운데로 총알 세 발이 연달아 박히고 탄피가 튄다. 마지막에 탄창이 찰칵찰칵 돈다
+    // 테이블 효과는 시간 배율(q)로 짧아지므로, 소리와 같은 때가 되도록 미루는 시간을 q 로 나눈다
+    win(c) {
+      const a = c.at, M = c.M, k = c.k, q = c.quick || 1, src = c.bet || a, R = 30 * k * M;
+      [[-0.9, -0.3], [0.85, -0.55], [0.1, 0.6]].forEach(([dx, dy], i) => later((80 + i * 150) / q, () => {
+        gunshot(c, { x: src.x + rnd(-10, 10) * k, y: src.y }, { x: a.x + dx * R, y: a.y + dy * R * 0.8 }, M * 0.9, 640);
+        eject(c, src.x, src.y - 10 * k, i % 2 ? 1 : -1);
+      }));
+      later(560 / q, () => {
+        ring(sz(c, 80 * M), a.x, a.y, '#E0B85A', { s0: 0.3, s1: 2.6, w: 3 });
+        part(sz(c, 100), 'rays', null, { x: a.x, y: a.y, s: 0.3 * k * M, o: 0.85 }, { s: 2.2 * k * M }, { cfg: { k: 50, c: 12 }, ms: 420, hold: 380 });
+      });
+      later(720 / q, () => cylSpin(c, a.x, a.y, 0.9 * k * M, [20, 60, 100, 140, 180, 220].map((ms) => ms / q), 380 / q));
+    },
+    fly: { lift: 0.18, cfg: { k: 170, c: 19 }, stagger: 22, land(c, p, i) { if (i % 3 === 0) burst(sz(c, 24), p.x, p.y, 2, 'spark', GUNSP, { from: UP - 0.5, arc: 1, d0: 0.4, d1: 0.8, ms: 160, hold: 30, cfg: { k: 300, c: 26 }, size: 0.5 }); } },
   },
   // 수정 해골: 접으면 수정 조각으로 부서지고, 이기면 해골이 빛나다 산산이 부서진다
   skull: {

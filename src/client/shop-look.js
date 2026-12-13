@@ -4,6 +4,7 @@
 //  수정 해골 분홍·보라·파랑 다면체로 깎은 해골 하나. 접으면 수정 조각으로 부서진다.
 //  오페라   버건디 벨벳 커튼이 드리운 금빛 무대 (새로 디자인). 꽃잎이 날리고, 이기면 커튼이 열리며 조명이 쏟아진다.
 //  불사조   불길 위로 날개를 펼친 금빛 불사조 (새로 디자인). 불씨가 날리고, 접으면 불타 재가 되고, 이기면 불사조가 날개를 펼치며 떠오른다.
+//  리볼버   강철 과녁 한가운데를 총알이 꿰뚫은 카드 (앞뒤가 정말 뚫려 있다). 접으면 총에 맞고, 올인은 탄창이 돌다 한 발, 이기면 총알이 연달아 박힌다.
 // 여기는 그림·색·칩·캐릭터 테두리·이펙트 조각 모양, 움직임은 decks.js, 효과는 sets.js, 소리는 sound.js.
 
 const svg = (body, vb) => '<svg class="art" viewBox="' + (vb || '0 0 100 140') + '" aria-hidden="true">' + body + '</svg>';
@@ -166,6 +167,61 @@ const PHX_WR = '<svg viewBox="-4 -50 54 62">' + PHX_DEFS + '<g transform="scale(
 const PHX_B = '<svg viewBox="-24 -44 48 104">' + PHX_DEFS + phxBody('url(#b)', 'url(#t)') + '</svg>';
 const FLAME_D = 'M20 1C23 11 33 17 35 30C37 44 30 58 20 58C10 58 3 47 5 34C6 26 11 21 13 15C14 21 16 25 19 26C17 17 17 9 20 1Z';
 
+/* ───────── 리볼버 ───────── */
+// 총알 구멍: 들쭉날쭉한 가장자리 점 n 개 (seed 로 모양이 정해진다). 카드는 가운데 (50,70) 이 이 모양대로 앞뒤 모두 뚫린다
+const holeAt = (cx, cy, r, n, jit, seed) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 + 0.3, rr = r * (1 - jit + 2 * jit * hash(i * 7 + seed)); return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]; });
+const polyD = (P) => 'M' + P.map((q) => f2(q[0]) + ' ' + f2(q[1])).join('L') + 'Z';
+const GUN_HOLE = holeAt(50, 70, 5.4, 16, 0.18, 3);
+// 구멍 가장자리에서 바깥으로 말려 찢어진 조각 (빛이 왼쪽 위에서 와서 그쪽을 보는 조각이 밝다)
+function petalsAt(P, cx, cy, out, light, dark) {
+  let g = '';
+  for (let i = 0; i < P.length; i += 2) {
+    const a = P[i], b = P[(i + 1) % P.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ang = Math.atan2(m[1] - cy, m[0] - cx), o = out * (0.7 + 0.6 * hash(i + 11));
+    const lit = 0.5 + 0.5 * Math.cos(ang - Math.PI * 1.25);
+    g += '<path d="' + polyD([a, [m[0] + Math.cos(ang) * o, m[1] + Math.sin(ang) * o], b]) + '" fill="' + (lit > 0.5 ? light : dark) + '" fill-opacity="' + f2(0.55 + 0.4 * Math.abs(lit - 0.5) * 2) + '"/>';
+  }
+  return g;
+}
+// 구멍에서 사방으로 뻗는 금: 어두운 선과 그 옆의 밝은 선. 몇 갈래는 중간에서 한 번 더 갈라진다
+function cracksAt(cx, cy, r0, n, len, w, seed) {
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    let a = (i / n) * Math.PI * 2 + hash(i + seed) * 0.6, r = r0, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    const L = len * (0.55 + 0.45 * hash(i * 3 + seed));
+    let seg = 'M' + f2(x) + ' ' + f2(y);
+    for (let s = 1; s <= 4; s++) {
+      a += (hash(i * 5 + s + seed) - 0.5) * 0.5; r += L / 4;
+      x = cx + Math.cos(a) * r; y = cy + Math.sin(a) * r;
+      seg += 'L' + f2(x) + ' ' + f2(y);
+      if (s === 2 && hash(i + 40 + seed) > 0.45) { const b = a + (hash(i + 50) > 0.5 ? 0.6 : -0.6); d += 'M' + f2(x) + ' ' + f2(y) + 'L' + f2(x + Math.cos(b) * L * 0.3) + ' ' + f2(y + Math.sin(b) * L * 0.3); }
+    }
+    d += seg;
+  }
+  return '<path d="' + d + '" fill="none" stroke="#06080A" stroke-opacity=".8" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<path d="' + d + '" fill="none" stroke="#C3CAD2" stroke-opacity=".3" stroke-width="' + f2(w * 0.55) + '" transform="translate(.35 .35)"/>';
+}
+// 강철판의 가는 결 · 놋쇠로 새긴 과녁(고리 넷, 점수, 십자선)
+const GUN_BRUSH = '<path d="' + each(98, (i) => 'M0 ' + f2(1.4 * (i + 1)) + 'H100') + '" stroke="#fff" stroke-opacity=".028" stroke-width=".5"/>';
+const gunTarget = (cx, cy) => [33, 26.5, 20, 13.5].map((r) => '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="url(#gBrass)" stroke-width=".75"/><circle cx="' + cx + '" cy="' + cy + '" r="' + f2(r - 1.1) + '" fill="none" stroke="#C9A24A" stroke-opacity=".45" stroke-width=".25"/>').join('')
+  + '<path d="M14 ' + cy + 'H' + f2(cx - 13.5) + 'M' + f2(cx + 13.5) + ' ' + cy + 'H86M' + cx + ' ' + f2(cy - 38) + 'V' + f2(cy - 13.5) + 'M' + cx + ' ' + f2(cy + 13.5) + 'V' + f2(cy + 38) + '" stroke="#C9A24A" stroke-opacity=".6" stroke-width=".4"/>'
+  + [[29.75, '7'], [23.25, '8'], [16.75, '9']].map(([dd, n]) => [cx + dd, cx - dd].map((x) => '<text x="' + f2(x) + '" y="' + f2(cy - 1.4) + '" font-size="3.1" font-weight="700" text-anchor="middle" fill="#D9B45A" fill-opacity=".8" font-family="Pretendard,system-ui,sans-serif">' + n + '</text>').join('')).join('');
+// 총알 한 발 (놋쇠 탄피 + 구리 탄두), 끝이 위를 본다
+const CART = '<path d="M-1.5 3.6V-1.4H1.5V3.6Z" fill="url(#gBrass)"/><path d="M-1.85 3.6H1.85V4.5H-1.85Z" fill="#8A5A18"/><path d="M-1.5-1.4C-1.5-3.5-.8-4.9 0-5.5C.8-4.9 1.5-3.5 1.5-1.4Z" fill="#B87333"/><path d="M-.85-1.6C-.85-3.2-.4-4.3 0-4.8" fill="none" stroke="#F4D2AE" stroke-width=".35" stroke-opacity=".85"/>';
+const cart = (x, y, a, s) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + a + ') scale(' + s + ')">' + CART + '</g>';
+// 이펙트 조각: 총알 구멍(금 간 자국) · 탄피 · 탄창 · 붉은 조준경
+const GUN_HOLE_FX = holeAt(30, 30, 5.6, 16, 0.2, 9);
+const HOLE_SVG = '<svg viewBox="0 0 60 60"><defs><radialGradient id="s"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".45" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><radialGradient id="h"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#2A2E33"/></radialGradient></defs>'
+  + '<circle cx="30" cy="30" r="17" fill="url(#s)"/>' + cracksAt(30, 30, 6, 8, 22, 0.7, 7) + '<circle cx="30" cy="30" r="9" fill="none" stroke="#06080A" stroke-opacity=".5" stroke-width=".8"/>'
+  + petalsAt(GUN_HOLE_FX, 30, 30, 3, '#E6EAEE', '#4A525C') + '<path d="' + polyD(GUN_HOLE_FX) + '" fill="url(#h)"/></svg>';
+const CASING_SVG = '<svg viewBox="0 0 8 20"><defs><linearGradient id="b"><stop offset="0" stop-color="#7A5212"/><stop offset=".35" stop-color="#F6DC8A"/><stop offset=".7" stop-color="#C9973A"/><stop offset="1" stop-color="#6E4A12"/></linearGradient></defs><rect x="1.2" y="2.6" width="5.6" height="14.6" rx=".9" fill="url(#b)"/><rect x=".6" y="16.4" width="6.8" height="2.4" rx=".6" fill="url(#b)"/><ellipse cx="4" cy="2.8" rx="2.8" ry=".95" fill="#4A2E06"/></svg>';
+const CYL_SVG = '<svg viewBox="0 0 60 60"><defs><radialGradient id="m" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#C9D0D8"/><stop offset=".5" stop-color="#6A737D"/><stop offset="1" stop-color="#2A2F35"/></radialGradient><radialGradient id="p" cx=".4" cy=".35"><stop offset="0" stop-color="#FFF2C0"/><stop offset=".6" stop-color="#D9B45A"/><stop offset="1" stop-color="#8A5A18"/></radialGradient></defs>'
+  + '<circle cx="30" cy="30" r="27" fill="url(#m)" stroke="#1A1E23" stroke-width="1"/>'
+  + each(6, (i) => { const a = (i / 6) * Math.PI * 2 - Math.PI / 2 + Math.PI / 6, x = 30 + Math.cos(a) * 27, y = 30 + Math.sin(a) * 27; return '<ellipse cx="' + f2(x) + '" cy="' + f2(y) + '" rx="4" ry="6.5" transform="rotate(' + f2((a * 180) / Math.PI + 90) + ' ' + f2(x) + ' ' + f2(y) + ')" fill="#1A1E23"/>'; })
+  + each(6, (i) => { const a = (i / 6) * Math.PI * 2 - Math.PI / 2, x = f2(30 + Math.cos(a) * 15), y = f2(30 + Math.sin(a) * 15); return '<circle cx="' + x + '" cy="' + y + '" r="6.4" fill="#0B0D10"/><circle cx="' + x + '" cy="' + y + '" r="5" fill="url(#p)"/><circle cx="' + x + '" cy="' + y + '" r="1.7" fill="#C9D0D8" stroke="#6A737D" stroke-width=".4"/>'; })
+  + '<circle cx="30" cy="30" r="3.6" fill="#0B0D10"/><circle cx="30" cy="30" r="5" fill="none" stroke="#9AA3AD" stroke-width=".8"/></svg>';
+const RETICLE_SVG = '<svg viewBox="0 0 40 40"><g fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2.8"><circle cx="20" cy="20" r="13"/><circle cx="20" cy="20" r="3.2"/><path d="M20 1V11M20 29V39M1 20H11M29 20H39"/></g><g fill="none" stroke="#FF3B3B" stroke-width="1.6"><circle cx="20" cy="20" r="13"/><circle cx="20" cy="20" r="3.2"/><path d="M20 1V11M20 29V39M1 20H11M29 20H39"/></g><circle cx="20" cy="20" r="1" fill="#FF3B3B"/></svg>';
+const starPoly = (n, r0, r1) => 'polygon(' + Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? r1 : r0; return f2(50 + Math.cos(a) * r) + '% ' + f2(50 + Math.sin(a) * r) + '%'; }).join(',') + ')';
+
 /* ───────── 카드 그림 ───────── */
 export const NEW_ART = {
   cherry: {
@@ -193,6 +249,15 @@ export const NEW_ART = {
     front: svg(frame(4.5, '#C8170E', 0.9, 8, 0.55) + frame(6.8, '#E8A33A', 0.6, 6.5, 0.85)
       + plume(76.5, 31, -66, 17, 3.2, 3, 'url(#gPhF)', '#FFE7A0') + plume(76.5, 31, -38, 11, 2.6, 2, 'url(#gPhG)')),
   },
+  gun: {
+    back: svg(GUN_BRUSH + frame(4.5, 'url(#gBrass)', 1.6, 7.5) + frame(8, '#8A939D', 0.5, 5, 0.55) + gunTarget(50, 70)
+      + '<circle cx="50" cy="70" r="14" fill="url(#gScorch)"/>' + cracksAt(50, 70, 5.8, 7, 20, 0.55, 1)
+      + '<circle cx="50" cy="70" r="8.6" fill="none" stroke="#06080A" stroke-opacity=".45" stroke-width=".7"/><circle cx="50" cy="70" r="9.2" fill="none" stroke="#B8C0C9" stroke-opacity=".28" stroke-width=".35"/>'
+      + petalsAt(GUN_HOLE, 50, 70, 2.6, '#DDE3EA', '#3E454E') + '<path d="' + polyD(GUN_HOLE) + '" fill="#050607"/>'
+      + cart(14.5, 16, 135, 1.05) + cart(85.5, 16, 225, 1.05) + cart(14.5, 124, 45, 1.05) + cart(85.5, 124, -45, 1.05)) + tw(1) + tw(2),
+    front: svg(frame(4.5, '#2C3138', 0.9, 8, 0.75) + frame(6.8, 'url(#gBrass)', 0.6, 6.5, 0.9)
+      + '<circle cx="50" cy="70" r="10" fill="url(#gBurn)"/>' + cracksAt(50, 70, 5.8, 6, 6.5, 0.4, 5) + petalsAt(GUN_HOLE, 50, 70, 1.6, '#FFFFFF', '#B9B2A4') + '<path d="' + polyD(GUN_HOLE) + '" fill="#1A1410"/>'),
+  },
   skull: {
     back: svg(facets(4, 4, 5, 7, 18.4, 18.86, [SK.P2, SK.V2, SK.B2, SK.V3], 0.06, 0.26) + frame(4.5, 'url(#gSkull)', 2.2, 8) + frame(8, '#FFFFFF', 0.5, 5, 0.45)
       + '<circle cx="50" cy="70" r="30" fill="#140B2E" fill-opacity=".55"/>' + skullAt(50, 70, 0.62, true)) + tw(1) + tw(2) + tw(3),
@@ -210,6 +275,8 @@ const CURTAIN_URI = uri(CURTAIN), CURTAIN_R_URI = uri(CURTAIN_R), ROSE_URI = uri
 const PHX_WL_URI = uri(PHX_WL), PHX_WR_URI = uri(PHX_WR), PHX_B_URI = uri(PHX_B);
 const FLAME_URI = uri('<svg viewBox="0 0 40 60"><path d="' + FLAME_D + '" fill="#000"/></svg>');
 const FEATHER_URI = uri('<svg viewBox="0 0 12 32"><path d="M6 0C9.6 6 11.2 13 10.2 20C9.6 25 7.9 29 6 32C4.1 29 2.4 25 1.8 20C.8 13 2.4 6 6 0Z" fill="#000"/></svg>');
+const HOLE_URI = uri(HOLE_SVG), CASING_URI = uri(CASING_SVG), CYL_URI = uri(CYL_SVG), RETICLE_URI = uri(RETICLE_SVG);
+const GUN_MASK_URI = uri('<svg viewBox="0 0 100 140"><path fill-rule="evenodd" d="M0 0H100V140H0Z' + polyD(GUN_HOLE) + '" fill="#000"/></svg>');
 const WMINI_URI = uri('<svg viewBox="-27 -25 29 29">' + phxWing(0, 0, 0.55, 6, '#000', '#000') + '</svg>');
 
 /* ───────── 색 (카드 · 칩 · 캐릭터 테두리) ───────── */
@@ -227,6 +294,7 @@ const SYM = {
   engrave: ['nonzero', petals(8, 8.6, 2.6), 'linear-gradient(135deg,#FFFFFF,#C9CED6 50%,#8E96A0)'],
   opera: ['nonzero', 'M2 17V8.5Q2 1.5 9 1.5Q16 1.5 16 8.5V17H13V9Q13 4.6 9 4.6Q5 4.6 5 9V17Z', 'linear-gradient(#FFF1C2,#E9C47A 55%,#9A6A18)'],
   phoenix: ['nonzero', 'M9 .8C9.7 4.3 14 6.8 14 11.6C14 15 11.8 17.4 9 17.4C6.2 17.4 4 15 4 12C4 9.8 5.1 8.3 6.4 7.5C6.4 9.3 7.2 10.3 8.3 10.5C7.7 7.1 8 3.8 9 .8Z', 'linear-gradient(#FFE38A,#FF8A1F 50%,#C8170E)'],
+  gun: ['evenodd', [[9, 9, 8.2], [9, 4.3, 2.05], [13.07, 6.65, 2.05], [13.07, 11.35, 2.05], [9, 13.7, 2.05], [4.93, 11.35, 2.05], [4.93, 6.65, 2.05], [9, 9, 1.1]].map(([x, y, r]) => 'M' + f2(x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + f2(2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + f2(-2 * r) + ' 0Z').join(''), 'linear-gradient(135deg,#F4F6F8,#9AA3AD 50%,#4A525C)'],
   skull: ['evenodd', 'M9 1C4.4 1 1.6 4.4 1.6 8.4c0 2.4 1 4 2.6 5V17h9.6v-3.6c1.6-1 2.6-2.6 2.6-5C16.4 4.4 13.6 1 9 1ZM4.4 7.6L6.2 6.6 8 7.6V10L6.2 11 4.4 10ZM13.6 7.6L11.8 6.6 10 7.6V10L11.8 11 13.6 10ZM9 11.6L8 13.4H10Z', 'linear-gradient(135deg,#FFB3E2,#A66BFF 50%,#5EC8FF)'],
 };
 // 칩 다섯 단계: [바탕, 무늬, 옆면, 테두리, 안쪽 고리, 글자]
@@ -239,6 +307,8 @@ const CHIPS = {
     ['#8E1A30', '#F2D28A', '#5A0D1E', 'rgba(40,4,10,.6)', 'rgba(242,210,138,.65)', '#FFF3DA'], ['#3A0610', '#E9C47A', '#1E0207', 'rgba(233,196,122,.4)', 'rgba(233,196,122,.75)', '#FFF3DA'], ['#1A0207', '#F7CF52', '#000', '#000', '#C9182F', '#FFE9A8']],
   phoenix: [['#FFF8EC', '#C8170E', '#E2D2B6', 'rgba(70,10,4,.45)', 'rgba(200,23,14,.4)', '#4A0A04'], ['#F5B23A', '#FFFFFF', '#B97818', 'rgba(70,10,4,.5)', 'rgba(255,255,255,.8)', '#4A0A04'],
     ['#C8170E', '#FFD27A', '#7A0A06', 'rgba(40,4,2,.6)', 'rgba(255,210,122,.65)', '#FFF3DA'], ['#2A0604', '#FF8A1F', '#120201', 'rgba(255,138,31,.4)', 'rgba(255,190,90,.75)', '#FFE7B8'], ['#160201', '#FFB43A', '#000', '#000', '#FF5A1F', '#FFE9A8']],
+  gun: [['#F3EEE2', '#2C3138', '#D2CBBB', 'rgba(20,22,26,.45)', 'rgba(44,49,56,.35)', '#1A1E23'], ['#D9B45A', '#FFFFFF', '#A8792A', 'rgba(60,40,10,.5)', 'rgba(255,255,255,.8)', '#2A1C06'],
+    ['#5A636E', '#E9EDF1', '#363C44', 'rgba(14,16,19,.6)', 'rgba(233,237,241,.6)', '#FFFFFF'], ['#1E2228', '#D9B45A', '#0B0D10', 'rgba(217,180,90,.4)', 'rgba(217,180,90,.7)', '#F3E3B8'], ['#0B0D10', '#E0B85A', '#000', '#000', '#B3121F', '#FFE9B0']],
   skull: [['#FFFFFF', '#A66BFF', '#D9D2EA', 'rgba(20,11,46,.45)', 'rgba(166,107,255,.5)', '#140B2E'], ['#FFB3E2', '#FFFFFF', '#D47FB4', 'rgba(20,11,46,.5)', 'rgba(255,255,255,.85)', '#140B2E'],
     ['#7A45E0', '#A6E2FF', '#4A2296', 'rgba(20,11,46,.6)', 'rgba(166,226,255,.7)', '#FFFFFF'], ['#1E1046', '#FF9ED8', '#0B0620', 'rgba(255,158,216,.4)', 'rgba(94,200,255,.7)', '#FFFFFF'], ['#0B0620', '#5EC8FF', '#000', '#000', '#FF6EC7', '#FFFFFF']],
 };
@@ -247,12 +317,14 @@ const CARD = {
   engrave: '--cf:linear-gradient(160deg,#FFFDF6,#F4EDDA);--ci:#0E0E10;--cr:#A3102A;--ce:#2A2A2E;--cb:radial-gradient(circle at 50% 48%,#1E1E23,#0E0E10 66%);--cbe:#C9CED6;--cbs:#050506',
   opera: '--cf:linear-gradient(160deg,#FFFDF7,#F6EEDF);--ci:#1A0E10;--cr:#B0122C;--ce:#C9A24A;--cb:linear-gradient(180deg,#4A0A18,#6E1226 50%,#3E0712);--cbe:#E9C47A;--cbs:#2A040C',
   phoenix: '--cf:linear-gradient(160deg,#FFFDF5,#FBEEDA);--ci:#1C0B06;--cr:#C8170E;--ce:#E8A33A;--cb:radial-gradient(circle at 50% 44%,#6A1608,#3A0806 48%,#190203);--cbe:#F5B23A;--cbs:#1A0302',
+  gun: '--cf:linear-gradient(160deg,#FBFAF6,#ECE8DF);--ci:#15181C;--cr:#B3121F;--ce:transparent;--cb:linear-gradient(155deg,#4A525C,#2C3138 45%,#1A1E23);--cbe:transparent;--cbs:#0E1013',
   skull: '--cf:linear-gradient(165deg,#FFFFFF 40%,#F6F0FF);--ci:#1A0E3A;--cr:#D61F7A;--ce:#C59BFF;--cb:linear-gradient(160deg,#1E1046,#140B2E 55%,#0B0620);--cbe:#C59BFF;--cbs:#0B0620',
 };
 const TW = {
   engrave: [[62, 42, 10, 0, '#FFFFFF']], // 가운데 장미 무늬 위에서 반짝
   opera: [[46, 7, 8, 0, '#FFF1C2']], // 아치 꼭대기 별에서 반짝
   phoenix: [[51, 12, 8, 0, '#FFF1B0'], [12, 25, 8, 0.8, '#FFD25A'], [80, 25, 8, 1.6, '#FFD25A']], // 볏 끝과 두 날개 끝에서 반짝
+  gun: [[46.5, 23.9, 7, 0, '#FFF2C0'], [79.5, 47.5, 7, 1.2, '#FFF2C0']], // 놋쇠 과녁 고리 위에서 반짝
   skull: [[16, 14, 12, 0, '#FFB3E2'], [80, 22, 10, 0.7, '#A6E2FF'], [76, 80, 12, 1.4, '#D2B0FF'], [86, 12, 9, 0.4, '#FFB3E2']],
 };
 const STAR = 'polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%)';
@@ -272,6 +344,9 @@ const FRAME = {
     + '.avf[data-set=phoenix] b::before{left:-4%;transform:translate(-50%,-50%) rotate(-8deg)}.avf[data-set=phoenix] b::after{left:104%;transform:translate(-50%,-50%) scaleX(-1) rotate(-8deg)}'
     + '.avf[data-set=phoenix]::after{left:50%;top:-6%;width:calc(9px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-50%);transform-origin:50% 80%;background:linear-gradient(to top,#FFE38A,#FF6A1A 55%,#C0170E);-webkit-mask:' + FLAME_URI + ' center/100% 100% no-repeat;mask:' + FLAME_URI + ' center/100% 100% no-repeat;animation:phxFl 1.3s ease-in-out infinite}'
     + '@keyframes phxFl{0%,100%{transform:translate(-50%,-50%) scale(1,1)}50%{transform:translate(-50%,-50%) scale(.9,1.12)}}',
+  // 탄띠처럼 총알이 둘러선 고리가 찰칵찰칵 돌고, 오른쪽 아래에 총알 구멍 하나
+  gun: '.avf[data-set=gun]{--fw:calc(4.6px*var(--k));--fb:radial-gradient(farthest-side,#1A1E23 calc(100% - var(--fw)*.6),transparent calc(100% - var(--fw)*.6 + .5px)),repeating-conic-gradient(#E0B85A 0 9deg,#8A5A18 9deg 12deg,#2C3138 12deg 20deg);box-shadow:0 0 0 calc(.8px*var(--k)) rgba(10,12,15,.7)}.avf[data-set=gun]::before{animation:avfSpin 9s steps(36) infinite}'
+    + '.avf[data-set=gun]::after{left:84%;top:84%;width:calc(14px*var(--k));height:calc(14px*var(--k));transform:translate(-50%,-50%);background:' + HOLE_URI + ' center/contain no-repeat}',
   // 다면체로 깎은 수정 고리, 양옆에 수정 조각
   skull: '.avf[data-set=skull]{--fw:calc(4.2px*var(--k));--fb:conic-gradient(#FFB3E2 0 45deg,#A66BFF 0 90deg,#5EC8FF 0 135deg,#FF6EC7 0 180deg,#7A45E0 0 225deg,#3A8BFF 0 270deg,#FFB3E2 0 315deg,#A66BFF 0);box-shadow:0 0 calc(8px*var(--k)) calc(1.5px*var(--k)) rgba(166,107,255,.6)}'
     + '.avf[data-set=skull]::before{animation:avfSpin 10s linear infinite}.avf[data-set=skull] b{inset:0}'
@@ -287,7 +362,7 @@ const cardCss = (id) => {
 const chipCss = (id) => CHIPS[id].map(([c, m, dd, o, r, t], i) => '.chip.ck-' + id + '.t' + i + '{--c:' + c + ';--m:' + m + ';--d:' + dd + ';--o:' + o + ';--r:' + r + ';--t:' + t + (i === 4 ? ';--p:45deg' : '') + '}').join('')
   + '.chip.chip.ck-' + id + '::before{width:18px;height:18px;opacity:1;background:' + SYM[id][2] + ';clip-path:path(' + SYM[id][0] + ',"' + SYM[id][1] + '")}.chip.chip.ck-' + id + '.n::before{opacity:.3}';
 
-export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
+export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'gun', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
   // 판화: 은빛이 천천히 훑고 지나가고, 뒤집거나 내려앉을 때 한 번 더
   + '.card.dk-engrave .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.22) 50%,transparent 56%);transform:translateX(-62%);animation:sheen 6s ease-in-out infinite;pointer-events:none}'
   + '.card.dk-engrave.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.4) 50%,transparent 56%);animation:sheen1 .75s ease-out 1;pointer-events:none}'
@@ -331,4 +406,18 @@ export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'skull'].map((i
   + '.fx-raysF{width:100px;height:100px;margin:-50px 0 0 -50px}'
   + '.fx-raysF::before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(255,196,96,.9) 0 6deg,rgba(255,196,96,0) 8deg 15deg,rgba(255,110,40,.8) 15deg 20deg,rgba(255,110,40,0) 22deg 30deg);-webkit-mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);animation:turn 4s linear infinite}'
   + '.fx-raysF::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,246,214,.95),rgba(255,150,60,.5) 26%,transparent 54%)}'
+  // 리볼버: 카드 앞뒤 가운데가 총알 구멍 모양대로 정말 뚫린다 (쌓아 둔 덱은 그대로). 강철 빛이 훑고, 뒤집으면 한 번 더
+  + '.card.dk-gun:not(.deck) .cf{-webkit-mask:' + GUN_MASK_URI + ' center/100% 100% no-repeat;mask:' + GUN_MASK_URI + ' center/100% 100% no-repeat}'
+  + '.card.dk-gun .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(232,238,244,.2) 50%,transparent 56%);transform:translateX(-62%);animation:sheen 5s ease-in-out infinite;pointer-events:none}'
+  + '.card.dk-gun.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(240,244,248,.45) 50%,transparent 56%);animation:sheen1 .6s ease-out 1;pointer-events:none}'
+  + '.card.dk-gun.fl .cf::before{background:#FFF1C9}'
+  + '.chip.ck-gun.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #E0B85A,0 6px 0 0 var(--d),0 6px 0 2.5px #6E4A12,0 0 10px 2px rgba(224,184,90,.45)}'
+  // 이펙트 조각: 총알 구멍 · 총구 불꽃 · 탄피 · 연기 · 총알 빛줄기 · 탄창 · 조준경
+  + '.fx-hole{width:60px;height:60px;margin:-30px 0 0 -30px;background:' + HOLE_URI + ' center/contain no-repeat}'
+  + '.fx-boom{width:44px;height:44px;margin:-22px 0 0 -22px;background:radial-gradient(circle,#FFFFFF 0 16%,#FFF1B0 28%,#FFB23A 48%,rgba(255,110,30,0) 70%);clip-path:' + starPoly(10, 50, 20) + '}'
+  + '.fx-casing{width:5px;height:12.5px;margin:-6.25px 0 0 -2.5px;background:' + CASING_URI + ' center/contain no-repeat}'
+  + '.fx-smoke{width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:radial-gradient(circle,rgba(206,211,218,.6),rgba(170,176,184,.28) 45%,transparent 70%)}'
+  + '.fx-tracer{width:70px;height:2.4px;margin:-1.2px 0 0 -70px;transform-origin:100% 50%;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,226,150,.85) 70%,#fff);box-shadow:0 0 5px rgba(255,200,110,.8)}'
+  + '.fx-cyl{width:60px;height:60px;margin:-30px 0 0 -30px;background:' + CYL_URI + ' center/contain no-repeat;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}'
+  + '.fx-reticle{width:40px;height:40px;margin:-20px 0 0 -20px;background:' + RETICLE_URI + ' center/contain no-repeat}'
   + '.fx-shard{width:8px;height:16px;margin:-8px 0 0 -4px;background:linear-gradient(135deg,#fff,var(--c) 45%);clip-path:polygon(50% 0,100% 35%,65% 100%,20% 85%,0 30%)}';

@@ -172,6 +172,14 @@ const SKIN = {
       hiss(t + 0.65, 7000, 2500, 0.8, 0.05, 0.9, 0.005, 'highpass');
     },
   },
+  gun: { // 리볼버: 찰칵 공이치기, 철컥 탄창, 탕 총소리, 팅 탄피 (sets.js 의 gun 효과와 같은 때)
+    deal: (t) => { hiss(t, 1800, 3600, 0.8, 0.06, 0.07, 0.006); click(t + 0.05, 3400, 0.6); },
+    land: (t) => { click(t, 2600, 0.9); tone(t, 180, 120, 0.06, 0.04); },
+    flip: (t) => cock(t, 0.9),
+    allin: (t) => { spinAt(t, [0.06, 0.13, 0.19, 0.24, 0.285, 0.325, 0.36], 1); cock(t + 0.42, 1); shot(t + 0.52, 1.1, 1); casing(t + 0.8, 0.9); },
+    fold: (t) => { thud(t, 0.8); thud(t + 0.09, 0.6); },
+    win: (t) => { [0.08, 0.23, 0.38].forEach((d, i) => shot(t + d, 1, 1 - i * 0.04)); casing(t + 0.55, 0.8); casing(t + 0.7, 0.55); spinAt(t + 0.72, [0.02, 0.06, 0.1, 0.14, 0.18, 0.22], 0.8); cock(t + 1, 0.8); },
+  },
   skull: { // 낮게 깔린 울림 위로 수정이 울리고 부서진다
     deal: (t) => { hiss(t, 3000, 8000, 1, 0.05, 0.14, 0.01, 'highpass'); tone(t, 110, 98, 0.05, 0.2); },
     land: (t) => { tone(t, 2349, 2330, 0.04, 0.32); tone(t + 0.02, 3520, 3500, 0.02, 0.26); tone(t, 147, 120, 0.08, 0.22); },
@@ -240,6 +248,25 @@ const SKIN = {
   },
 };
 // 나팔 비슷한 소리 (삼각파 + 톱니파 조금 + 한 옥타브 위)
+// 총소리 한 발: 날카로운 '탁' + 몸통 '쾅' + 낮은 '둥' + 짧은 울림. v: 세기, p: 높낮이
+function shot(t, v, p) {
+  v = v || 1; p = p || 1;
+  hiss(t, 2400 * p, 0, 0.6, 0.3 * v, 0.018, 0.0005, 'highpass');
+  hiss(t, 1600 * p, 220, 0.6, 0.26 * v, 0.16, 0.001, 'lowpass');
+  tone(t, 95 * p, 42, 0.28 * v, 0.16);
+  hiss(t + 0.02, 700 * p, 160, 0.5, 0.07 * v, 0.5, 0.01, 'lowpass');
+}
+// 소음기를 단 듯 짧고 둔한 한 발
+function thud(t, v) { hiss(t, 3000, 0, 0.6, 0.06 * v, 0.012, 0.0005, 'highpass'); hiss(t, 900, 200, 0.6, 0.2 * v, 0.1, 0.001, 'lowpass'); tone(t, 110, 50, 0.16 * v, 0.1); }
+// 금속이 딸깍 (f: 높이)
+function click(t, f, v) { hiss(t, f, 0, 4, 0.12 * (v || 1), 0.008, 0.0005); }
+// 공이치기를 젖힌다 '철-컥'
+function cock(t, v) { click(t, 2800, v); click(t + 0.07, 1900, v); tone(t + 0.07, 220, 160, 0.05 * (v || 1), 0.03); }
+// 탄창이 times(초) 마다 한 칸씩 찰칵 돈다
+function spinAt(t, times, v) { times.forEach((d) => click(t + d, 4200 + Math.random() * 700, 0.75 * (v || 1))); hiss(t, 1100, 1300, 0.8, 0.025 * (v || 1), times[times.length - 1] + 0.05, 0.02); }
+// 탄피가 바닥에 떨어져 '팅 · 팅' 튄다 (높이가 변하지 않는 맑은 금속 소리)
+function ting(t, v) { [3150, 4720, 6130].forEach((f, i) => tone(t, f, f, (0.03 - i * 0.008) * v, 0.12 + i * 0.02)); }
+function casing(t, v) { v = v || 1; ting(t, v); ting(t + 0.09, v * 0.55); ting(t + 0.15, v * 0.3); }
 // 불이 타닥타닥 튀는 소리: span 초 동안 n 번
 function crackle(t, n, span, v) { for (let i = 0; i < n; i++) hiss(t + Math.random() * span, 2500 + Math.random() * 3500, 0, 1.5, (0.05 + Math.random() * 0.06) * (v || 1), 0.012 + Math.random() * 0.012, 0.001, 'highpass'); }
 function brass(t, f, dur, v) { tone(t, f, f, 0.04 * v, dur, 'triangle'); tone(t, f, f, 0.014 * v, dur * 0.9, 'sawtooth'); tone(t, f * 2, f * 2, 0.008 * v, dur * 0.7, 'triangle'); }

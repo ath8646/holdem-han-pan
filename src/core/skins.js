@@ -47,6 +47,7 @@ export const DECKS = [
   { id: 'skull', name: '수정 해골', price: 900, luck: 0.022, desc: '분홍·보라·파랑 다면체로 깎은 해골이에요. 접으면 수정 조각으로 부서져요.' },
   { id: 'hole', name: '블랙홀', price: 1200, luck: 0.025, desc: '가운데가 뚫려 있고, 고리가 계속 돌아요.' },
   { id: 'phoenix', name: '불사조', price: 1200, luck: 0.025, desc: '불길 위로 금빛 불사조가 날개를 펼친 세트예요. 카드는 불씨를 끌며 날아오고, 접으면 불타 재가 되고, 이기면 불사조가 날개를 펼치며 떠올라요.' },
+  { id: 'gun', name: '리볼버', price: 1200, luck: 0.025, desc: '강철 과녁 한가운데를 총알이 꿰뚫은 세트예요. 카드 앞뒤가 정말 뚫려 있어요. 접으면 총에 맞고, 올인하면 탄창이 돌다 한 발, 이기면 총알이 연달아 박혀요.' },
   { id: 'crown', name: '왕관', price: 0, top: true, luck: 0.025, desc: '랭킹 1등만 쓰는 세트예요. 1등이 바뀌면 새 1등에게 넘어가요.' },
 ];
 export const CROWN = 'crown';
