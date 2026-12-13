@@ -2,6 +2,7 @@
 //  체리     은빛 카드, 빨간 체리 소다 뚜껑. 톡톡 튀고, 걸 때마다 체리가 굴러간다.
 //  판화     검은 바탕에 은빛 판화 무늬(기요셰). 내려앉으면 무늬가 물결처럼 퍼지고, 이기면 붉은 인장이 찍힌다.
 //  수정 해골 분홍·보라·파랑 다면체로 깎은 해골 하나. 접으면 수정 조각으로 부서진다.
+//  오페라   버건디 벨벳 커튼이 드리운 금빛 무대 (새로 디자인). 꽃잎이 날리고, 이기면 커튼이 열리며 조명이 쏟아진다.
 // 여기는 그림·색·칩·캐릭터 테두리·이펙트 조각 모양, 움직임은 decks.js, 효과는 sets.js, 소리는 sound.js.
 
 const svg = (body, vb) => '<svg class="art" viewBox="' + (vb || '0 0 100 140') + '" aria-hidden="true">' + body + '</svg>';
@@ -78,6 +79,30 @@ function facets(x0, y0, cols, rows, cw, ch, colors, o0, o1) {
   return s;
 }
 
+/* ───────── 오페라 ───────── */
+// 희극·비극 가면 (금빛, 14×17 안팎). sad 이면 비극
+const MASK = (sad) => '<path d="M-7-6Q-7-9.5 0-9.5Q7-9.5 7-6Q7 4.5 0 8.5Q-7 4.5-7-6Z" fill="url(#gGold)" stroke="#7A4A0E" stroke-width=".5"/>'
+  + '<g fill="none" stroke="#3A0410" stroke-width="1.2" stroke-linecap="round">' + (sad ? '<path d="M-5-4Q-3.5-2-2-4M2-4Q3.5-2 5-4M-3 4.4Q0 1.6 3 4.4"/>' : '<path d="M-5-3Q-3.5-5.2-2-3M2-3Q3.5-5.2 5-3M-3.4 1.8Q0 5.6 3.4 1.8"/>') + '</g>';
+const masks = (x, y, s) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><g transform="translate(-5 -1) rotate(-14)">' + MASK(false) + '</g><g transform="translate(6 2) rotate(14)">' + MASK(true) + '</g></g>';
+// 무대: 금테 아치 안에 어두운 무대, 조명, 양쪽으로 묶인 벨벳 커튼, 위의 주름 장식
+const STAGE = '<path d="M16 126V54Q16 22 50 22Q84 22 84 54V126Z" fill="#1C0509"/>'
+  + '<ellipse cx="50" cy="104" rx="30" ry="22" fill="url(#gSpot)"/><path d="M50 26L33 120H67Z" fill="#FFE9A8" fill-opacity=".08"/>'
+  + masks(50, 96, 1.15)
+  + '<path d="M16 54Q16 22 50 22Q40 34 33 60Q29 78 27 90Q25 104 28 126H16Z" fill="url(#gVel)"/><path d="M84 54Q84 22 50 22Q60 34 67 60Q71 78 73 90Q75 104 72 126H84Z" fill="url(#gVel)"/>'
+  + '<g fill="none" stroke="#2E030C" stroke-opacity=".45" stroke-width=".7"><path d="M20 44Q23 84 20 126M24 34Q28 74 23 126M80 44Q77 84 80 126M76 34Q72 74 77 126"/></g>'
+  + '<g fill="url(#gGold)"><circle cx="27.5" cy="90" r="2.4"/><circle cx="72.5" cy="90" r="2.4"/><path d="M26.4 92h2.2l.6 7h-3.4z M71.4 92h2.2l.6 7h-3.4z"/></g>'
+  + '<path d="M21.1 34Q29.2 22 50 22Q70.8 22 78.9 34Q71.7 41 64.4 34Q57.2 41 50 34Q42.8 41 35.6 34Q28.3 41 21.1 34Z" fill="url(#gVel)"/><path d="M21.1 34Q28.3 41 35.6 34Q42.8 41 50 34Q57.2 41 64.4 34Q71.7 41 78.9 34" fill="none" stroke="url(#gGold)" stroke-width="1"/>'
+  + '<path d="M16 126H84" stroke="url(#gGold)" stroke-width="1.4"/><g fill="#FFE9A8">' + [26, 38, 50, 62, 74].map((x) => '<circle cx="' + x + '" cy="123.4" r="1"/>').join('') + '</g>'
+  + '<path d="M13 129V54Q13 18 50 18Q87 18 87 54V129" fill="none" stroke="url(#gGold)" stroke-width="2.2"/><path d="M18 129V55Q18 24 50 24Q82 24 82 55V129" fill="none" stroke="#E9C47A" stroke-opacity=".6" stroke-width=".5"/>'
+  + '<path d="M50 9.5l1.4 3.1 3.4.3-2.6 2.2.8 3.3L50 16.6l-3 1.8.8-3.3-2.6-2.2 3.4-.3z" fill="url(#gGold)"/>';
+// 효과 조각: 벨벳 커튼 한 폭(60×140), 장미 한 송이
+const CURTAIN_G = '<defs><linearGradient id="v" x1="0" x2="1"><stop offset="0" stop-color="#4A0716"/><stop offset=".4" stop-color="#A8223C"/><stop offset=".7" stop-color="#7A1028"/><stop offset="1" stop-color="#3E0512"/></linearGradient></defs>'
+  + [0, 12, 24, 36, 48].map((x) => '<rect x="' + x + '" y="0" width="12.5" height="132" fill="url(#v)"/>').join('')
+  + '<path d="M0 128Q6 136 12 128Q18 136 24 128Q30 136 36 128Q42 136 48 128Q54 136 60 128V140H0Z" fill="#7A1028"/><path d="M0 128Q6 136 12 128Q18 136 24 128Q30 136 36 128Q42 136 48 128Q54 136 60 128" fill="none" stroke="#F2D28A" stroke-width="2"/>'
+  + '<path d="M0 0H60V6H0Z" fill="#E9C47A"/><path d="M0 6H60" stroke="#7A4A0E" stroke-width=".6"/>';
+const CURTAIN = '<svg viewBox="0 0 60 140">' + CURTAIN_G + '</svg>', CURTAIN_R = '<svg viewBox="0 0 60 140"><g transform="translate(60 0) scale(-1 1)">' + CURTAIN_G + '</g></svg>';
+const ROSE = '<svg viewBox="0 0 20 20"><path d="M10 18c-1-2-4-3-6-2 1-2 3-3 5-2" fill="#2F7A3A"/><circle cx="10" cy="9" r="7" fill="#B3122E"/><path d="M10 4c3 0 5 2 5 5s-2 5-5 5-4-2-4-4 2-3 3-3 2 1 2 2-1 1.5-2 1.5" fill="none" stroke="#5E0716" stroke-width="1.3" stroke-linecap="round"/><path d="M6 6c1-2 3-3 5-2" fill="none" stroke="#E0485E" stroke-width="1" stroke-linecap="round"/></svg>';
+
 /* ───────── 카드 그림 ───────── */
 export const NEW_ART = {
   cherry: {
@@ -93,6 +118,11 @@ export const NEW_ART = {
       + [[21, 22], [79, 22], [21, 118], [79, 118]].map(([x, y]) => rosette(x, y, 7, 2.6, 8, '#C9CED6', 0.4, 0.7)).join('')) + tw(1),
     front: svg(frame(4.5, '#2A2A2E', 0.8, 8, 0.75) + frame(6.6, '#2A2A2E', 1.6, 6.5, 0.35).replace('stroke-width="1.6"', 'stroke-width="1.6" stroke-dasharray=".45 .9"') + rosette(81, 22, 7.5, 2.8, 10, '#2A2A2E', 0.45, 0.85) + '<circle cx="81" cy="22" r="1.6" fill="#B3122E"/>'),
   },
+  opera: {
+    back: svg(frame(4.5, 'url(#gGold)', 1.8, 7.5) + frame(8, '#E9C47A', 0.5, 5, 0.55) + STAGE + '<g fill="url(#gGold)">' + [[9, 9], [91, 9], [9, 131], [91, 131]].map(([x, y]) => '<path d="M' + x + ' ' + (y - 2.6) + 'l2.6 2.6-2.6 2.6-2.6-2.6z"/>').join('') + '</g>') + tw(1),
+    front: svg(frame(4.5, '#7A1328', 0.9, 8, 0.7) + frame(6.8, '#C9A24A', 0.6, 6.5, 0.8)
+      + '<path d="M75 31V21Q75 13 81 13Q87 13 87 21V31Z" fill="#7A1328"/><path d="M75 31V21Q75 13 81 13Q87 13 87 21V31" fill="none" stroke="url(#gGold)" stroke-width="1.2"/><path d="M81 18.5l.9 1.9 2.1.2-1.6 1.4.5 2-1.9-1.1-1.9 1.1.5-2-1.6-1.4 2.1-.2z" fill="#F2D28A"/>'),
+  },
   skull: {
     back: svg(facets(4, 4, 5, 7, 18.4, 18.86, [SK.P2, SK.V2, SK.B2, SK.V3], 0.06, 0.26) + frame(4.5, 'url(#gSkull)', 2.2, 8) + frame(8, '#FFFFFF', 0.5, 5, 0.45)
       + '<circle cx="50" cy="70" r="30" fill="#140B2E" fill-opacity=".55"/>' + skullAt(50, 70, 0.62, true)) + tw(1) + tw(2) + tw(3),
@@ -106,6 +136,7 @@ const CHERRY_URI = uri('<svg viewBox="0 0 20 22">' + CHERRY('#E0213A', '#9E1028'
 const ROSETTE_URI = uri('<svg viewBox="0 0 100 100">' + rosette(50, 50, 46, 18, 36, '#FFFFFF', 0.6, 0.85) + rosette(50, 50, 26, 10, 20, '#E3E7EC', 0.6, 0.9) + '<circle cx="50" cy="50" r="48" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width=".6" stroke-dasharray="1 1.6"/></svg>');
 const SEAL_URI = uri('<svg viewBox="0 0 100 100">' + SEAL(true) + '</svg>');
 const SKULL_URI = uri('<svg viewBox="0 0 100 100">' + skullBody(true) + '</svg>');
+const CURTAIN_URI = uri(CURTAIN), CURTAIN_R_URI = uri(CURTAIN_R), ROSE_URI = uri(ROSE);
 
 /* ───────── 색 (카드 · 칩 · 캐릭터 테두리) ───────── */
 // 칩 표시 (18×18): 체리 한 쌍 · 판화 꽃잎 여덟 · 해골
@@ -120,6 +151,7 @@ const petals = (n, r, w) => {
 const SYM = {
   cherry: ['nonzero', 'M1.2 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0ZM8.8 13.6a4 4 0 1 0 8 0a4 4 0 1 0-8 0ZM4.6 9.6L10 1.8 11 2.4 5.8 10.2ZM12.2 9.8L10.6 2.4 11.6 2.2 13.4 9.6ZM10.8 2.2C12.8 .4 16 .6 17.2 1.8C15.4 3.8 12.6 3.8 10.8 2.2Z', 'linear-gradient(#FF5A6E,#E0213A 60%,#9E1028)'],
   engrave: ['nonzero', petals(8, 8.6, 2.6), 'linear-gradient(135deg,#FFFFFF,#C9CED6 50%,#8E96A0)'],
+  opera: ['nonzero', 'M2 17V8.5Q2 1.5 9 1.5Q16 1.5 16 8.5V17H13V9Q13 4.6 9 4.6Q5 4.6 5 9V17Z', 'linear-gradient(#FFF1C2,#E9C47A 55%,#9A6A18)'],
   skull: ['evenodd', 'M9 1C4.4 1 1.6 4.4 1.6 8.4c0 2.4 1 4 2.6 5V17h9.6v-3.6c1.6-1 2.6-2.6 2.6-5C16.4 4.4 13.6 1 9 1ZM4.4 7.6L6.2 6.6 8 7.6V10L6.2 11 4.4 10ZM13.6 7.6L11.8 6.6 10 7.6V10L11.8 11 13.6 10ZM9 11.6L8 13.4H10Z', 'linear-gradient(135deg,#FFB3E2,#A66BFF 50%,#5EC8FF)'],
 };
 // 칩 다섯 단계: [바탕, 무늬, 옆면, 테두리, 안쪽 고리, 글자]
@@ -128,16 +160,20 @@ const CHIPS = {
     ['#E0213A', '#FFFFFF', '#9E1028', 'rgba(60,10,20,.6)', 'rgba(255,255,255,.7)', '#FFFFFF'], ['#C3C8D2', '#E0213A', '#8A909C', 'rgba(30,34,44,.55)', 'rgba(224,33,58,.65)', '#2A0A10'], ['#6E0A1C', '#FFFFFF', '#3A0410', 'rgba(255,255,255,.35)', '#3DAA5C', '#FFFFFF']],
   engrave: [['#FBF6E9', '#0E0E10', '#D8D0BA', 'rgba(14,14,16,.5)', 'rgba(14,14,16,.3)', '#0E0E10'], ['#D9DDE2', '#0E0E10', '#9EA5AE', 'rgba(14,14,16,.5)', 'rgba(255,255,255,.8)', '#0E0E10'],
     ['#2A2A2E', '#D9DDE2', '#141416', 'rgba(14,14,16,.7)', 'rgba(217,221,226,.6)', '#FBF6E9'], ['#8E0E24', '#FBF6E9', '#560614', 'rgba(14,14,16,.6)', 'rgba(251,246,233,.6)', '#FBF6E9'], ['#0E0E10', '#E3E7EC', '#000', 'rgba(227,231,236,.4)', '#B3122E', '#FBF6E9']],
+  opera: [['#FBF4E6', '#7A1328', '#D9CCB4', 'rgba(58,6,16,.5)', 'rgba(122,19,40,.4)', '#3A0610'], ['#E9C47A', '#FFFFFF', '#B8913E', 'rgba(58,6,16,.5)', 'rgba(255,255,255,.8)', '#3A0610'],
+    ['#8E1A30', '#F2D28A', '#5A0D1E', 'rgba(40,4,10,.6)', 'rgba(242,210,138,.65)', '#FFF3DA'], ['#3A0610', '#E9C47A', '#1E0207', 'rgba(233,196,122,.4)', 'rgba(233,196,122,.75)', '#FFF3DA'], ['#1A0207', '#F7CF52', '#000', '#000', '#C9182F', '#FFE9A8']],
   skull: [['#FFFFFF', '#A66BFF', '#D9D2EA', 'rgba(20,11,46,.45)', 'rgba(166,107,255,.5)', '#140B2E'], ['#FFB3E2', '#FFFFFF', '#D47FB4', 'rgba(20,11,46,.5)', 'rgba(255,255,255,.85)', '#140B2E'],
     ['#7A45E0', '#A6E2FF', '#4A2296', 'rgba(20,11,46,.6)', 'rgba(166,226,255,.7)', '#FFFFFF'], ['#1E1046', '#FF9ED8', '#0B0620', 'rgba(255,158,216,.4)', 'rgba(94,200,255,.7)', '#FFFFFF'], ['#0B0620', '#5EC8FF', '#000', '#000', '#FF6EC7', '#FFFFFF']],
 };
 const CARD = {
   cherry: '--cf:linear-gradient(165deg,#FFFFFF,#FBF4F5);--ci:#1E1416;--cr:#D7193A;--ce:#E9A9B3;--cb:linear-gradient(155deg,#FAFBFC,#DCDFE6 52%,#B9BEC9);--cbe:#9E1028;--cbs:#8A909C',
   engrave: '--cf:linear-gradient(160deg,#FFFDF6,#F4EDDA);--ci:#0E0E10;--cr:#A3102A;--ce:#2A2A2E;--cb:radial-gradient(circle at 50% 48%,#1E1E23,#0E0E10 66%);--cbe:#C9CED6;--cbs:#050506',
+  opera: '--cf:linear-gradient(160deg,#FFFDF7,#F6EEDF);--ci:#1A0E10;--cr:#B0122C;--ce:#C9A24A;--cb:linear-gradient(180deg,#4A0A18,#6E1226 50%,#3E0712);--cbe:#E9C47A;--cbs:#2A040C',
   skull: '--cf:linear-gradient(165deg,#FFFFFF 40%,#F6F0FF);--ci:#1A0E3A;--cr:#D61F7A;--ce:#C59BFF;--cb:linear-gradient(160deg,#1E1046,#140B2E 55%,#0B0620);--cbe:#C59BFF;--cbs:#0B0620',
 };
 const TW = {
   engrave: [[62, 42, 10, 0, '#FFFFFF']], // 가운데 장미 무늬 위에서 반짝
+  opera: [[46, 7, 8, 0, '#FFF1C2']], // 아치 꼭대기 별에서 반짝
   skull: [[16, 14, 12, 0, '#FFB3E2'], [80, 22, 10, 0.7, '#A6E2FF'], [76, 80, 12, 1.4, '#D2B0FF'], [86, 12, 9, 0.4, '#FFB3E2']],
 };
 const STAR = 'polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%)';
@@ -148,6 +184,9 @@ const FRAME = {
   // 은빛 기요셰 고리, 붉은 인장 하나
   engrave: '.avf[data-set=engrave]{--fw:calc(4px*var(--k));--fb:radial-gradient(farthest-side,#0E0E10 calc(100% - var(--fw)*.7),transparent calc(100% - var(--fw)*.7 + .5px)),repeating-conic-gradient(#F4F6F8 0 2deg,#8E96A0 2deg 4deg);box-shadow:0 0 0 calc(.8px*var(--k)) rgba(14,14,16,.7)}'
     + '.avf[data-set=engrave]::after{left:86%;top:86%;width:calc(12px*var(--k));height:calc(12px*var(--k));transform:translate(-50%,-50%);background:' + SEAL_URI + ' center/contain no-repeat}',
+  // 금테를 두른 버건디 벨벳 고리, 아래에 장미 한 송이
+  opera: '.avf[data-set=opera]{--fw:calc(4.2px*var(--k));--fb:radial-gradient(farthest-side,#7A1328 calc(100% - var(--fw)*.68),transparent calc(100% - var(--fw)*.68 + .5px)),conic-gradient(#FFF6CF,#E9C47A 20%,#9A6A18 40%,#F2D28A 60%,#B8913E 80%,#FFF6CF);box-shadow:0 0 0 calc(.8px*var(--k)) rgba(58,6,16,.6),0 0 calc(6px*var(--k)) rgba(233,196,122,.45)}'
+    + '.avf[data-set=opera]::after{left:84%;top:86%;width:calc(13px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-50%) rotate(-20deg);background:' + ROSE_URI + ' center/contain no-repeat}',
   // 다면체로 깎은 수정 고리, 양옆에 수정 조각
   skull: '.avf[data-set=skull]{--fw:calc(4.2px*var(--k));--fb:conic-gradient(#FFB3E2 0 45deg,#A66BFF 0 90deg,#5EC8FF 0 135deg,#FF6EC7 0 180deg,#7A45E0 0 225deg,#3A8BFF 0 270deg,#FFB3E2 0 315deg,#A66BFF 0);box-shadow:0 0 calc(8px*var(--k)) calc(1.5px*var(--k)) rgba(166,107,255,.6)}'
     + '.avf[data-set=skull]::before{animation:avfSpin 10s linear infinite}.avf[data-set=skull] b{inset:0}'
@@ -163,7 +202,7 @@ const cardCss = (id) => {
 const chipCss = (id) => CHIPS[id].map(([c, m, dd, o, r, t], i) => '.chip.ck-' + id + '.t' + i + '{--c:' + c + ';--m:' + m + ';--d:' + dd + ';--o:' + o + ';--r:' + r + ';--t:' + t + (i === 4 ? ';--p:45deg' : '') + '}').join('')
   + '.chip.chip.ck-' + id + '::before{width:18px;height:18px;opacity:1;background:' + SYM[id][2] + ';clip-path:path(' + SYM[id][0] + ',"' + SYM[id][1] + '")}.chip.chip.ck-' + id + '.n::before{opacity:.3}';
 
-export const NEW_CSS = ['cherry', 'engrave', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
+export const NEW_CSS = ['cherry', 'engrave', 'opera', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
   // 판화: 은빛이 천천히 훑고 지나가고, 뒤집거나 내려앉을 때 한 번 더
   + '.card.dk-engrave .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.22) 50%,transparent 56%);transform:translateX(-62%);animation:sheen 6s ease-in-out infinite;pointer-events:none}'
   + '.card.dk-engrave.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.4) 50%,transparent 56%);animation:sheen1 .75s ease-out 1;pointer-events:none}'
@@ -181,4 +220,11 @@ export const NEW_CSS = ['cherry', 'engrave', 'skull'].map((id) => cardCss(id) + 
   + '.fx-rosette{width:100px;height:100px;margin:-50px 0 0 -50px;background:' + ROSETTE_URI + ' center/contain no-repeat}'
   + '.fx-seal{width:60px;height:60px;margin:-30px 0 0 -30px;background:' + SEAL_URI + ' center/contain no-repeat;filter:drop-shadow(0 3px 4px rgba(60,0,10,.45))}'
   + '.fx-skull{width:70px;height:70px;margin:-35px 0 0 -35px;background:' + SKULL_URI + ' center/contain no-repeat;filter:drop-shadow(0 0 8px rgba(166,107,255,.8))}'
+  // 오페라: 금빛이 천천히 훑고, 뒤집을 때 한 번 더. 커튼 한 폭 · 장미 한 송이
+  + '.card.dk-opera .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,233,168,.22) 50%,transparent 56%);transform:translateX(-62%);animation:sheen 5.4s ease-in-out infinite;pointer-events:none}'
+  + '.card.dk-opera.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,233,168,.45) 50%,transparent 56%);animation:sheen1 .75s ease-out 1;pointer-events:none}'
+  + '.card.dk-opera.fl .cf::before{background:#FFE9A8}'
+  + '.chip.ck-opera.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #E9C47A,0 6px 0 0 var(--d),0 6px 0 2.5px #5A3A08,0 0 10px 2px rgba(247,207,82,.45)}'
+  + '.fx-curtain,.fx-curtainR{width:60px;height:140px;margin:-70px 0 0 -30px;background:' + CURTAIN_URI + ' center/100% 100% no-repeat}.fx-curtainR{background-image:' + CURTAIN_R_URI + '}'
+  + '.fx-rose{width:18px;height:18px;margin:-9px 0 0 -9px;background:' + ROSE_URI + ' center/contain no-repeat}'
   + '.fx-shard{width:8px;height:16px;margin:-8px 0 0 -4px;background:linear-gradient(135deg,#fff,var(--c) 45%);clip-path:polygon(50% 0,100% 35%,65% 100%,20% 85%,0 30%)}';

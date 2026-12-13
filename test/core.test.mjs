@@ -417,7 +417,7 @@ const deckFor = (pops) => C(pops).reverse();
   assert.equal(DECKS[0].id, 'classic');
   assert.deepEqual(DECKS.slice(1, 9).map((d) => d.id), GOLDL.map((l) => 'lg_' + l.id), '리그 세트가 기본 다음에 리그 순서대로');
   assert.deepEqual(DECKS.slice(1, 9).map((d) => d.league), GOLDL.map((l, i) => i));
-  assert.deepEqual(SHOP_DECKS, ['crane', 'frost', 'cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'skull', 'hole'], '상점 세트 (자수정 값 순서)');
+  assert.deepEqual(SHOP_DECKS, ['crane', 'frost', 'cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'opera', 'skull', 'hole'], '상점 세트 (자수정 값 순서)');
   const sale = DECKS.filter(forSale).slice(1);
   assert.deepEqual(sale.map((d) => d.id), SHOP_DECKS, '파는 세트는 상점 세트뿐');
   assert.ok(sale.every((d, i) => !i || d.price > sale[i - 1].price), '파는 세트는 값 순서대로');
@@ -482,5 +482,79 @@ const deckFor = (pops) => C(pops).reverse();
   R.join(q, { uid: 'p', name: 'p', set: 'crown', base: 'crane', crown: true, stack: 10000 });
   assert.deepEqual(R.crownTo(q, 'zz'), [{ t: 'set', seat: 0, set: 'crane' }], '1등이 아니게 되면 벗는다');
   ok('왕관: 판 사이에 1등에게 옮겨 간다');
+}
+// 15. 앤티: 높은 리그는 판마다 모두가 가장 작은 칩 하나를 먼저 낸다. 팟에 바로 들어가고(콜 금액에는 안 든다), 사이드 팟에도 맞게 나뉘며, 칩은 새지 않는다.
+{
+  assert.deepEqual(LEAGUES.map((l) => l.ante || 0), [0, 0, 0, 500, 1000, 5000, 10000, 50000, 0, 5, 10], '플래티넘~챌린저, Cathedral·Empyrean 만 앤티 (가장 작은 칩 하나)');
+  for (const l of LEAGUES) if (l.ante) assert.equal(l.ante, l.unit, l.id + ' 앤티 = 가장 작은 칩');
+  // 판 하나: 4명, 앤티 500 → 팟 2,000 으로 시작, 블라인드는 따로
+  const h0 = E.startHand({ n: 6, button: 0, sb: 500, bb: 1000, unit: 500, ante: 500, handNo: 1, seats: [{ seat: 0, stack: 20000 }, { seat: 1, stack: 20000 }, null, { seat: 3, stack: 300 }, { seat: 4, stack: 20000 }, null] }, E.rng32(5));
+  const ev = h0.events, a = ev.find((e) => e.t === 'ante');
+  assert.ok(a && ev.indexOf(a) < ev.findIndex((e) => e.t === 'blind'), '앤티는 블라인드보다 먼저');
+  assert.deepEqual(a.from.map((f) => [f.seat, f.amount]), [[0, 500], [1, 500], [3, 300], [4, 500]], '모자란 사람은 있는 만큼만');
+  assert.equal(a.pot, 1800);
+  assert.equal(h0.hand.players[3].allIn, true, '앤티로 칩이 다 떨어지면 올인');
+  assert.equal(E.legal(h0.hand).currentBet, 1000, '콜 금액은 블라인드 기준 (앤티는 안 든다)');
+  // 여러 판을 끝까지: 칩이 새지 않고, 앤티로 올인한 사람은 자기가 낸 만큼까지의 팟만 딸 수 있다
+  const rng = E.rng32(11);
+  let room = R.createRoom('ante', { league: 3 });
+  assert.equal(room.ante, 500);
+  R.join(room, { uid: 'h', name: 'h', stack: 40000 });
+  R.maintain(room, { rng, name: () => 'b' });
+  assert.equal(R.view(room, 0).ante, 500, '화면에도 앤티를 알려 준다');
+  let hands = 0, antes = 0;
+  for (let i = 0; i < 300; i++) {
+    R.maintain(room, { rng, name: () => 'b' });
+    const me = room.seats.find((x) => x && x.uid === 'h');
+    if (me && me.stack < 5000) me.stack = 40000;
+    const before = room.seats.reduce((t, x) => t + (x ? x.stack : 0), 0);
+    const ev2 = R.begin(room, rng);
+    if (!ev2.length) continue;
+    hands++;
+    const an = ev2.find((e) => e.t === 'ante');
+    if (an) antes++;
+    const dealt = room.hand.players.filter((p) => p.inHand).length;
+    assert.equal(an.from.length, dealt, '판에 든 모두가 낸다');
+    let all = ev2.slice();
+    while (R.active(room)) { const seat = R.toAct(room); all = all.concat(R.action(room, seat, room.seats[seat].bot ? R.botAction(room, seat, rng, { iters: 20 }) : decide(room.hand, seat, STYLES[2], rng, { iters: 20 }))); }
+    const after = room.seats.reduce((t, x) => t + (x ? x.stack : 0), 0);
+    assert.equal(after, before, '칩이 새지 않는다 (판 ' + hands + ')');
+    const aw = all.find((e) => e.t === 'award');
+    for (const pot of aw.pots) for (const w of pot.winners) assert.ok(pot.eligible.includes(w.seat));
+  }
+  assert.ok(hands > 200 && antes === hands, '판마다 앤티 ' + antes + '/' + hands);
+  // 앤티가 없는 리그는 그대로
+  const low = R.createRoom('noante', { league: 2 });
+  R.join(low, { uid: 'h', name: 'h', stack: 40000 }); R.maintain(low, { rng, name: () => 'b' });
+  assert.ok(!R.begin(low, rng).some((e) => e.t === 'ante'), '골드 리그까지는 앤티가 없다');
+  ok('앤티: 높은 리그만 · 블라인드 전에 · 팟으로 · 칩이 새지 않음');
+}
+// 16. Claude 의 수 다듬기: 공짜로 볼 수 있으면 접지 않고, 싸게 따라갈 수 있는데 규칙 AI 가 따라가면 규칙대로
+{
+  const rng = E.rng32(21);
+  const room = R.createRoom('steady', { league: 3 });
+  R.join(room, { uid: 'h', name: 'h', stack: 40000 });
+  R.maintain(room, { rng, name: () => 'b' });
+  R.begin(room, rng);
+  assert.equal(R.steady(room, null, { type: 'call' }), null, 'Claude 의 수가 없으면 그대로');
+  assert.deepEqual(R.steady(room, { type: 'call' }, { type: 'fold' }), { type: 'call' }, '접는 수가 아니면 그대로');
+  const h = room.hand;
+  // 앞사람들이 블라인드만큼 따라와서, 큰 블라인드는 공짜로 볼 수 있다
+  let guard = 0;
+  while (R.active(room) && R.toAct(room) !== h.bbSeat && guard++ < 20) R.action(room, R.toAct(room), { type: E.legal(h).canCheck ? 'check' : 'call' });
+  if (R.active(room) && R.toAct(room) === h.bbSeat) assert.deepEqual(R.steady(room, { type: 'fold' }, { type: 'fold' }), { type: 'check' }, '공짜면 접지 않고 체크');
+  // 싸게(팟의 반 이하) 받을 때: 규칙이 따라가면 규칙대로, 규칙도 접으면 접는다. 비싸면 Claude 대로 접는다
+  const r2 = R.createRoom('steady2', { league: 3 });
+  R.join(r2, { uid: 'h', name: 'h', stack: 40000 });
+  R.maintain(r2, { rng, name: () => 'b' });
+  R.begin(r2, rng);
+  const h2 = r2.hand, L = E.legal(h2);
+  assert.ok(L.toCall > 0 && L.toCall * 2 <= L.pot, '앤티 리그 첫 차례: 큰 블라인드만 받으면 싸다 ' + L.toCall + '/' + L.pot);
+  assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'call' });
+  assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'fold' }), { type: 'fold' });
+  R.action(r2, R.toAct(r2), { type: 'raise', to: E.legal(h2).maxTo }); // 올인으로 크게 올리면
+  const L2 = E.legal(h2);
+  if (R.active(r2) && L2.toCall * 2 > L2.pot) assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'fold' }, '비싸면 Claude 대로 접는다');
+  ok('Claude 의 수 다듬기: 공짜면 체크 · 싸면 규칙대로 따라감');
 }
 console.log(n + ' groups passed');

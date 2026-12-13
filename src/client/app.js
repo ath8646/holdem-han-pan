@@ -121,7 +121,7 @@ function renderLeagues() {
   const me = conn.me;
   const row = (l, i) => {
     const gem = isGem(i), open = gem || i <= me.league, now = i === S.league, cur = curName(i);
-    const info = (gem ? '칩 ' : '블라인드 ') + fmt(l.sb) + '/' + fmt(l.bb) + ' · ' + (gem ? '자수정 ' : '칩 ') + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy);
+    const info = (gem ? '칩 ' : '블라인드 ') + fmt(l.sb) + '/' + fmt(l.bb) + (l.ante ? ' · 앤티 ' + fmt(l.ante) : '') + ' · ' + (gem ? '자수정 ' : '칩 ') + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy);
     const state = !open ? '골드 ' + fmt(l.entry) + '부터 열려요' : !canPlay(i) ? '앉으려면 ' + cur + ' ' + fmt(l.minBuy) + (gem ? '개가' : '이') + ' 필요해요' : info;
     return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + l.name + '</b><small>' + state + '</small></span>'
       + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">여기서 하기</button>') + '</li>';
@@ -196,7 +196,8 @@ function openX(first, text, quiet) {
   // 바로 담기 버튼: 최소 · 중간 · 최대
   const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, mid = Math.round((lo + hi) / 2 / step) * step, gem = isGem(T.league);
   $('#xCur').textContent = gem ? '남는 자수정' : '남는 골드';
-  $('#xFine').innerHTML = gem ? '칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 자수정으로 돌아가요. 자수정 1개가 칩 1개예요.<br>여기서 딴 칩은 자수정으로 돌아와요.' : '칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.';
+  const ante = LEAGUES[T.league].ante ? '<br>이 리그는 판마다 모두가 앤티 ' + fmt(LEAGUES[T.league].ante) + '을 먼저 내요.' : '';
+  $('#xFine').innerHTML = (gem ? '칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 자수정으로 돌아가요. 자수정 1개가 칩 1개예요.<br>여기서 딴 칩은 자수정으로 돌아와요.' : '칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.') + ante;
   [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = fmt(v); });
   if (el.xpanel.animate && !A.reduced && !quiet) el.xpanel.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
   el.bar.classList.remove('off'); el.presets.classList.add('off');

@@ -77,7 +77,9 @@ export function decide(h, seat, style, rng, opts = {}) {
     const inHand = h.players.filter((q) => q.inHand).length;
     const idx = (seat - h.button + h.n) % h.n; // 버튼에서 몇 칸 뒤인지(빈자리 포함) — 대략적인 자리 감각이면 충분하다
     const late = seat === h.button ? 1 : seat === h.sbSeat ? 0.6 : seat === h.bbSeat ? 0.5 : clamp(0.2 + 0.55 * ((idx - 3) / Math.max(1, h.n - 4)), 0.2, 0.75);
-    const open = (0.1 + 0.32 * late) * st.loose * (inHand <= 3 ? 1.35 : 1);
+    // 앤티가 있으면 팟에 이미 죽은 돈이 많다: 그만큼 더 넓게 들어온다 (앤티 0.5BB × 6명 = 3BB 면 약 1.75배)
+    const anteBB = h.ante ? (h.ante * inHand) / bb : 0, wide = Math.min(1.8, 1 + 0.25 * anteBB);
+    const open = Math.min(0.85, (0.1 + 0.32 * late) * st.loose * (inHand <= 3 ? 1.35 : 1) * wide);
     const limpers = h.players.filter((q) => q.inHand && !q.folded && q.acted && q.bet === bb && q.seat !== h.bbSeat).length;
     const commit = toCall >= 0.4 * p.stack;
 
@@ -93,7 +95,7 @@ export function decide(h, seat, style, rng, opts = {}) {
       }
       if (L.canCheck) return { type: 'check' };
       const limp = Math.min(0.9, open * (1.3 + 0.9 * st.sticky));
-      if (pct >= 1 - limp && toCall <= bb && rng() < 0.25 + 0.75 * st.sticky + (seat === h.sbSeat ? 0.3 : 0)) return { type: 'call' };
+      if (pct >= 1 - limp && toCall <= bb && rng() < 0.35 + 0.65 * st.sticky + (seat === h.sbSeat ? 0.3 : 0)) return { type: 'call' };
       return { type: 'fold' };
     }
 
@@ -101,7 +103,7 @@ export function decide(h, seat, style, rng, opts = {}) {
       // 올인에 가까운 금액을 받아야 할 때
       const odds = toCall / (pot + toCall);
       const short = clamp(1 - toCall / bb / 20, 0, 1);
-      const range = clamp(0.03 + (0.5 - odds) * 0.35 + 0.06 * st.sticky + 0.2 * short, 0.02, 0.5);
+      const range = clamp((0.03 + (0.5 - odds) * 0.35 + 0.06 * st.sticky + 0.2 * short) * (1 + 0.15 * anteBB), 0.02, 0.6);
       return pct >= 1 - range ? { type: 'call' } : passive();
     }
 
@@ -110,14 +112,15 @@ export function decide(h, seat, style, rng, opts = {}) {
       const v3 = (0.035 + 0.035 * st.aggr) * Math.sqrt(st.loose);
       if (pct >= 1 - v3) return rng() < 0.55 + 0.45 * st.aggr ? raise(h.currentBet * 3 + bb) : call();
       if (pct >= 0.55 && pct <= 0.85 && late >= 0.5 && rng() < st.bluff * 0.25) return raise(h.currentBet * 3);
-      let rc = (0.1 + 0.12 * late) * st.loose * (1 + 0.6 * st.sticky) * clamp(3 / sizeBB, 0.5, 1.15);
-      if (seat === h.bbSeat) rc *= 1.5;
+      // 레이즈를 받을 때 너무 쉽게 접지 않는다 (사용자: "AI 들이 너무 폴드를 많이 한다"). 빅 블라인드는 이미 낸 돈이 있어 더 넓게 지킨다.
+      let rc = (0.12 + 0.14 * late) * st.loose * (1 + 0.6 * st.sticky) * clamp(3 / sizeBB, 0.5, 1.15) * wide;
+      if (seat === h.bbSeat) rc *= 1.6;
       return pct >= 1 - Math.min(0.85, rc) ? call() : passive();
     }
 
     // 3벳 이상을 받았을 때
     if (pct >= 1 - (0.022 + 0.02 * st.aggr)) return stackBB <= 40 ? raise(L.maxTo) : raise(h.currentBet * 2.3);
-    if (pct >= 1 - (0.05 + 0.05 * st.sticky) * Math.sqrt(st.loose) && toCall <= 0.3 * p.stack) return call();
+    if (pct >= 1 - (0.05 + 0.05 * st.sticky) * Math.sqrt(st.loose) * wide && toCall <= 0.3 * p.stack) return call();
     return passive();
   }
 

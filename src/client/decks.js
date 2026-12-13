@@ -365,7 +365,7 @@ const MOVE = {
 };
 
 // ───── 자수정 새 세트 ─────
-const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'];
+const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30'];
 // 판화: 가는 은빛 고리가 물결처럼 차례로 퍼진다
 function ripple(c, x, y, n, big, col) {
   for (let i = 0; i < n; i++) ring(c, x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.3) + i * 0.45, w: 1.1, delay: i * 80, o: 0.9 - i * 0.12, ms: 520 });
@@ -404,6 +404,25 @@ Object.assign(MOVE, {
       A.kick(el, { s: 0.6 * c.k });
       if (!c.plain) ripple(c, c.x, c.y, 2, 1.1);
       return A.to(el, { ry: 180 }, { k: 190, c: 22 });
+    },
+  },
+  // 오페라: 무대 위로 미끄러지듯 들어와 살짝 인사하듯 내려앉고, 장미 꽃잎이 날린다
+  opera: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 40 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 160, c: 20 }, lift: 0.14, bounce: -0.45 * t.s,
+        onLand: () => landed('opera', c, () => {
+          ring(c, t.x, t.y, '#E9C47A', { s0: 0.5, s1: c.small ? 1.2 : 1.6, w: 1.8 });
+          if (!c.small) burst(c, t.x, t.y - c.w * 0.2, 3, 'petal', OP, { from: UP - 0.9, arc: 1.8, d0: 0.4, d1: 0.9, rot: 1, fall: 0.9, ms: 520, hold: 140, cfg: { k: 22, c: 6.5 }, size: 0.55 });
+        }) });
+      A.to(el, { r: t.r }, { k: 110, c: 13 });
+      return p;
+    },
+    flip(el, c) {
+      sheen(el);
+      A.kick(el, { s: 0.8 * c.k });
+      if (!c.plain) burst(c, c.x, c.y - c.w * 0.3, c.small ? 1 : 2, 'star', ['#FFF1C2', '#E9C47A'], { d0: 0.5, d1: 0.9, rot: 1, ms: 460, cfg: { k: 30, c: 9 }, size: 0.6 });
+      return A.to(el, { ry: 180 }, { k: 200, c: 21 });
     },
   },
   // 수정 해골: 빙글 돌며 무지갯빛 잔상을 끌고 와서, 내려앉으면 수정 조각이 튄다
@@ -597,6 +616,11 @@ Object.assign(CHEER, {
     sheen(el);
     A.kick(el, { y: -6 * c.w, s: 1.3 * c.k });
     ripple(c, c.x, c.y, 3, 1.4);
+  },
+  opera(el, c) {
+    sheen(el);
+    A.kick(el, { y: -8 * c.w, s: 1.5 * c.k });
+    burst(c, c.x, c.y - c.w * 0.3, 4, 'petal', OP, { from: UP - 1.3, arc: 2.6, d0: 0.6, d1: 1.2, rot: 1, fall: 1, ms: 620, hold: 160, cfg: { k: 22, c: 6.5 }, size: 0.7 });
   },
   skull(el, c) {
     flash(el);

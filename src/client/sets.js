@@ -509,7 +509,7 @@ export const SETS = {
   },
 };
 // ───────── 자수정 새 세트 (그림은 shop-look.js) ─────────
-const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'];
+const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30', '#F2D28A'];
 function ripple(c, w, x, y, n, big, col, delay) {
   for (let i = 0; i < n; i++) ring(sz(c, w), x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.4) + i * 0.5, w: 1.2, delay: (delay || 0) + i * 90, o: 0.95 - i * 0.12, ms: 560 });
 }
@@ -605,6 +605,47 @@ Object.assign(SETS, {
       });
     },
     fly: { lift: 0.1, cfg: { k: 170, c: 21 }, stagger: 22, land(c, p, i) { if (i % 2 === 0) ring(sz(c, 22), p.x, p.y, '#E3E7EC', { s0: 0.4, s1: 1.4, w: 1 }); } },
+  },
+  // 오페라: 장미 꽃잎이 날리고, 올인에는 조명이 쏟아지고, 이기면 커튼이 양쪽으로 열리며 조명과 장미가 쏟아진다
+  opera: {
+    tint: '#C9182F',
+    check(c) { part(sz(c, 40), 'flash', '#FFE9A8', { x: c.at.x, y: c.at.y - 8 * c.k, s: 0.3 * c.k, o: 0.8 }, { s: 0.9 * c.k }, { cfg: { k: 120, c: 18 }, ms: 260, hold: 30 }); burst(sz(c, 36), c.at.x, c.at.y - 8 * c.k, 2, 'star', ['#FFF1C2', '#E9C47A'], { d0: 0.5, d1: 0.9, rot: 1, ms: 420, cfg: { k: 30, c: 9 }, size: 0.6 }); },
+    bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 6 : 3, 'petal', OP, { delay: 220, from: UP - 1.2, arc: 2.4, d0: 0.5, d1: 1.1, rot: 1, fall: 0.9, ms: 560, hold: 140, cfg: { k: 22, c: 6.5 }, size: 0.6 }); if (big) ring(sz(c, 44), c.bet.x, c.bet.y, '#E9C47A', { s0: 0.4, s1: 1.8, w: 2.2, delay: 230 }); },
+    // 접기: 인사하듯 고개를 숙이며 흐려지고, 꽃잎이 떨어진다
+    fold(c, els, d, o) {
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1;
+        A.to(el, { y: p.y + 12 * c.k, r: p.r + sg * 10, s: p.s * 0.92 }, { k: 70, c: 14 });
+        if (o.mine) faceFade(el, 0, 460); else A.fade(el, 0, 400);
+        later(80 + j * 60, () => burst({ layer: c.layer, w: Math.max(30, p.w * 1.2) }, p.x, p.y, o.mine ? 4 : 2, 'petal', OP, { from: UP - 1, arc: 2, d0: 0.3, d1: 0.8, rot: 1, fall: 1, ms: 520, hold: 140, cfg: { k: 22, c: 6.5 }, size: 0.6 }));
+      });
+      return o.mine ? 500 : 440;
+    },
+    allin(c) {
+      const b = c.bet, w = sz(c, 80);
+      part(sz(c, 100), 'rays', null, { x: b.x, y: b.y, s: 0.3 * c.k, o: 0.95 }, { s: 1.6 * c.k }, { cfg: { k: 60, c: 12 }, ms: 420, hold: 360 });
+      part(w, 'flash', '#FFE9A8', { x: b.x, y: b.y, s: 0.4 * c.k, o: 0.85 }, { s: 1.6 * c.k }, { cfg: { k: 90, c: 18 }, ms: 360, hold: 60 });
+      ring(w, b.x, b.y, '#C9182F', { s0: 0.3, s1: 2.4, w: 3 });
+      ring(w, b.x, b.y, '#E9C47A', { s0: 0.3, s1: 1.8, w: 2, delay: 110 });
+      rise(c, 80, b.x, b.y, 6, 'rose', ['#fff'], { arc: 2.2, d0: 0.9, d1: 1.6, fall: 1.2, rot: 1, ms: 380, hold: 420, cfg: { k: 22, c: 6 }, size: 1 });
+    },
+    // 이기면: 가운데에서 벨벳 커튼 두 폭이 양옆으로 열리고, 조명이 쏟아지며 장미와 금빛 별이 날린다
+    win(c) {
+      const a = c.at, M = c.M, k = c.k, W = 100 * M * k;
+      later(c.lag - 80, () => {
+        for (const sg of [-1, 1]) part(sz(c, 60), sg < 0 ? 'curtain' : 'curtainR', null, { x: a.x + sg * W * 0.16, y: a.y, s: 0.95 * k * M, o: 1 }, { x: a.x + sg * W * 0.8 }, { cfg: { k: 110, c: 19 }, ms: 300, hold: 640 });
+        part(sz(c, 100), 'rays', null, { x: a.x, y: a.y, s: 0.3 * k * M, o: 0.95 }, { s: 2.1 * k * M }, { cfg: { k: 40, c: 10 }, ms: 520, hold: 760 });
+        part(sz(c, 90 * M), 'flash', '#FFE9A8', { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.9 }, { s: 1.8 * k * M }, { cfg: { k: 80, c: 17 }, ms: 440, hold: 120 });
+        ring(sz(c, 80 * M), a.x, a.y, '#E9C47A', { s0: 0.4, s1: 2.4, w: 3 });
+        ring(sz(c, 80 * M), a.x, a.y, '#C9182F', { s0: 0.4, s1: 1.9, w: 2.2, delay: 110 });
+      });
+      later(c.lag + 120, () => {
+        rise(c, 90 * M, a.x, a.y, c.mine ? 10 : 7, 'rose', ['#fff'], { arc: 2.4, d0: 1, d1: 2, fall: 1.6, rot: 1, ms: 420, hold: 520, cfg: { k: 18, c: 5.5 }, size: 1.2 });
+        burst(sz(c, 80 * M), a.x, a.y, c.mine ? 12 : 8, 'petal', OP, { from: UP - 1.4, arc: 2.8, d0: 0.8, d1: 1.7, rot: 1, fall: 1.2, ms: 640, hold: 260, cfg: { k: 20, c: 6.5 }, size: 0.9 });
+        burst(sz(c, 70 * M), a.x, a.y, 6, 'star', ['#FFF1C2', '#E9C47A', '#FFFFFF'], { from: UP - 1.3, arc: 2.6, d0: 0.8, d1: 1.5, rot: 1, ms: 560, hold: 180, cfg: { k: 26, c: 8 }, size: 0.8 });
+      });
+    },
+    fly: { lift: 0.22, cfg: { k: 140, c: 17 }, stagger: 26, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 1, 'petal', OP, { from: UP, arc: 1.2, d0: 0.5, d1: 0.9, rot: 1, fall: 0.8, ms: 380, hold: 100, cfg: { k: 30, c: 8 }, size: 0.5 }); } },
   },
   // 수정 해골: 접으면 수정 조각으로 부서지고, 이기면 해골이 빛나다 산산이 부서진다
   skull: {

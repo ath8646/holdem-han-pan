@@ -120,7 +120,7 @@ function labelChips() {
 export function setLeague(i) {
   const lg = LEAGUES[i] || LEAGUES[0];
   T.league = LEAGUES.indexOf(lg);
-  T.rules = { sb: lg.sb, bb: lg.bb, unit: lg.unit, minBuy: lg.minBuy, maxBuy: lg.maxBuy };
+  T.rules = { sb: lg.sb, bb: lg.bb, unit: lg.unit, ante: lg.ante || 0, minBuy: lg.minBuy, maxBuy: lg.maxBuy };
   if (C.UNIT !== lg.unit) { for (const p of piles()) C.clear(p); C.setUnit(lg.unit); }
   labelChips();
   applyTheme(T.league);
@@ -289,7 +289,7 @@ function showDeck(on) {
 export function say(text) { if (el.say.textContent !== text) el.say.textContent = text; }
 // 테이블 위의 한 줄: 리그 이름과 블라인드 (방이면 방 코드), 몇 번째 판인지
 function meta() {
-  const stakes = LEAGUES[T.league].name + ' ' + fmt(T.rules.sb) + '/' + fmt(T.rules.bb);
+  const stakes = LEAGUES[T.league].name + ' ' + fmt(T.rules.sb) + '/' + fmt(T.rules.bb) + (T.rules.ante ? ' · 앤티 ' + fmt(T.rules.ante) : '');
   const text = T.code ? '방 ' + T.code + ' · ' + stakes : stakes + (T.handNo ? ' · ' + T.handNo + '번째 판' : '');
   el.tMeta.textContent = text;
   el.tMeta.disabled = !T.code;
@@ -557,6 +557,21 @@ const H = {
     say('카드를 섞어요');
     await moveBtn(e.button);
   },
+  // 앤티 (높은 리그): 모두가 가장 작은 칩 하나를 내고, 그 칩이 바로 팟으로 모인다
+  async ante(e) {
+    for (const f of e.from) {
+      const s = T.seats[f.seat];
+      if (s) { s.stack = f.stack; s.allIn = f.allIn; }
+      chipsToBet(f.seat, f.amount);
+      stackText(f.seat, 200);
+    }
+    say('모두 앤티를 내요');
+    await W(420);
+    e.from.forEach((f, i) => C.moveAll(betOf(f.seat), P.pot, { delay: i * 35, stagger: 14, vel: 0.5, lift: 0.12 }));
+    Snd.slide();
+    T.potAmt = e.pot; potText(300);
+    await W(440);
+  },
   async blind(e) {
     const s = T.seats[e.seat];
     if (s) { s.stack = e.stack; s.bet = e.bet; s.allIn = e.allIn; }
@@ -787,7 +802,7 @@ export function applyView(view) {
   wipe();
   P.stack[0].chips = keep;
   if ((view.league || 0) !== T.league || view.unit !== C.UNIT) setLeague(view.league || 0);
-  T.me = Math.max(0, view.you); T.n = view.size; T.rules = { sb: view.sb, bb: view.bb, unit: view.unit, minBuy: view.minBuy, maxBuy: view.maxBuy };
+  T.me = Math.max(0, view.you); T.n = view.size; T.rules = { sb: view.sb, bb: view.bb, unit: view.unit, ante: view.ante || 0, minBuy: view.minBuy, maxBuy: view.maxBuy };
   T.handNo = view.handNo; T.button = view.button; T.code = view.code || '';
   T.seats = view.seats.map((s) => (s ? { name: s.name, skin: s.skin, set: s.set || 'classic', stack: s.stack, bet: s.bet, folded: s.folded, allIn: s.allIn, inHand: s.inHand } : null));
   epoch++;

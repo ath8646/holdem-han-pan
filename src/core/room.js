@@ -12,9 +12,9 @@ export const RULES = { size: 6, sb: L0.sb, bb: L0.bb, unit: L0.unit, minBuy: L0.
 // cfg.league 를 주면 그 리그의 칩 값·바이인으로 테이블을 만든다.
 export function createRoom(id, cfg) {
   const lg = leagueAt(cfg && cfg.league);
-  const c = { ...RULES, sb: lg.sb, bb: lg.bb, unit: lg.unit, minBuy: lg.minBuy, maxBuy: lg.maxBuy, botBuy: lg.botBuy, ...(cfg || {}) };
+  const c = { ...RULES, sb: lg.sb, bb: lg.bb, unit: lg.unit, minBuy: lg.minBuy, maxBuy: lg.maxBuy, botBuy: lg.botBuy, ante: lg.ante || 0, ...(cfg || {}) };
   return {
-    id, league: LEAGUES.indexOf(lg), size: c.size, sb: c.sb, bb: c.bb, unit: c.unit, minBuy: c.minBuy, maxBuy: c.maxBuy, botBuy: c.botBuy, turnMs: c.turnMs,
+    id, league: LEAGUES.indexOf(lg), size: c.size, sb: c.sb, bb: c.bb, unit: c.unit, ante: c.ante || 0, minBuy: c.minBuy, maxBuy: c.maxBuy, botBuy: c.botBuy, turnMs: c.turnMs,
     seats: Array.from({ length: c.size }, () => null), button: -1, handNo: 0, hand: null, queue: [], deadline: 0,
     code: c.code || null, // 친구 방이면 6자리 코드, 아무나 만나는 테이블이면 null
   };
@@ -80,11 +80,11 @@ const BOT_SETS = [
   { p: 0.5, w: [2, 3, 3, 4, 3, 1.2] }, //                          플래티넘
   { p: 0.6, w: [1, 2, 2, 3, 4, 3, 1] }, //                         다이아
   { p: 0.7, w: [1, 1, 1.5, 2, 3, 4, 3, 1.2] }, //                  마스터
-  { p: 0.8, w: [0.5, 1, 1, 1, 2, 3, 3, 4, 2] }, //                 그랜드마스터
-  { p: 0.9, w: [0.3, 0.6, 0.8, 1, 1.5, 2.5, 3, 4, 3, 3] }, //      챌린저
-  { p: 0.9, w: [0.5, 0.8, 1, 1, 1.5, 2, 2.5, 2.5, 2, 1.5] }, //    Geode
-  { p: 0.95, w: [0.3, 0.5, 0.8, 1, 1.2, 2, 3, 3, 3, 2.5] }, //     Cathedral
-  { p: 0.97, w: [0.2, 0.3, 0.5, 0.8, 1, 1.5, 3, 3.5, 4, 4] }, //   Empyrean
+  { p: 0.8, w: [0.5, 1, 1, 1, 2, 3, 3, 4, 3, 2] }, //              그랜드마스터
+  { p: 0.9, w: [0.3, 0.6, 0.8, 1, 1.5, 2.5, 3, 4, 3.5, 3, 3] }, // 챌린저
+  { p: 0.9, w: [0.5, 0.8, 1, 1, 1.5, 2, 2.5, 2.5, 2.2, 2, 1.5] }, // Geode
+  { p: 0.95, w: [0.3, 0.5, 0.8, 1, 1.2, 2, 3, 3, 3, 3, 2.5] }, //  Cathedral
+  { p: 0.97, w: [0.2, 0.3, 0.5, 0.8, 1, 1.5, 3, 3.5, 3.5, 4, 4] }, // Empyrean
 ];
 const HIGH = [4, 5, 5, 6, 6, 6, 7, 7, 7, 7]; // 자수정 리그의 AI 가 끼는 리그 세트 (다이아~챌린저, 높을수록 흔하게)
 export function botSet(league, rng) {
@@ -163,7 +163,7 @@ function after(room, ev) {
 export function begin(room, rng, deck) {
   if (active(room)) return [];
   const r = E.startHand({
-    n: room.size, button: room.button, sb: room.sb, bb: room.bb, unit: room.unit, handNo: room.handNo + 1,
+    n: room.size, button: room.button, sb: room.sb, bb: room.bb, unit: room.unit, ante: room.ante || 0, handNo: room.handNo + 1,
     seats: room.seats.map((s, i) => (s && !s.out && s.stack >= room.unit ? { seat: i, stack: s.stack } : null)),
   }, rng, deck);
   if (!r) return [];
@@ -217,6 +217,16 @@ export function botAction(room, seat, rng, opts) {
     if (lg.canCheck) return { type: 'check' };
     if (lg.toCall <= lg.pot / 2 && lg.toCall < lg.stack) return { type: 'call' };
   }
+  return a;
+}
+
+// Claude 가 고른 수를 다듬어 AI 가 너무 쉽게 접지 않게 한다 (Claude 의 수가 없으면 null 그대로).
+// 공짜로 볼 수 있으면 접지 않고 체크한다. 받을 칩이 팟의 반 이하인데 규칙 AI 는 따라가자고 하면 규칙의 수로 둔다.
+export function steady(room, a, rule) {
+  if (!a || a.type !== 'fold' || !active(room)) return a;
+  const L = E.legal(room.hand);
+  if (L.canCheck) return { type: 'check' };
+  if (rule && rule.type !== 'fold' && L.toCall * 2 <= L.pot) return rule;
   return a;
 }
 
@@ -294,7 +304,7 @@ export const humanReady = (room) => room.seats.some((s) => s && !s.bot && !s.out
 export function view(room, seat) {
   const h = active(room) ? room.hand : null;
   return {
-    id: room.id, size: room.size, sb: room.sb, bb: room.bb, unit: room.unit, minBuy: room.minBuy, maxBuy: room.maxBuy,
+    id: room.id, size: room.size, sb: room.sb, bb: room.bb, unit: room.unit, ante: room.ante || 0, minBuy: room.minBuy, maxBuy: room.maxBuy,
     handNo: room.handNo, button: room.button, you: seat, turnMs: room.turnMs, code: room.code || null, league: room.league || 0,
     seats: room.seats.map((s, i) => {
       if (!s) return null;
@@ -327,6 +337,7 @@ export function estimateMs(events) {
   for (const e of events) {
     switch (e.t) {
       case 'hand': ms += 500; break;
+      case 'ante': ms += 900; break;
       case 'blind': ms += 200; break;
       case 'deal': ms += 1500 + 90 * e.order.length * 2; break;
       case 'act': ms += (e.think || 0) + 450; break;

@@ -184,10 +184,23 @@ export function startHand(cfg, rng, deck) {
     n, handNo: cfg.handNo, sb: cfg.sb, bb: cfg.bb, unit: cfg.unit || cfg.sb, players,
     deck: deck ? deck.slice() : shuffle(newDeck(), rng), board: [], street: 0, pot: 0,
     currentBet: 0, lastRaise: cfg.bb, raises: 0, toAct: -1, button: b, sbSeat: -1, bbSeat: -1,
-    done: false, pfAggressor: -1, revealed: false,
+    done: false, pfAggressor: -1, revealed: false, ante: cfg.ante || 0,
   };
   if (live === 2) { h.sbSeat = b; h.bbSeat = nextIn(h, b); } else { h.sbSeat = nextIn(h, b); h.bbSeat = nextIn(h, h.sbSeat); }
   const ev = [{ t: 'hand', handNo: h.handNo, button: b, sbSeat: h.sbSeat, bbSeat: h.bbSeat }];
+  // 앤티 (높은 리그): 블라인드 전에 판에 든 모두가 같은 만큼을 팟에 바로 넣는다. 거는 돈(bet)이 아니라 팟에 들어간 돈이라 콜 금액에는 들지 않는다.
+  if (h.ante > 0) {
+    const from = [];
+    for (const p of players) {
+      if (!p.inHand) continue;
+      const a = Math.min(h.ante, p.stack);
+      if (!(a > 0)) continue;
+      p.stack -= a; p.total += a; h.pot += a;
+      if (p.stack === 0) p.allIn = true;
+      from.push({ seat: p.seat, amount: a, stack: p.stack, allIn: p.allIn });
+    }
+    ev.push({ t: 'ante', from, pot: h.pot });
+  }
   for (const [seat, amt, kind] of [[h.sbSeat, h.sb, 'sb'], [h.bbSeat, h.bb, 'bb']]) {
     const p = players[seat], a = Math.min(amt, p.stack);
     put(p, a);

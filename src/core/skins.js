@@ -43,6 +43,7 @@ export const DECKS = [
   { id: 'gear', name: '톱니바퀴', price: 300, luck: 0.014, desc: '똑딱똑딱 돌다가 철컥 맞물려요.' },
   { id: 'engrave', name: '판화', price: 450, luck: 0.017, desc: '검은 바탕에 은빛 판화 무늬가 새겨져 있어요. 내려앉을 때 무늬가 물결처럼 퍼지고, 이기면 붉은 인장이 찍혀요.' },
   { id: 'najeon', name: '자개', price: 600, luck: 0.019, desc: '검은 옻칠 위로 자개 빛이 흘러요.' },
+  { id: 'opera', name: '오페라', price: 750, luck: 0.02, desc: '버건디 벨벳 커튼이 드리운 금빛 무대예요. 내려앉을 때 장미 꽃잎이 날리고, 이기면 커튼이 열리며 조명이 쏟아져요.' },
   { id: 'skull', name: '수정 해골', price: 900, luck: 0.022, desc: '분홍·보라·파랑 다면체로 깎은 해골이에요. 접으면 수정 조각으로 부서져요.' },
   { id: 'hole', name: '블랙홀', price: 1200, luck: 0.025, desc: '가운데가 뚫려 있고, 고리가 계속 돌아요.' },
   { id: 'crown', name: '왕관', price: 0, top: true, luck: 0.025, desc: '랭킹 1등만 쓰는 세트예요. 1등이 바뀌면 새 1등에게 넘어가요.' },

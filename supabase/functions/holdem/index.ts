@@ -179,7 +179,7 @@ async function mutate(roomId: string, fn: (room: any, row: any) => any) {
 
 const SUIT = ['♠', '♥', '♦', '♣'];
 const cardText = (c: number) => E.rankLabel(E.rankOf(c)) + SUIT[E.suitOf(c)];
-const PERSONA = ['겁이 많아서 좋은 패가 아니면 잘 접는', '기본기는 있지만 가끔 욕심을 내는', '허세를 자주 부리고 변칙적인', '웬만하면 따라가 보는 낙천적인', '공격적이고 판 키우기를 좋아하는'];
+const PERSONA = ['조심스러워서 약한 패로는 큰 베팅을 잘 따라가지 않는', '기본기는 있지만 가끔 욕심을 내는', '허세를 자주 부리고 변칙적인', '웬만하면 따라가 보는 낙천적인', '공격적이고 판 키우기를 좋아하는'];
 // 가장 낮은 리그도 보통 사람 수준이고, 리그가 올라갈수록 조금씩 단단해진다. 가장 높은 리그도 프로는 아니다.
 const LEVEL = [
   '홀덤 규칙과 족보를 잘 아는 보통 사람이다. 좋은 패는 키우고 약한 패는 접는 상식은 지키지만, 가끔 감정적으로 따라간다.',
@@ -197,11 +197,11 @@ async function brain(room: any, seat: number) {
   // 뻔한 프리플랍 폴드는 묻지 않는다 (호출 수를 줄인다)
   if (h.street === 0 && L.toCall > 0 && preflopPct(p.hole) < 0.3 && !(seat === h.bbSeat && L.toCall <= h.bb)) return null;
   const left = h.players.filter((q: any) => q.inHand && !q.folded).length;
-  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 패가 아무것도 없으면 대개 체크하거나 접고, 드로우(플러시·스트레이트가 될 수 있는 패)가 있으면 가끔 걸어도 된다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
+  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 게임 머니로 가볍게 노는 테이블이라 쉽게 접지 않는다: 프리플랍에서는 그럭저럭 괜찮은 패(작은 페어, 에이스, 그림 카드 둘, 같은 무늬로 이어진 패)면 콜해서 플랍을 보는 편이고, 받을 금액이 팟에 비해 작으면 약한 패로도 대개 따라간다. 앤티가 있는 판은 팟이 커서 더 넓게 참여한다. 패가 정말 아무것도 없는데 큰 베팅을 받았을 때 접는다. 드로우(플러시·스트레이트가 될 수 있는 패)가 있으면 가끔 걸어도 된다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
   const content = [
     `내 패: ${p.hole.map(cardText).join(' ')}`,
     `바닥: ${h.board.length ? h.board.map(cardText).join(' ') : '아직 없음'} (${['프리플랍', '플랍', '턴', '리버'][h.street]})`,
-    `팟: ${L.pot} · 블라인드 ${h.sb}/${h.bb} · 남은 사람 ${left}명`,
+    `팟: ${L.pot} · 블라인드 ${h.sb}/${h.bb}${h.ante ? ` · 앤티 ${h.ante}(판마다 모두 냄)` : ''} · 남은 사람 ${left}명`,
     `내 스택: ${p.stack} · 이번 라운드에 이미 낸 칩: ${p.bet}`,
     L.canCheck ? '받을 금액이 없다(체크 가능).' : `콜하려면 ${L.toCall} 을 더 내야 한다.`,
     L.canRaise ? `레이즈하면 총액 ${L.minTo} 이상 ${L.maxTo} 이하(${room.unit} 단위).` : '레이즈는 할 수 없다.',
@@ -245,6 +245,7 @@ async function drive(roomId: string) {
       const watched = room.seats.some((x: any) => x && !x.bot && !x.leaving);
       let a: any = s && s.bot && watched && !rule.bluff ? await brain(room, seat).catch((e) => { console.error('brain', e); return null; }) : null;
       if (a && a.type === 'raise' && room.hand.street > 0 && seen.eq != null && seen.eq < 0.3) a = null;
+      a = R.steady(room, a, rule); // Claude 가 너무 쉽게 접지 않게: 공짜면 체크, 싸게 따라갈 수 있고 규칙이 따라가면 규칙대로
       if (!a) a = rule;
       const ev = R.action(room, seat, a, { think: Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) });
       if (!ev) continue;
