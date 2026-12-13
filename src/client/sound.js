@@ -158,6 +158,20 @@ const SKIN = {
     fold: (t) => [784, 659, 523].forEach((f, i) => tone(t + i * 0.07, f, f, 0.026, 0.3, 'triangle')),
     win: (t) => { t += 0.15; [[0, 392, 0.14], [0.16, 523, 0.14], [0.32, 659, 0.5]].forEach(([d, f, dur]) => brass(t + d, f, dur, 0.9)); [523, 659, 784, 1047].forEach((f) => brass(t + 0.52, f, 0.8, 0.7)); tone(t + 0.52, 98, 70, 0.14, 0.3); hiss(t + 0.52, 8000, 3000, 0.7, 0.05, 0.9, 0.005, 'highpass'); },
   },
+  phoenix: { // 불길이 훅 일고 타닥타닥 튀며, 이기면 불사조가 울고 금관이 울린다
+    deal: (t) => { hiss(t, 500, 2200, 0.9, 0.07, 0.2, 0.02); crackle(t + 0.05, 2, 0.12, 0.6); },
+    land: (t) => { hiss(t, 900, 260, 0.7, 0.11, 0.26, 0.004, 'lowpass'); tone(t, 140, 90, 0.08, 0.2); crackle(t + 0.04, 3, 0.2, 0.7); },
+    flip: (t) => { tone(t, 1318, 1760, 0.02, 0.26, 'triangle'); hiss(t, 2500, 6000, 1, 0.05, 0.18, 0.01); },
+    allin: (t) => { hiss(t, 250, 1800, 0.6, 0.16, 0.7, 0.08, 'lowpass'); tone(t, 70, 98, 0.1, 0.7); crackle(t + 0.05, 8, 0.7, 1); [392, 494, 587, 784].forEach((f) => brass(t + 0.62, f, 0.5, 0.75)); },
+    fold: (t) => { hiss(t, 1800, 500, 0.7, 0.09, 0.5, 0.03); tone(t, 220, 110, 0.04, 0.4); crackle(t + 0.03, 6, 0.45, 0.8); },
+    win: (t) => {
+      t += 0.12;
+      hiss(t, 300, 2600, 0.6, 0.15, 0.5, 0.05, 'lowpass'); crackle(t, 10, 1, 1);
+      tone(t + 0.25, 880, 1568, 0.035, 0.22, 'triangle'); tone(t + 0.45, 1568, 1175, 0.03, 0.35, 'triangle');
+      brass(t + 0.35, 392, 0.12, 0.8); brass(t + 0.5, 523, 0.12, 0.8); [659, 784, 1047].forEach((f) => brass(t + 0.65, f, 0.7, 0.75));
+      hiss(t + 0.65, 7000, 2500, 0.8, 0.05, 0.9, 0.005, 'highpass');
+    },
+  },
   skull: { // 낮게 깔린 울림 위로 수정이 울리고 부서진다
     deal: (t) => { hiss(t, 3000, 8000, 1, 0.05, 0.14, 0.01, 'highpass'); tone(t, 110, 98, 0.05, 0.2); },
     land: (t) => { tone(t, 2349, 2330, 0.04, 0.32); tone(t + 0.02, 3520, 3500, 0.02, 0.26); tone(t, 147, 120, 0.08, 0.22); },
@@ -226,6 +240,8 @@ const SKIN = {
   },
 };
 // 나팔 비슷한 소리 (삼각파 + 톱니파 조금 + 한 옥타브 위)
+// 불이 타닥타닥 튀는 소리: span 초 동안 n 번
+function crackle(t, n, span, v) { for (let i = 0; i < n; i++) hiss(t + Math.random() * span, 2500 + Math.random() * 3500, 0, 1.5, (0.05 + Math.random() * 0.06) * (v || 1), 0.012 + Math.random() * 0.012, 0.001, 'highpass'); }
 function brass(t, f, dur, v) { tone(t, f, f, 0.04 * v, dur, 'triangle'); tone(t, f, f, 0.014 * v, dur * 0.9, 'sawtooth'); tone(t, f * 2, f * 2, 0.008 * v, dur * 0.7, 'triangle'); }
 Snd.card = (deck, what) => { const k = SKIN[deck]; if (!k || !k[what]) return false; if (ready()) k[what](T()); return true; };
 Snd.riffle = () => {

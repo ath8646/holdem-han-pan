@@ -366,6 +366,7 @@ const MOVE = {
 
 // ───── 자수정 새 세트 ─────
 const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30'];
+const PH = ['#FF8A1F', '#FFB23A', '#FF5A1A', '#FFD25A'], PHF = ['#FFD25A', '#FF8A1F', '#E8420E', '#FFE7A0']; // 불사조: 불씨 · 깃털
 // 판화: 가는 은빛 고리가 물결처럼 차례로 퍼진다
 function ripple(c, x, y, n, big, col) {
   for (let i = 0; i < n; i++) ring(c, x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.3) + i * 0.45, w: 1.1, delay: i * 80, o: 0.9 - i * 0.12, ms: 520 });
@@ -422,6 +423,31 @@ Object.assign(MOVE, {
       sheen(el);
       A.kick(el, { s: 0.8 * c.k });
       if (!c.plain) burst(c, c.x, c.y - c.w * 0.3, c.small ? 1 : 2, 'star', ['#FFF1C2', '#E9C47A'], { d0: 0.5, d1: 0.9, rot: 1, ms: 460, cfg: { k: 30, c: 9 }, size: 0.6 });
+      return A.to(el, { ry: 180 }, { k: 200, c: 21 });
+    },
+  },
+  // 불사조: 불씨 꼬리를 끌며 날아와, 내려앉으면 불꽃이 확 일고 불씨가 튄다
+  phoenix: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 30 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 150, c: 19 }, lift: 0.2, bounce: -0.5 * t.s,
+        onLand: () => landed('phoenix', c, () => {
+          part(c, 'flame', '#F2641A', { x: t.x, y: t.y + c.w * 0.3, s: (c.w / 40) * 0.35, o: 0.9 }, { y: t.y - c.w * 0.05, s: (c.w / 40) * (c.small ? 0.6 : 0.85) }, { cfg: { k: 120, c: 15 }, ms: 240, hold: 40 });
+          if (!c.small) burst(c, t.x, t.y - c.w * 0.2, 4, 'ember', PH, { from: UP - 0.8, arc: 1.6, d0: 0.5, d1: 1, ms: 480, hold: 120, cfg: { k: 26, c: 8 }, size: 0.7 });
+        }) });
+      A.to(el, { r: t.r }, { k: 100, c: 12 });
+      for (let i = 1; i <= (c.small ? 2 : 4); i++) A.wait(42 * i).then(() => {
+        if (!el.isConnected) return;
+        const s = A.st(el), k = c.w / 100;
+        part(c, 'ember', PH[i % PH.length], { x: s.x + rnd(-8, 8) * k, y: s.y + rnd(-10, 10) * k, s: k * rnd(0.8, 1.2), o: 0.95 }, { y: s.y - 14 * k }, { cfg: { k: 30, c: 9 }, ms: 300, hold: 60 });
+      });
+      return p;
+    },
+    flip(el, c) {
+      flash(el);
+      sheen(el);
+      A.kick(el, { s: 0.8 * c.k });
+      if (!c.plain) burst(c, c.x, c.y - c.w * 0.3, c.small ? 1 : 3, 'feather', PHF, { from: UP - 0.9, arc: 1.8, d0: 0.5, d1: 0.95, rot: 1, fall: 0.5, ms: 520, hold: 120, cfg: { k: 24, c: 7.5 }, size: 0.6 });
       return A.to(el, { ry: 180 }, { k: 200, c: 21 });
     },
   },
@@ -621,6 +647,13 @@ Object.assign(CHEER, {
     sheen(el);
     A.kick(el, { y: -8 * c.w, s: 1.5 * c.k });
     burst(c, c.x, c.y - c.w * 0.3, 4, 'petal', OP, { from: UP - 1.3, arc: 2.6, d0: 0.6, d1: 1.2, rot: 1, fall: 1, ms: 620, hold: 160, cfg: { k: 22, c: 6.5 }, size: 0.7 });
+  },
+  phoenix(el, c) {
+    sheen(el);
+    A.kick(el, { y: -8 * c.w, s: 1.5 * c.k });
+    part(c, 'flame', '#F2641A', { x: c.x, y: c.y + c.w * 0.5, s: (c.w / 40) * 0.4, o: 0.9 }, { y: c.y + c.w * 0.2, s: (c.w / 40) * 1.05 }, { cfg: { k: 90, c: 14 }, ms: 300, hold: 80 });
+    burst(c, c.x, c.y - c.w * 0.3, 4, 'feather', PHF, { from: UP - 1.2, arc: 2.4, d0: 0.6, d1: 1.2, rot: 1, fall: 0.6, ms: 600, hold: 160, cfg: { k: 22, c: 6.5 }, size: 0.75 });
+    burst(c, c.x, c.y - c.w * 0.2, 4, 'ember', PH, { from: UP - 0.8, arc: 1.6, d0: 0.6, d1: 1.3, ms: 520, hold: 160, cfg: { k: 20, c: 7 }, size: 0.8 });
   },
   skull(el, c) {
     flash(el);

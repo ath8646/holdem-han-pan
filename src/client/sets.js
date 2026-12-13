@@ -66,6 +66,18 @@ function rain(c, n, kind, colors, o) {
     if (p) A.fade(p, 1, 200);
   });
 }
+// 불사조 한 마리: 날개를 위로 모은 채 (x,y) 에서 나타나 힘차게 펼치며 up 만큼 떠오르고, 한 번 더 날갯짓한 뒤 사라진다.
+// 날개 둘과 몸이 모두 어깨를 기준점으로 같은 크기(S)로 커진다 (shop-look.js 의 .fx-phxL·R·B)
+function phoenixUp(c, x, y, S, up, hold) {
+  const w = { layer: c.layer, w: 100 }, from = { x, y, s: S * 0.55, o: 0 }, to = { y: y - up, s: S };
+  const L = part(w, 'phxL', null, { ...from, r: 62 }, { ...to, r: -4 }, { cfg: { k: 95, c: 10 }, ms: 360, hold });
+  const R = part(w, 'phxR', null, { ...from, r: -62 }, { ...to, r: 4 }, { cfg: { k: 95, c: 10 }, ms: 360, hold });
+  const B = part(w, 'phxB', null, from, to, { cfg: { k: 95, c: 14 }, ms: 360, hold });
+  for (const n of [L, R, B]) if (n) A.fade(n, 1, 120);
+  const flap = (a, cfg) => { if (L && L.isConnected) A.to(L, { r: a }, cfg); if (R && R.isConnected) A.to(R, { r: -a }, cfg); };
+  later(hold * 0.42, () => flap(30, { k: 170, c: 15 }));
+  later(hold * 0.42 + 150, () => flap(-6, { k: 120, c: 11 }));
+}
 // 블랙홀 하나가 열렸다가 hold 뒤에 닫힌다 (px: 지름)
 function orb(c, x, y, px, hold) {
   const n = part({ layer: c.layer, w: px }, 'orb', null, { x, y, s: (0.1 * px) / 60, o: 1 }, { s: px / 60 }, { cfg: { k: 140, c: 18 }, ms: 160, hold: hold + 120 });
@@ -510,6 +522,7 @@ export const SETS = {
 };
 // ───────── 자수정 새 세트 (그림은 shop-look.js) ─────────
 const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'], OP = ['#C9182F', '#E0485E', '#8E1A30', '#F2D28A'];
+const PH = ['#FF8A1F', '#FFB23A', '#FF5A1A', '#FFD25A'], PHF = ['#FFD25A', '#FF8A1F', '#E8420E', '#FFE7A0'], FL = ['#E8420E', '#F2641A', '#FF8A1F']; // 불사조: 불씨 · 깃털 · 불꽃
 function ripple(c, w, x, y, n, big, col, delay) {
   for (let i = 0; i < n; i++) ring(sz(c, w), x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.4) + i * 0.5, w: 1.2, delay: (delay || 0) + i * 90, o: 0.95 - i * 0.12, ms: 560 });
 }
@@ -646,6 +659,75 @@ Object.assign(SETS, {
       });
     },
     fly: { lift: 0.22, cfg: { k: 140, c: 17 }, stagger: 26, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 1, 'petal', OP, { from: UP, arc: 1.2, d0: 0.5, d1: 0.9, rot: 1, fall: 0.8, ms: 380, hold: 100, cfg: { k: 30, c: 8 }, size: 0.5 }); } },
+  },
+  // 불사조: 불씨가 피어오르고, 접으면 불붙어 재가 되어 흩날리고, 올인은 불기둥, 이기면 불길 속에서 불사조가 날개를 펼치며 떠오른다
+  phoenix: {
+    tint: '#FF7A1A',
+    check(c) {
+      const x = c.at.x, y = c.at.y - 6 * c.k;
+      part(sz(c, 36), 'flame', '#F2641A', { x, y: y + 4 * c.k, s: 0.22 * c.k, o: 0.95 }, { y: y - 6 * c.k, s: 0.5 * c.k }, { cfg: { k: 130, c: 16 }, ms: 260, hold: 60 });
+      rise(c, 36, x, y, 3, 'ember', PH, { d0: 0.5, d1: 1.1, ms: 420, hold: 120 });
+    },
+    bet(c, big) {
+      later(220, () => {
+        const x = c.bet.x, y = c.bet.y, w = sz(c, 44);
+        part(w, 'flame', '#F2641A', { x, y: y - 2 * c.k, s: 0.3 * c.k, o: 0.95 }, { y: y - (big ? 18 : 11) * c.k, s: (big ? 0.85 : 0.55) * c.k }, { cfg: { k: 110, c: 15 }, ms: 280, hold: 70 });
+        rise(c, 44, x, y - 4 * c.k, big ? 6 : 3, 'ember', PH, { d0: 0.5, d1: 1.2, ms: 460, hold: 140 });
+        if (big) ring(w, x, y, '#FF6A1A', { s0: 0.4, s1: 1.9, w: 2.5 });
+      });
+    },
+    // 접기: 카드에 불이 붙어 타오르다 재가 되어 흩날린다
+    fold(c, els, d, o) {
+      els.forEach((el, j) => {
+        const p = now(el), w = { layer: c.layer, w: p.w };
+        flash(el);
+        part(w, 'flame', FL[j % FL.length], { x: p.x, y: p.y + p.w * 0.45, s: (p.w / 40) * 0.45, o: 0.95 }, { y: p.y + p.w * 0.1, s: (p.w / 40) * 1.05 }, { cfg: { k: 60, c: 12 }, ms: 240, hold: 170 });
+        A.to(el, { y: p.y - 5 * c.k, s: p.s * 0.95 }, { k: 60, c: 12 });
+        if (o.mine) faceFade(el, 0, 440); else A.fade(el, 0, 400);
+        later(150 + j * 60, () => {
+          burst(w, p.x, p.y, o.mine ? 8 : 5, 'ash', ['#4A403C', '#6E625C', '#2A2220'], { from: UP - 1, arc: 2, d0: 0.3, d1: 0.8, rot: 1, fall: -0.25, ms: 520, hold: 160, cfg: { k: 14, c: 6 }, size: 0.8 });
+          burst(w, p.x, p.y - p.w * 0.1, o.mine ? 5 : 3, 'ember', PH, { from: UP - 0.7, arc: 1.4, d0: 0.4, d1: 0.9, ms: 420, hold: 120, cfg: { k: 22, c: 7 }, size: 0.6 });
+        });
+      });
+      return o.mine ? 520 : 460;
+    },
+    // 올인: 불기둥이 치솟고 불의 고리가 퍼지며, 그 위로 작은 불사조가 한 번 날갯짓한다
+    allin(c) {
+      const b = c.bet, w = sz(c, 90), k = c.k;
+      part(w, 'flash', '#FFB23A', { x: b.x, y: b.y, s: 0.3 * k, o: 0.9 }, { s: 1.7 * k }, { cfg: { k: 110, c: 18 }, ms: 320, hold: 60 });
+      for (let i = 0; i < 6; i++) later(i * 45, () => part(w, 'flame', FL[i % FL.length], { x: b.x + rnd(-4, 4) * k, y: b.y - 2 * k, s: (0.55 + 0.08 * i) * k, o: 0.95 }, { y: b.y - (16 + 19 * i) * k, s: (0.9 + 0.16 * i) * k }, { cfg: { k: 46, c: 11 }, ms: 300, hold: 170 }));
+      ring(w, b.x, b.y, '#FF5A1A', { s0: 0.3, s1: 2.6, w: 3.5 });
+      ring(w, b.x, b.y, '#FFD25A', { s0: 0.3, s1: 1.9, w: 2, delay: 90 });
+      rise(c, 90, b.x, b.y - 8 * k, 10, 'ember', PH, { arc: 1.5, d0: 0.8, d1: 1.9, ms: 520, hold: 260, cfg: { k: 18, c: 6 }, size: 0.5 });
+      burst(sz(c, 70), b.x, b.y, 8, 'spark', ['#FFD25A', '#FF8A1F', '#FFFFFF'], { d0: 0.8, d1: 1.5, ms: 240, hold: 60, cfg: { k: 260, c: 24 } });
+      later(200, () => phoenixUp(c, b.x, b.y - 56 * k, 0.42 * k, 22 * k, 480));
+    },
+    // 이기면: 테이블 가운데에서 불길이 둥글게 치솟고, 그 속에서 불사조가 날개를 활짝 펼치며 떠오른다. 깃털과 불씨가 쏟아진다
+    win(c) {
+      const a = c.at, M = c.M, k = c.k, S = 0.52 * k * M, up = 28 * k * M;
+      later(c.lag - 80, () => {
+        part(sz(c, 100 * M), 'flash', '#FFB23A', { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.75 }, { s: 1.7 * k * M }, { cfg: { k: 80, c: 17 }, ms: 400, hold: 100 });
+        part(sz(c, 100), 'raysF', null, { x: a.x, y: a.y - up * 0.8, s: 0.3 * k * M, o: 0.85 }, { s: 2.6 * k * M }, { cfg: { k: 40, c: 10 }, ms: 520, hold: 860 });
+        ring(sz(c, 90 * M), a.x, a.y, '#FF5A1A', { s0: 0.3, s1: 2.7, w: 3.5 });
+        ring(sz(c, 90 * M), a.x, a.y, '#FFD25A', { s0: 0.3, s1: 2.1, w: 2.2, delay: 100 });
+        for (let i = 0; i < 7; i++) {
+          const t = (i - 3) / 3, h = 1 - t * t;
+          later(Math.abs(i - 3) * 40, () => part(sz(c, 60), 'flame', FL[i % FL.length], { x: a.x + t * 46 * k * M, y: a.y + (14 - 6 * h) * k * M, s: (0.45 + 0.25 * h) * k * M, o: 0.95 },
+            { y: a.y - (6 + 14 * h) * k * M, s: (0.8 + 0.45 * h) * k * M }, { cfg: { k: 50, c: 11 }, ms: 320, hold: 260 }));
+        }
+        phoenixUp(c, a.x, a.y + 4 * k * M, S, up, 860);
+      });
+      later(c.lag + 120, () => {
+        rise(c, 100 * M, a.x, a.y + 10 * k * M, c.mine ? 18 : 12, 'ember', PH, { arc: 2, d0: 0.8, d1: 2.2, ms: 640, hold: 420, cfg: { k: 10, c: 4.5 }, size: 0.42 });
+        burst(sz(c, 80 * M), a.x, a.y - up * 0.6, 10, 'spark', ['#FFF1B0', '#FFD25A', '#FF8A1F'], { d0: 0.9, d1: 1.8, ms: 260, hold: 70, cfg: { k: 240, c: 24 } });
+      });
+      // 날개가 다 펼쳐질 즈음 두 날개 끝에서 깃털이 바깥으로 흩날린다
+      later(c.lag + 300, () => {
+        const y = a.y - up - 40 * S, n = c.mine ? 8 : 6;
+        for (const sg of [-1, 1]) burst(sz(c, 70 * M), a.x + sg * 100 * S, y, n, 'feather', PHF, { from: sg < 0 ? Math.PI - 0.7 : -0.7 + 0.2, arc: 1.2, d0: 0.6, d1: 1.5, rot: 1, fall: 0.9, ms: 640, hold: 300, cfg: { k: 14, c: 5.5 }, size: 0.85 });
+      });
+    },
+    fly: { lift: 0.24, cfg: { k: 140, c: 17 }, stagger: 24, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 1, 'ember', PH, { from: UP, arc: 1.2, d0: 0.5, d1: 1, ms: 380, hold: 100, cfg: { k: 30, c: 8 }, size: 0.6 }); } },
   },
   // 수정 해골: 접으면 수정 조각으로 부서지고, 이기면 해골이 빛나다 산산이 부서진다
   skull: {

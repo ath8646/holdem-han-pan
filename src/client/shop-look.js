@@ -3,6 +3,7 @@
 //  판화     검은 바탕에 은빛 판화 무늬(기요셰). 내려앉으면 무늬가 물결처럼 퍼지고, 이기면 붉은 인장이 찍힌다.
 //  수정 해골 분홍·보라·파랑 다면체로 깎은 해골 하나. 접으면 수정 조각으로 부서진다.
 //  오페라   버건디 벨벳 커튼이 드리운 금빛 무대 (새로 디자인). 꽃잎이 날리고, 이기면 커튼이 열리며 조명이 쏟아진다.
+//  불사조   불길 위로 날개를 펼친 금빛 불사조 (새로 디자인). 불씨가 날리고, 접으면 불타 재가 되고, 이기면 불사조가 날개를 펼치며 떠오른다.
 // 여기는 그림·색·칩·캐릭터 테두리·이펙트 조각 모양, 움직임은 decks.js, 효과는 sets.js, 소리는 sound.js.
 
 const svg = (body, vb) => '<svg class="art" viewBox="' + (vb || '0 0 100 140') + '" aria-hidden="true">' + body + '</svg>';
@@ -103,6 +104,68 @@ const CURTAIN_G = '<defs><linearGradient id="v" x1="0" x2="1"><stop offset="0" s
 const CURTAIN = '<svg viewBox="0 0 60 140">' + CURTAIN_G + '</svg>', CURTAIN_R = '<svg viewBox="0 0 60 140"><g transform="translate(60 0) scale(-1 1)">' + CURTAIN_G + '</g></svg>';
 const ROSE = '<svg viewBox="0 0 20 20"><path d="M10 18c-1-2-4-3-6-2 1-2 3-3 5-2" fill="#2F7A3A"/><circle cx="10" cy="9" r="7" fill="#B3122E"/><path d="M10 4c3 0 5 2 5 5s-2 5-5 5-4-2-4-4 2-3 3-3 2 1 2 2-1 1.5-2 1.5" fill="none" stroke="#5E0716" stroke-width="1.3" stroke-linecap="round"/><path d="M6 6c1-2 3-3 5-2" fill="none" stroke="#E0485E" stroke-width="1" stroke-linecap="round"/></svg>';
 
+/* ───────── 불사조 ───────── */
+// 깃털 한 장: 뿌리 (x,y) 에서 ang(도) 방향으로 len 만큼 뻗고 폭은 w. 끝이 cu 만큼 휘어 불꽃처럼 뾰족해진다. q 를 주면 가운데 깃대를 긋는다
+const plumeD = (len, w, cu) => 'M0 0C' + f2(len * 0.28) + ' ' + f2(-w) + ' ' + f2(len * 0.7) + ' ' + f2(-w * 0.85 + cu * 0.5) + ' ' + f2(len) + ' ' + f2(cu)
+  + 'C' + f2(len * 0.68) + ' ' + f2(w * 0.3 + cu * 0.5) + ' ' + f2(len * 0.3) + ' ' + f2(w * 0.6) + ' 0 0Z';
+const plume = (x, y, ang, len, w, cu, fill, q) => '<g transform="translate(' + f2(x) + ' ' + f2(y) + ') rotate(' + f2(ang) + ')"><path d="' + plumeD(len, w, cu) + '" fill="' + fill + '" stroke="#4A0604" stroke-opacity=".5" stroke-width="' + f2(Math.max(0.22, w * 0.07)) + '"/>'
+  + (q ? '<path d="M' + f2(len * 0.08) + ' 0Q' + f2(len * 0.5) + ' ' + f2(cu * 0.2 - w * 0.12) + ' ' + f2(len * 0.88) + ' ' + f2(cu * 0.82) + '" fill="none" stroke="' + q + '" stroke-opacity=".7" stroke-linecap="round" stroke-width="' + f2(Math.max(0.2, w * 0.08)) + '"/>' : '') + '</g>';
+// 왼쪽 날개 (뿌리 x,y · 크기 s · 뒷줄 깃털 n 장). 뒷줄은 길고 붉은 불꽃빛, 앞줄은 짧은 금빛, 맨 앞은 작은 덮깃. F·G 는 두 가지 깃털 칠
+function phxWing(x, y, s, n, F, G) {
+  let g = '';
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    g += plume(x, y, -170 + 74 * t, (27 + 13 * Math.sin(Math.PI * Math.pow(t, 0.8)) + 4 * t) * s, (3.8 + 1.4 * Math.sin(Math.PI * t)) * s, 5.5 * s, F, '#FFE7A0');
+  }
+  for (let i = 0; i < n - 2; i++) {
+    const t = i / (n - 3);
+    g += plume(x, y, -160 + 58 * t, (17 + 7 * Math.sin(Math.PI * t)) * s, 3.2 * s, 3.2 * s, G, '#FFF6CC');
+  }
+  for (let i = 0; i < 4; i++) g += plume(x, y, -148 + 12 * i, (9.5 + 2 * Math.sin((Math.PI * i) / 3)) * s, 2.6 * s, 1.6 * s, G);
+  return g;
+}
+const drop = (x, y, r, fill) => '<path d="M' + f2(x) + ' ' + f2(y - 2.2 * r) + 'C' + f2(x + 1.3 * r) + ' ' + f2(y - 0.6 * r) + ' ' + f2(x + 1.1 * r) + ' ' + f2(y + 1.2 * r) + ' ' + f2(x) + ' ' + f2(y + 1.2 * r)
+  + 'C' + f2(x - 1.1 * r) + ' ' + f2(y + 1.2 * r) + ' ' + f2(x - 1.3 * r) + ' ' + f2(y - 0.6 * r) + ' ' + f2(x) + ' ' + f2(y - 2.2 * r) + 'Z" fill="' + fill + '"/>';
+// 몸 · 머리 · 볏 · 꼬리 (어깨가 0,0). B 는 몸 칠, T 는 꼬리 칠. 꼬리 끝마다 금테 두른 눈 무늬
+const PHX_TAIL = [[114, 31, 2.8, 7.5], [66, 31, 2.8, -7.5], [101, 37, 3.1, 5], [79, 37, 3.1, -5], [90, 40, 3.4, 0]];
+function phxBody(B, T) {
+  const eye = ([a, l, w, cu]) => {
+    const r = (a * Math.PI) / 180, lx = l * 0.8, ly = cu * 0.62, px = Math.cos(r) * lx - Math.sin(r) * ly, py = 13 + Math.sin(r) * lx + Math.cos(r) * ly;
+    return '<ellipse cx="' + f2(px) + '" cy="' + f2(py) + '" rx="' + f2(w * 0.5) + '" ry="' + f2(w * 0.78) + '" transform="rotate(' + f2(a - 90) + ' ' + f2(px) + ' ' + f2(py) + ')" fill="#7A0A08" stroke="#FFE07A" stroke-width=".55"/>';
+  };
+  const arcs = [[-1.6, -7], [1.6, -7], [-3, -3.5], [0, -3.5], [3, -3.5], [-3, 0], [0, 0], [3, 0], [-1.6, 3.5], [1.6, 3.5], [0, 7]];
+  return PHX_TAIL.map(([a, l, w, cu]) => plume(0, 13, a, l, w, cu, T, '#FFE7A0')).join('') + PHX_TAIL.map(eye).join('')
+    + '<path d="M0-17C5.2-11 6.4 1 0 16C-6.4 1-5.2-11 0-17Z" fill="' + B + '" stroke="#5A0A04" stroke-opacity=".5" stroke-width=".35"/>'
+    + '<path d="' + arcs.map(([x, y]) => 'M' + f2(x - 1.5) + ' ' + y + 'Q' + x + ' ' + f2(y + 1.8) + ' ' + f2(x + 1.5) + ' ' + y).join('') + '" fill="none" stroke="#B3360C" stroke-opacity=".55" stroke-width=".4"/>'
+    + '<path d="M-2.6-15C-3.4-18-2.8-21.5 0-23.6C2.8-21.5 3.4-18 2.6-15Z" fill="' + B + '"/>'
+    + '<circle cx="0" cy="-22.4" r="3.9" fill="' + B + '" stroke="#5A0A04" stroke-opacity=".5" stroke-width=".35"/>'
+    + '<path d="M-3.2-23.2L-8.4-21.2-3.4-20.4Z" fill="#B8360C"/><circle cx="-1.3" cy="-23.2" r=".8" fill="#2A0404"/><circle cx="-1.55" cy="-23.45" r=".28" fill="#fff"/>'
+    + '<path d="M1.6-25C3-30 6.2-32.6 8.6-36.4M.6-25.8C1-31.4 2.8-35 4-39M2.6-23.8C5.4-26.8 9-27.8 12-30.6" fill="none" stroke="#FFD25A" stroke-width=".7" stroke-linecap="round"/>'
+    + drop(8.6, -36.6, 1, '#FFE07A') + drop(4, -39.2, 1, '#FFE07A') + drop(12, -30.8, 0.9, '#FFE07A');
+}
+// 카드 뒷면의 해무리 (천천히 숨 쉬는 빛과 가는 빛살)
+const phxHalo = (x, y, r) => '<circle class="phg" cx="' + x + '" cy="' + y + '" r="' + (r + 6) + '" fill="url(#gPhH)"/>'
+  + '<path d="' + each(40, (i) => { const a = (i / 40) * Math.PI * 2, r0 = r + 2, r1 = r + (i % 2 ? 4.5 : 7.5); return 'M' + f2(x + Math.cos(a) * r0) + ' ' + f2(y + Math.sin(a) * r0) + 'L' + f2(x + Math.cos(a) * r1) + ' ' + f2(y + Math.sin(a) * r1); }) + '" stroke="#F5B23A" stroke-opacity=".4" stroke-width=".45"/>'
+  + '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 1) + '" fill="none" stroke="#F5B23A" stroke-opacity=".45" stroke-width=".5"/>';
+// 맨 아래 불길: 바깥은 붉은 혀, 안쪽은 노란 혀
+function phxFire(y0) {
+  const T = [[14, 11, -1.5], [24, 16, 1.5], [34, 12, -1], [44, 18, 1.2], [56, 18, -1.2], [66, 12, 1], [76, 16, -1.5], [86, 11, 1.5]];
+  const tongue = (x, h, sk, w) => 'M' + f2(x - w) + ' ' + y0 + 'C' + f2(x - w) + ' ' + f2(y0 - h * 0.45) + ' ' + f2(x - w * 0.2 + sk) + ' ' + f2(y0 - h * 0.6) + ' ' + f2(x + sk * 2) + ' ' + f2(y0 - h)
+    + 'C' + f2(x + w * 0.5 + sk) + ' ' + f2(y0 - h * 0.5) + ' ' + f2(x + w) + ' ' + f2(y0 - h * 0.4) + ' ' + f2(x + w) + ' ' + y0 + 'Z';
+  return '<path d="' + T.map(([x, h, sk]) => tongue(x, h, sk, 6.4)).join('') + '" fill="url(#gPhV)"/><path d="' + T.map(([x, h, sk]) => tongue(x, h * 0.55, sk * 0.6, 3.4)).join('') + '" fill="#FFE38A" fill-opacity=".85"/>';
+}
+const PHX_EMBERS = [[16, 22, 0.9, 0.8], [84, 20, 0.8, 0.7], [30, 14, 0.6, 0.6], [70, 15, 0.7, 0.65], [12, 44, 0.6, 0.5], [88, 46, 0.7, 0.55], [20, 86, 0.9, 0.7], [80, 88, 0.8, 0.75], [26, 100, 0.6, 0.6], [74, 102, 0.7, 0.6], [36, 94, 0.5, 0.5], [64, 95, 0.55, 0.55]];
+const PHX_BIRD = (s) => phxWing(47, 61, s, 8, 'url(#gPhF)', 'url(#gPhG)') + '<g transform="translate(100 0) scale(-1 1)">' + phxWing(47, 61, s, 8, 'url(#gPhF)', 'url(#gPhG)') + '</g><g transform="translate(50 61)">' + phxBody('url(#gPhB)', 'url(#gPhT)') + '</g>';
+// 이펙트용 불사조: 날개 둘과 몸을 따로 그리고, 셋 다 어깨(0,0)를 기준점으로 삼아 같은 크기로 키워 붙인다 (sets.js 의 phoenixUp)
+const PHX_DEFS = '<defs><linearGradient id="f"><stop offset="0" stop-color="#7A0A08"/><stop offset=".34" stop-color="#D8300E"/><stop offset=".62" stop-color="#FF7A1A"/><stop offset=".86" stop-color="#FFC23A"/><stop offset="1" stop-color="#FFF6CC"/></linearGradient>'
+  + '<linearGradient id="g"><stop offset="0" stop-color="#C0400C"/><stop offset=".45" stop-color="#FF9A1F"/><stop offset=".8" stop-color="#FFDC6A"/><stop offset="1" stop-color="#FFFBE0"/></linearGradient>'
+  + '<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF8D6"/><stop offset=".35" stop-color="#FFC83A"/><stop offset=".72" stop-color="#FF7A1A"/><stop offset="1" stop-color="#C02A0C"/></linearGradient>'
+  + '<linearGradient id="t"><stop offset="0" stop-color="#FFE38A"/><stop offset=".4" stop-color="#FF8A1F"/><stop offset=".78" stop-color="#E0340E"/><stop offset="1" stop-color="#8A0E08"/></linearGradient></defs>';
+const PHX_WL = '<svg viewBox="-50 -50 54 62">' + PHX_DEFS + phxWing(-3, 0, 1, 10, 'url(#f)', 'url(#g)') + '</svg>';
+const PHX_WR = '<svg viewBox="-4 -50 54 62">' + PHX_DEFS + '<g transform="scale(-1 1)">' + phxWing(-3, 0, 1, 10, 'url(#f)', 'url(#g)') + '</g></svg>';
+const PHX_B = '<svg viewBox="-24 -44 48 104">' + PHX_DEFS + phxBody('url(#b)', 'url(#t)') + '</svg>';
+const FLAME_D = 'M20 1C23 11 33 17 35 30C37 44 30 58 20 58C10 58 3 47 5 34C6 26 11 21 13 15C14 21 16 25 19 26C17 17 17 9 20 1Z';
+
 /* ───────── 카드 그림 ───────── */
 export const NEW_ART = {
   cherry: {
@@ -123,6 +186,13 @@ export const NEW_ART = {
     front: svg(frame(4.5, '#7A1328', 0.9, 8, 0.7) + frame(6.8, '#C9A24A', 0.6, 6.5, 0.8)
       + '<path d="M75 31V21Q75 13 81 13Q87 13 87 21V31Z" fill="#7A1328"/><path d="M75 31V21Q75 13 81 13Q87 13 87 21V31" fill="none" stroke="url(#gGold)" stroke-width="1.2"/><path d="M81 18.5l.9 1.9 2.1.2-1.6 1.4.5 2-1.9-1.1-1.9 1.1.5-2-1.6-1.4 2.1-.2z" fill="#F2D28A"/>'),
   },
+  phoenix: {
+    back: svg(frame(4.5, 'url(#gGold)', 1.8, 7.5) + frame(8, '#F5B23A', 0.5, 5, 0.5) + phxHalo(50, 56, 21) + phxFire(131) + PHX_BIRD(1.12)
+      + PHX_EMBERS.map(([x, y, r, o], i) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + (i % 3 ? '#FFB23A' : '#FFE07A') + '" fill-opacity="' + o + '"/>').join('')
+      + drop(13.5, 15, 1.1, 'url(#gGold)') + drop(86.5, 15, 1.1, 'url(#gGold)')) + tw(1) + tw(2) + tw(3),
+    front: svg(frame(4.5, '#C8170E', 0.9, 8, 0.55) + frame(6.8, '#E8A33A', 0.6, 6.5, 0.85)
+      + plume(76.5, 31, -66, 17, 3.2, 3, 'url(#gPhF)', '#FFE7A0') + plume(76.5, 31, -38, 11, 2.6, 2, 'url(#gPhG)')),
+  },
   skull: {
     back: svg(facets(4, 4, 5, 7, 18.4, 18.86, [SK.P2, SK.V2, SK.B2, SK.V3], 0.06, 0.26) + frame(4.5, 'url(#gSkull)', 2.2, 8) + frame(8, '#FFFFFF', 0.5, 5, 0.45)
       + '<circle cx="50" cy="70" r="30" fill="#140B2E" fill-opacity=".55"/>' + skullAt(50, 70, 0.62, true)) + tw(1) + tw(2) + tw(3),
@@ -137,6 +207,10 @@ const ROSETTE_URI = uri('<svg viewBox="0 0 100 100">' + rosette(50, 50, 46, 18, 
 const SEAL_URI = uri('<svg viewBox="0 0 100 100">' + SEAL(true) + '</svg>');
 const SKULL_URI = uri('<svg viewBox="0 0 100 100">' + skullBody(true) + '</svg>');
 const CURTAIN_URI = uri(CURTAIN), CURTAIN_R_URI = uri(CURTAIN_R), ROSE_URI = uri(ROSE);
+const PHX_WL_URI = uri(PHX_WL), PHX_WR_URI = uri(PHX_WR), PHX_B_URI = uri(PHX_B);
+const FLAME_URI = uri('<svg viewBox="0 0 40 60"><path d="' + FLAME_D + '" fill="#000"/></svg>');
+const FEATHER_URI = uri('<svg viewBox="0 0 12 32"><path d="M6 0C9.6 6 11.2 13 10.2 20C9.6 25 7.9 29 6 32C4.1 29 2.4 25 1.8 20C.8 13 2.4 6 6 0Z" fill="#000"/></svg>');
+const WMINI_URI = uri('<svg viewBox="-27 -25 29 29">' + phxWing(0, 0, 0.55, 6, '#000', '#000') + '</svg>');
 
 /* ───────── 색 (카드 · 칩 · 캐릭터 테두리) ───────── */
 // 칩 표시 (18×18): 체리 한 쌍 · 판화 꽃잎 여덟 · 해골
@@ -152,6 +226,7 @@ const SYM = {
   cherry: ['nonzero', 'M1.2 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0ZM8.8 13.6a4 4 0 1 0 8 0a4 4 0 1 0-8 0ZM4.6 9.6L10 1.8 11 2.4 5.8 10.2ZM12.2 9.8L10.6 2.4 11.6 2.2 13.4 9.6ZM10.8 2.2C12.8 .4 16 .6 17.2 1.8C15.4 3.8 12.6 3.8 10.8 2.2Z', 'linear-gradient(#FF5A6E,#E0213A 60%,#9E1028)'],
   engrave: ['nonzero', petals(8, 8.6, 2.6), 'linear-gradient(135deg,#FFFFFF,#C9CED6 50%,#8E96A0)'],
   opera: ['nonzero', 'M2 17V8.5Q2 1.5 9 1.5Q16 1.5 16 8.5V17H13V9Q13 4.6 9 4.6Q5 4.6 5 9V17Z', 'linear-gradient(#FFF1C2,#E9C47A 55%,#9A6A18)'],
+  phoenix: ['nonzero', 'M9 .8C9.7 4.3 14 6.8 14 11.6C14 15 11.8 17.4 9 17.4C6.2 17.4 4 15 4 12C4 9.8 5.1 8.3 6.4 7.5C6.4 9.3 7.2 10.3 8.3 10.5C7.7 7.1 8 3.8 9 .8Z', 'linear-gradient(#FFE38A,#FF8A1F 50%,#C8170E)'],
   skull: ['evenodd', 'M9 1C4.4 1 1.6 4.4 1.6 8.4c0 2.4 1 4 2.6 5V17h9.6v-3.6c1.6-1 2.6-2.6 2.6-5C16.4 4.4 13.6 1 9 1ZM4.4 7.6L6.2 6.6 8 7.6V10L6.2 11 4.4 10ZM13.6 7.6L11.8 6.6 10 7.6V10L11.8 11 13.6 10ZM9 11.6L8 13.4H10Z', 'linear-gradient(135deg,#FFB3E2,#A66BFF 50%,#5EC8FF)'],
 };
 // 칩 다섯 단계: [바탕, 무늬, 옆면, 테두리, 안쪽 고리, 글자]
@@ -162,6 +237,8 @@ const CHIPS = {
     ['#2A2A2E', '#D9DDE2', '#141416', 'rgba(14,14,16,.7)', 'rgba(217,221,226,.6)', '#FBF6E9'], ['#8E0E24', '#FBF6E9', '#560614', 'rgba(14,14,16,.6)', 'rgba(251,246,233,.6)', '#FBF6E9'], ['#0E0E10', '#E3E7EC', '#000', 'rgba(227,231,236,.4)', '#B3122E', '#FBF6E9']],
   opera: [['#FBF4E6', '#7A1328', '#D9CCB4', 'rgba(58,6,16,.5)', 'rgba(122,19,40,.4)', '#3A0610'], ['#E9C47A', '#FFFFFF', '#B8913E', 'rgba(58,6,16,.5)', 'rgba(255,255,255,.8)', '#3A0610'],
     ['#8E1A30', '#F2D28A', '#5A0D1E', 'rgba(40,4,10,.6)', 'rgba(242,210,138,.65)', '#FFF3DA'], ['#3A0610', '#E9C47A', '#1E0207', 'rgba(233,196,122,.4)', 'rgba(233,196,122,.75)', '#FFF3DA'], ['#1A0207', '#F7CF52', '#000', '#000', '#C9182F', '#FFE9A8']],
+  phoenix: [['#FFF8EC', '#C8170E', '#E2D2B6', 'rgba(70,10,4,.45)', 'rgba(200,23,14,.4)', '#4A0A04'], ['#F5B23A', '#FFFFFF', '#B97818', 'rgba(70,10,4,.5)', 'rgba(255,255,255,.8)', '#4A0A04'],
+    ['#C8170E', '#FFD27A', '#7A0A06', 'rgba(40,4,2,.6)', 'rgba(255,210,122,.65)', '#FFF3DA'], ['#2A0604', '#FF8A1F', '#120201', 'rgba(255,138,31,.4)', 'rgba(255,190,90,.75)', '#FFE7B8'], ['#160201', '#FFB43A', '#000', '#000', '#FF5A1F', '#FFE9A8']],
   skull: [['#FFFFFF', '#A66BFF', '#D9D2EA', 'rgba(20,11,46,.45)', 'rgba(166,107,255,.5)', '#140B2E'], ['#FFB3E2', '#FFFFFF', '#D47FB4', 'rgba(20,11,46,.5)', 'rgba(255,255,255,.85)', '#140B2E'],
     ['#7A45E0', '#A6E2FF', '#4A2296', 'rgba(20,11,46,.6)', 'rgba(166,226,255,.7)', '#FFFFFF'], ['#1E1046', '#FF9ED8', '#0B0620', 'rgba(255,158,216,.4)', 'rgba(94,200,255,.7)', '#FFFFFF'], ['#0B0620', '#5EC8FF', '#000', '#000', '#FF6EC7', '#FFFFFF']],
 };
@@ -169,11 +246,13 @@ const CARD = {
   cherry: '--cf:linear-gradient(165deg,#FFFFFF,#FBF4F5);--ci:#1E1416;--cr:#D7193A;--ce:#E9A9B3;--cb:linear-gradient(155deg,#FAFBFC,#DCDFE6 52%,#B9BEC9);--cbe:#9E1028;--cbs:#8A909C',
   engrave: '--cf:linear-gradient(160deg,#FFFDF6,#F4EDDA);--ci:#0E0E10;--cr:#A3102A;--ce:#2A2A2E;--cb:radial-gradient(circle at 50% 48%,#1E1E23,#0E0E10 66%);--cbe:#C9CED6;--cbs:#050506',
   opera: '--cf:linear-gradient(160deg,#FFFDF7,#F6EEDF);--ci:#1A0E10;--cr:#B0122C;--ce:#C9A24A;--cb:linear-gradient(180deg,#4A0A18,#6E1226 50%,#3E0712);--cbe:#E9C47A;--cbs:#2A040C',
+  phoenix: '--cf:linear-gradient(160deg,#FFFDF5,#FBEEDA);--ci:#1C0B06;--cr:#C8170E;--ce:#E8A33A;--cb:radial-gradient(circle at 50% 44%,#6A1608,#3A0806 48%,#190203);--cbe:#F5B23A;--cbs:#1A0302',
   skull: '--cf:linear-gradient(165deg,#FFFFFF 40%,#F6F0FF);--ci:#1A0E3A;--cr:#D61F7A;--ce:#C59BFF;--cb:linear-gradient(160deg,#1E1046,#140B2E 55%,#0B0620);--cbe:#C59BFF;--cbs:#0B0620',
 };
 const TW = {
   engrave: [[62, 42, 10, 0, '#FFFFFF']], // 가운데 장미 무늬 위에서 반짝
   opera: [[46, 7, 8, 0, '#FFF1C2']], // 아치 꼭대기 별에서 반짝
+  phoenix: [[51, 12, 8, 0, '#FFF1B0'], [12, 25, 8, 0.8, '#FFD25A'], [80, 25, 8, 1.6, '#FFD25A']], // 볏 끝과 두 날개 끝에서 반짝
   skull: [[16, 14, 12, 0, '#FFB3E2'], [80, 22, 10, 0.7, '#A6E2FF'], [76, 80, 12, 1.4, '#D2B0FF'], [86, 12, 9, 0.4, '#FFB3E2']],
 };
 const STAR = 'polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%)';
@@ -187,6 +266,12 @@ const FRAME = {
   // 금테를 두른 버건디 벨벳 고리, 아래에 장미 한 송이
   opera: '.avf[data-set=opera]{--fw:calc(4.2px*var(--k));--fb:radial-gradient(farthest-side,#7A1328 calc(100% - var(--fw)*.68),transparent calc(100% - var(--fw)*.68 + .5px)),conic-gradient(#FFF6CF,#E9C47A 20%,#9A6A18 40%,#F2D28A 60%,#B8913E 80%,#FFF6CF);box-shadow:0 0 0 calc(.8px*var(--k)) rgba(58,6,16,.6),0 0 calc(6px*var(--k)) rgba(233,196,122,.45)}'
     + '.avf[data-set=opera]::after{left:84%;top:86%;width:calc(13px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-50%) rotate(-20deg);background:' + ROSE_URI + ' center/contain no-repeat}',
+  // 돌아가는 불꽃 고리, 양옆에 작은 날개, 머리 위에 일렁이는 불꽃 하나
+  phoenix: '.avf[data-set=phoenix]{--fw:calc(4.4px*var(--k));--fb:radial-gradient(farthest-side,#2A0604 calc(100% - var(--fw)*.66),transparent calc(100% - var(--fw)*.66 + .5px)),conic-gradient(#FFE07A,#FF8A1F 17%,#C0170E 33%,#FF5A1F 50%,#FFC23A 67%,#E8420E 83%,#FFE07A);box-shadow:0 0 calc(8px*var(--k)) calc(1.5px*var(--k)) rgba(255,106,26,.55)}.avf[data-set=phoenix]::before{animation:avfSpin 5s linear infinite}'
+    + '.avf[data-set=phoenix] b{inset:0}.avf[data-set=phoenix] b::before,.avf[data-set=phoenix] b::after{width:calc(17px*var(--k));height:calc(17px*var(--k));top:40%;background:linear-gradient(200deg,#FFF1B0,#FF9A1F 45%,#C0170E);-webkit-mask:' + WMINI_URI + ' center/contain no-repeat;mask:' + WMINI_URI + ' center/contain no-repeat}'
+    + '.avf[data-set=phoenix] b::before{left:-4%;transform:translate(-50%,-50%) rotate(-8deg)}.avf[data-set=phoenix] b::after{left:104%;transform:translate(-50%,-50%) scaleX(-1) rotate(-8deg)}'
+    + '.avf[data-set=phoenix]::after{left:50%;top:-6%;width:calc(9px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-50%);transform-origin:50% 80%;background:linear-gradient(to top,#FFE38A,#FF6A1A 55%,#C0170E);-webkit-mask:' + FLAME_URI + ' center/100% 100% no-repeat;mask:' + FLAME_URI + ' center/100% 100% no-repeat;animation:phxFl 1.3s ease-in-out infinite}'
+    + '@keyframes phxFl{0%,100%{transform:translate(-50%,-50%) scale(1,1)}50%{transform:translate(-50%,-50%) scale(.9,1.12)}}',
   // 다면체로 깎은 수정 고리, 양옆에 수정 조각
   skull: '.avf[data-set=skull]{--fw:calc(4.2px*var(--k));--fb:conic-gradient(#FFB3E2 0 45deg,#A66BFF 0 90deg,#5EC8FF 0 135deg,#FF6EC7 0 180deg,#7A45E0 0 225deg,#3A8BFF 0 270deg,#FFB3E2 0 315deg,#A66BFF 0);box-shadow:0 0 calc(8px*var(--k)) calc(1.5px*var(--k)) rgba(166,107,255,.6)}'
     + '.avf[data-set=skull]::before{animation:avfSpin 10s linear infinite}.avf[data-set=skull] b{inset:0}'
@@ -202,7 +287,7 @@ const cardCss = (id) => {
 const chipCss = (id) => CHIPS[id].map(([c, m, dd, o, r, t], i) => '.chip.ck-' + id + '.t' + i + '{--c:' + c + ';--m:' + m + ';--d:' + dd + ';--o:' + o + ';--r:' + r + ';--t:' + t + (i === 4 ? ';--p:45deg' : '') + '}').join('')
   + '.chip.chip.ck-' + id + '::before{width:18px;height:18px;opacity:1;background:' + SYM[id][2] + ';clip-path:path(' + SYM[id][0] + ',"' + SYM[id][1] + '")}.chip.chip.ck-' + id + '.n::before{opacity:.3}';
 
-export const NEW_CSS = ['cherry', 'engrave', 'opera', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
+export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'skull'].map((id) => cardCss(id) + chipCss(id) + FRAME[id]).join('')
   // 판화: 은빛이 천천히 훑고 지나가고, 뒤집거나 내려앉을 때 한 번 더
   + '.card.dk-engrave .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.22) 50%,transparent 56%);transform:translateX(-62%);animation:sheen 6s ease-in-out infinite;pointer-events:none}'
   + '.card.dk-engrave.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.4) 50%,transparent 56%);animation:sheen1 .75s ease-out 1;pointer-events:none}'
@@ -227,4 +312,23 @@ export const NEW_CSS = ['cherry', 'engrave', 'opera', 'skull'].map((id) => cardC
   + '.chip.ck-opera.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #E9C47A,0 6px 0 0 var(--d),0 6px 0 2.5px #5A3A08,0 0 10px 2px rgba(247,207,82,.45)}'
   + '.fx-curtain,.fx-curtainR{width:60px;height:140px;margin:-70px 0 0 -30px;background:' + CURTAIN_URI + ' center/100% 100% no-repeat}.fx-curtainR{background-image:' + CURTAIN_R_URI + '}'
   + '.fx-rose{width:18px;height:18px;margin:-9px 0 0 -9px;background:' + ROSE_URI + ' center/contain no-repeat}'
+  // 불사조: 금빛 불길이 훑고, 둘레가 불빛으로 빛나고, 가운데 해무리가 천천히 숨 쉰다
+  + '.card.dk-phoenix .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 41%,rgba(255,214,120,.26) 47%,rgba(255,138,40,.24) 52%,transparent 58%);transform:translateX(-62%);animation:sheen 4.6s ease-in-out infinite;pointer-events:none}'
+  + '.card.dk-phoenix.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 42%,rgba(255,226,140,.5) 49%,rgba(255,138,40,.4) 53%,transparent 58%);animation:sheen1 .75s ease-out 1;pointer-events:none}'
+  + '.card.dk-phoenix.fl .cf::before{background:#FFB45A}'
+  + '.card.dk-phoenix .cf.back{box-shadow:0 0 0 1.5px var(--cbe),0 0 12px 2px rgba(255,106,26,.5)}.card.dk-phoenix .cf.front{box-shadow:0 0 0 1.5px var(--ce),0 0 9px 1px rgba(255,138,31,.38)}'
+  + '.card.dk-phoenix.deck .back{box-shadow:0 0 0 1.5px var(--cbe),0 5px 0 0 var(--cbs),0 5px 0 1.5px var(--cbe),0 0 14px 2px rgba(255,106,26,.5)}'
+  + '.card.dk-phoenix .phg{animation:phxGlow 2.6s ease-in-out infinite}@keyframes phxGlow{0%,100%{opacity:.7}50%{opacity:1}}'
+  + '.chip.ck-phoenix.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #FFB43A,0 6px 0 0 var(--d),0 6px 0 2.5px #7A3A06,0 0 12px 3px rgba(255,106,26,.55)}'
+  // 이펙트 조각: 불사조 날개(왼쪽·오른쪽)와 몸은 어깨가 기준점 · 불꽃 · 깃털 · 재 · 불빛 빛살
+  + '.fx-phxL,.fx-phxR,.fx-phxB{background:center/100% 100% no-repeat;filter:drop-shadow(0 0 6px rgba(255,120,30,.75))}'
+  + '.fx-phxL{width:129.6px;height:148.8px;margin:-120px 0 0 -120px;transform-origin:120px 120px;background-image:' + PHX_WL_URI + '}'
+  + '.fx-phxR{width:129.6px;height:148.8px;margin:-120px 0 0 -9.6px;transform-origin:9.6px 120px;background-image:' + PHX_WR_URI + '}'
+  + '.fx-phxB{width:115.2px;height:249.6px;margin:-105.6px 0 0 -57.6px;transform-origin:57.6px 105.6px;background-image:' + PHX_B_URI + '}'
+  + '.fx-flame{width:40px;height:60px;margin:-48px 0 0 -20px;transform-origin:50% 80%;background:radial-gradient(ellipse 42% 32% at 50% 76%,#FFF8DA,rgba(255,214,90,.95) 45%,transparent 78%),linear-gradient(to top,#FFB02E,var(--c) 55%,#8A0E04);-webkit-mask:' + FLAME_URI + ' center/100% 100% no-repeat;mask:' + FLAME_URI + ' center/100% 100% no-repeat}'
+  + '.fx-feather{width:9px;height:24px;margin:-12px 0 0 -4.5px;background:linear-gradient(90deg,transparent 45%,rgba(255,240,200,.5) 48% 52%,transparent 55%),linear-gradient(var(--c) 25%,#FFD25A 90%);-webkit-mask:' + FEATHER_URI + ' center/100% 100% no-repeat;mask:' + FEATHER_URI + ' center/100% 100% no-repeat}'
+  + '.fx-ash{width:6px;height:5px;margin:-2.5px 0 0 -3px;background:var(--c);clip-path:polygon(0 35%,45% 0,100% 30%,80% 100%,15% 85%)}'
+  + '.fx-raysF{width:100px;height:100px;margin:-50px 0 0 -50px}'
+  + '.fx-raysF::before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(255,196,96,.9) 0 6deg,rgba(255,196,96,0) 8deg 15deg,rgba(255,110,40,.8) 15deg 20deg,rgba(255,110,40,0) 22deg 30deg);-webkit-mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);animation:turn 4s linear infinite}'
+  + '.fx-raysF::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,246,214,.95),rgba(255,150,60,.5) 26%,transparent 54%)}'
   + '.fx-shard{width:8px;height:16px;margin:-8px 0 0 -4px;background:linear-gradient(135deg,#fff,var(--c) 45%);clip-path:polygon(50% 0,100% 35%,65% 100%,20% 85%,0 30%)}';
