@@ -77,7 +77,8 @@ const ART = {
   hole: { back: svg(ORBITS) + '<i class="orn"></i><i class="orn o2"></i>', front: svg(ORBITS) + '<i class="orn"></i>' },
 };
 
-const cls = (deck) => 'card' + (ART[deck] ? ' sk dk-' + deck : '');
+// dressed = 그림이 있는 스킨 카드 (상점 버튼의 .sk 와 겹치지 않는 이름을 쓴다)
+const cls = (deck) => 'card' + (ART[deck] ? ' dressed dk-' + deck : '');
 const backOf = (deck) => (ART[deck] ? ART[deck].back : '');
 function frontOf(deck, c) {
   const r = rankOf(c), s = suitOf(c);
