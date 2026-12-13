@@ -2,7 +2,8 @@
 export const db = (globalThis.__db = globalThis.__db || { profiles: [], rooms: [], room_members: [], room_events: [], friends: [], gifts: [], games: [], admin_log: [], users: [], tokens: new Map(), eid: 0, gid: 0 });
 class Q {
   constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.lim = 0; this.ord = null; this.single = false; this.ret = false; }
-  select() { if (this.op !== 'select') this.ret = true; return this; }
+  // 고른 열만 돌려준다 (진짜 Supabase 처럼: 고르지 않은 열은 없다)
+  select(cols) { if (this.op !== 'select') this.ret = true; else if (typeof cols === 'string' && cols.trim() && cols.trim() !== '*') this.cols = cols.split(',').map((c) => c.trim()); return this; }
   insert(v) { this.op = 'insert'; this.v = v; return this; }
   upsert(v) { this.op = 'upsert'; this.v = v; return this; }
   update(v) { this.op = 'update'; this.v = v; return this; }
@@ -39,6 +40,7 @@ class Q {
     let rows = T.filter(hit).map((r) => JSON.parse(JSON.stringify(r)));
     if (this.ord) { const k = this.ord[0]; rows.sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * this.ord[1]); }
     if (this.lim) rows = rows.slice(0, this.lim);
+    if (this.cols) rows = rows.map((r) => Object.fromEntries(this.cols.filter((c) => c in r).map((c) => [c, r[c]])));
     return { data: this.single ? rows[0] || null : rows, error: null };
   }
 }

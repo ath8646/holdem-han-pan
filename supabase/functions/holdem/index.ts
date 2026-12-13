@@ -331,7 +331,7 @@ const since = () => new Date(dayStart(Date.now())).toISOString();
 async function byName(u: unknown) {
   const n = norm(u);
   if (!n) throw new Fail('no_user', 404);
-  const { data } = await admin.from('profiles').select('id,username,skin,gold,league,stats').eq('username', n).maybeSingle();
+  const { data } = await admin.from('profiles').select('id,username,skin,gold,gems,league,stats').eq('username', n).maybeSingle();
   if (!data) throw new Fail('no_user', 404);
   return data as { id: string; username: string; skin: string; gold: number; league: number; stats: any };
 }
