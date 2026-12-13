@@ -3,10 +3,10 @@
 import * as A from './anim.js';
 import { Snd } from './sound.js';
 
-// 칩 다섯 가지는 100 · 500 · 1천 · 5천 · 1만 · 5만 … 으로 이어지는 값에서 가장 작은 칩(UNIT)부터 다섯 개를 쓴다.
-// 리그가 바뀌면 setUnit 으로 값만 바꾼다 (브론즈: 100·500·1천·5천·1만, 실버: 500·1천·5천·1만·5만).
+// 칩 다섯 가지는 10 · 50 · 100 · 500 · 1천 · 5천 … 으로 이어지는 값에서 가장 작은 칩(UNIT)부터 다섯 개를 쓴다.
+// 리그가 바뀌면 setUnit 으로 값만 바꾼다 (브론즈: 10·50·100·500·1천, 실버: 50·100·500·1천·5천).
 const FROM1 = [100, 50, 10, 5, 1], FROM5 = [100, 20, 10, 2, 1]; // 가장 작은 칩이 1로 시작할 때 / 5로 시작할 때의 배수
-export let UNIT = 100;
+export let UNIT = 10;
 export let DENOMS = FROM1.map((k) => k * UNIT); // 큰 칩부터
 let DOWN = {}, UP = {};
 export function setUnit(u) {
@@ -14,7 +14,7 @@ export function setUnit(u) {
   UNIT = u; DENOMS = (lead === 5 ? FROM5 : FROM1).map((k) => k * u); DOWN = {}; UP = {};
   for (let i = 0; i < 4; i++) { const big = DENOMS[i], small = DENOMS[i + 1]; DOWN[big] = [small, big / small]; UP[small] = [big, big / small]; }
 }
-setUnit(100);
+setUnit(10);
 export const tierOf = (v) => 4 - DENOMS.indexOf(v); // 0 = 가장 작은 칩 … 4 = 가장 큰 칩
 // 칩 위에 적는 짧은 값: 100, 500, 1천, 5천, 1만, 10만, 100만, 1천만, 1억 …
 export function chipLabel(v) {

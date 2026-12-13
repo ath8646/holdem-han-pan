@@ -7,7 +7,7 @@ import { LEAGUES, leagueAt } from './leagues.js';
 
 const L0 = LEAGUES[0];
 // 기본값은 브론즈 리그. 가장 작은 칩 100, 블라인드 100/200.
-export const RULES = { size: 6, sb: L0.sb, bb: L0.bb, unit: L0.unit, minBuy: L0.minBuy, maxBuy: L0.maxBuy, botBuy: L0.botBuy, turnMs: 25000, startGold: 100000, freeGold: 40000 };
+export const RULES = { size: 6, sb: L0.sb, bb: L0.bb, unit: L0.unit, minBuy: L0.minBuy, maxBuy: L0.maxBuy, botBuy: L0.botBuy, turnMs: 25000, startGold: 10000, freeGold: 500, freeMax: 3 };
 
 // cfg.league 를 주면 그 리그의 칩 값·바이인으로 테이블을 만든다.
 export function createRoom(id, cfg) {
@@ -78,6 +78,8 @@ const BOT_SETS = [
   { p: 0.5, w: [2, 3, 4, 3, 1.2] },
   { p: 0.6, w: [1, 2, 3, 4, 3, 1] },
   { p: 0.7, w: [1, 1, 2, 3, 4, 3, 1.2] },
+  { p: 0.8, w: [0.5, 1, 1, 2, 3, 4, 2.5] },
+  { p: 0.9, w: [0.3, 0.6, 1, 1.5, 2.5, 4, 3.5] },
 ];
 export function botSet(league, rng) {
   const b = BOT_SETS[Math.max(0, Math.min(BOT_SETS.length - 1, Number(league) | 0))];

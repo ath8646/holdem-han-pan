@@ -34,6 +34,7 @@ function shake(node) {
 const ERR = {
   gold: '골드가 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '지금은 바꿀 수 없어요. 이 판이 끝나면 다시 해 주세요', busy: '테이블이 바빠요. 한 번 더 눌러 주세요',
   league_locked: '아직 열리지 않은 리그예요', in_room: '테이블에서 일어난 뒤에 할 수 있어요',
+  free_limit: '오늘 받을 수 있는 무료 골드를 다 받았어요. 내일 다시 받을 수 있어요', not_broke: '골드가 다 떨어졌을 때만 받을 수 있어요', seated: '테이블에서 일어난 뒤에 받을 수 있어요',
   no_room: '그 방을 찾지 못했어요. 코드를 다시 확인해 주세요', room_full: '방이 꽉 찼어요. 자리가 나면 다시 해 주세요', not_friend: '친구가 된 뒤에 할 수 있어요',
   no_user: '그 아이디를 찾지 못했어요. 다시 확인해 주세요', self: '내 아이디예요. 다른 아이디를 적어 주세요', already: '이미 친구이거나 요청을 보낸 아이디예요', friends_full: '친구는 50명까지 둘 수 있어요', no_request: '받은 요청이 없어요',
   cap_send: '오늘 보낼 수 있는 선물을 다 보냈어요. 내일 다시 보내 주세요', cap_recv: '친구가 오늘 받을 수 있는 선물을 다 받았어요', keep: '선물하고 나서도 골드 ' + fmt(GIFT.keep) + '은 남아야 해요', bad_amount: '쓸 수 없는 금액이에요',
@@ -84,9 +85,12 @@ function renderHome(msg) {
   $('#hRank').innerHTML = (me.role === 'admin' ? '관리자 ' : me.rank ? (me.rank === 1 ? CROWN_ICON : '') + fmt(me.rank) + '위 ' : '') + '<small>보기</small>';
   if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = '랭킹 1등이에요. 왕관 세트를 받았어요'; } // 1등이 되면 한 번 알려 준다
   if (!me.champ) S.champSeen = false;
+  // 무료 골드: 골드가 다 떨어졌을 때 하루 3번까지 (남은 번을 함께 적는다)
+  const left = Number.isFinite(me.free) ? me.free : RULES.freeMax;
   show($('#btnFree'), broke);
-  $('#btnFree').textContent = '무료 골드 ' + fmt(RULES.freeGold) + ' 받기';
-  $('#homeSay').textContent = S.msg || (broke ? '골드가 거의 다 떨어졌어요' : lg.name + ' 리그에서 한 판 할까요?');
+  $('#btnFree').disabled = left <= 0;
+  $('#btnFree').textContent = left > 0 ? '무료 골드 ' + fmt(RULES.freeGold) + ' 받기 · 오늘 ' + left + '번 남음' : '무료 골드는 내일 다시 받을 수 있어요';
+  $('#homeSay').textContent = S.msg || (broke ? (left > 0 ? '골드가 다 떨어졌어요' : '오늘 받을 무료 골드를 다 받았어요') : lg.name + ' 리그에서 한 판 할까요?');
   $('#homeCtx').textContent = (online() ? me.name + ' 님' : '혼자 하는 연습') + ' · 블라인드 ' + fmt(lg.sb) + '/' + fmt(lg.bb);
   $('#nameNow').textContent = '아이디 ' + me.name;
   show($('#optAcct'), online()); show($('#optAdmin'), me.role === 'admin');
@@ -827,7 +831,7 @@ async function onEnd() {
   const s = T.seats[T.me];
   if (!s || S.leaving) return;
   if (s.stack > 0 && !S.wantX) return;
-  if (s.stack <= 0 && conn.me.gold < xMin()) { TB.say('칩과 골드가 다 떨어졌어요'); await A.wait(1200); leave(conn.me.gold < LEAGUES[0].minBuy ? '골드가 다 떨어졌어요. 무료 골드를 받아 주세요' : '이 리그에 다시 앉기에는 골드가 모자라요'); return; }
+  if (s.stack <= 0 && conn.me.gold < xMin()) { TB.say('칩과 골드가 다 떨어졌어요'); await A.wait(1200); leave(conn.me.gold < LEAGUES[0].minBuy ? (conn.me.free > 0 ? '골드가 다 떨어졌어요. 무료 골드를 받아 주세요' : '골드가 다 떨어졌어요. 무료 골드는 내일 다시 받을 수 있어요') : '이 리그에 다시 앉기에는 골드가 모자라요'); return; }
   S.wantX = false;
   $('#btnX').setAttribute('aria-pressed', 'false');
   X.waitText = '칩을 바꾸고 있어요';
@@ -908,7 +912,7 @@ function bind() {
   open('#btnGuide2', () => openSheet('shGuide'));
   tap('#scrim', () => closeSheet());
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => closeSheet());
-  tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome('골드를 채웠어요. 한 판 할까요?'); } catch (e) { renderHome('연결이 고르지 않아요. 한 번 더 눌러 주세요'); } });
+  tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome('골드 ' + fmt(RULES.freeGold) + '을 받았어요. 한 판 할까요?'); } catch (e) { renderHome(ERR[e.code] || '연결이 고르지 않아요. 한 번 더 눌러 주세요'); } });
   for (const seg of document.querySelectorAll('.seg[data-set]')) seg.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;

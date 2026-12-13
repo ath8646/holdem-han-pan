@@ -43,6 +43,7 @@ export function createOnline(cfg, opt) {
     me.name = p.name; me.gold = p.gold; me.league = p.league || 0; me.role = p.role || 'player';
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
+    me.free = Number.isFinite(p.free) ? p.free : 3; // 오늘 남은 무료 골드
   };
   const persist = () => { if (uid) save(keyMe(uid), { me, paint }); };
   const fresh = (p) => { setMe(p); persist(); }; // 서버에서 막 받은 내 정보
@@ -188,7 +189,9 @@ export function createOnline(cfg, opt) {
       if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; }
       return { gold: me.gold };
     },
-    async free() { me.gold = (await call('free')).gold; return me.gold; },
+    async free() {
+      try { const r = await call('free'); me.gold = r.gold; me.free = r.free; persist(); return me.gold; } catch (e) { if (e.code === 'free_limit') me.free = 0; throw e; }
+    },
     // kind: 'skin'(캐릭터) 또는 'deck'(카드 스킨)
     async buy(kind, id) { await profiled('buy', { kind, id }); },
     async wear(kind, id) { await profiled('wear', { kind, id }); },

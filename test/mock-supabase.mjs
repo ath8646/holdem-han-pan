@@ -23,7 +23,7 @@ class Q {
       let v = JSON.parse(JSON.stringify(this.v));
       if (this.t === 'profiles' && T.some((r) => r.username === v.username)) return { data: null, error: { message: 'duplicate' } };
       if (this.t === 'room_members') { if (T.some((r) => r.room_id === v.room_id && r.user_id === v.user_id)) return { data: null, error: this.op === 'upsert' ? null : { message: 'dup' } }; }
-      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 100000, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true }, v); }
+      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 10000, free_day: null, free_n: 0, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true }, v); }
       if (this.t === 'rooms') { if (v.code && T.some((r) => r.code === v.code)) return { data: null, error: { code: '23505', message: 'duplicate code' } }; v.updated_at = new Date().toISOString(); }
       if (this.t === 'friends') { if (!(v.a < v.b) || T.some((r) => r.a === v.a && r.b === v.b)) return { data: null, error: { code: '23505', message: 'dup' } }; }
       T.push(v);
@@ -79,13 +79,19 @@ export function createClient() {
         return { data: p.gold, error: null };
       }
       const prof = (id) => db.profiles.find((r) => r.id === id);
-      const game = (uid, g) => { if (g && g.hands > 0) db.games.push({ id: ++db.gid, user_id: uid, league: Math.max(0, Math.min(5, g.league | 0)), friends: !!g.friends, started_at: new Date(g.at || Date.now()).toISOString(), ended_at: new Date(Date.now() + (db.gid % 1000) / 1000).toISOString(), hands: g.hands, wins: g.wins | 0, net: g.net | 0, big: g.big | 0, best_name: g.bestName || '' }); };
+      const game = (uid, g) => { if (g && g.hands > 0) db.games.push({ id: ++db.gid, user_id: uid, league: Math.max(0, Math.min(7, g.league | 0)), friends: !!g.friends, started_at: new Date(g.at || Date.now()).toISOString(), ended_at: new Date(Date.now() + (db.gid % 1000) / 1000).toISOString(), hands: g.hands, wins: g.wins | 0, net: g.net | 0, big: g.big | 0, best_name: g.bestName || '' }); };
       // 아래 함수들은 supabase/migrations 의 같은 이름 함수와 같은 순서로 확인한다 (진짜 SQL 은 test/sql.test.mjs 가 시험한다)
       if (fn === 'holdem_buy_deck') {
         const p = prof(a.p_uid);
         if (!p || a.p_price < 0 || p.gold < a.p_price || p.decks.includes(a.p_deck)) return { data: null, error: null };
         p.gold -= a.p_price; p.decks.push(a.p_deck); p.deck = a.p_deck;
         return { data: p.gold, error: null };
+      }
+      if (fn === 'holdem_free') { // supabase/migrations 의 holdem_free 와 같은 셈 (진짜 SQL 은 test/sql.test.mjs 가 시험한다)
+        const p = prof(a.p_uid); if (!p) return { data: { ok: false, gold: 0, used: 0 }, error: null };
+        const today = p.free_day === a.p_day;
+        if (p.gold < a.p_below && (!today || p.free_n < a.p_max)) { p.gold += Math.max(0, a.p_amount || 0); p.free_n = today ? p.free_n + 1 : 1; p.free_day = a.p_day; return { data: { ok: true, gold: p.gold, used: p.free_n }, error: null }; }
+        return { data: { ok: false, gold: p.gold, used: today ? p.free_n : 0 }, error: null };
       }
       if (fn === 'holdem_settle') { const p = prof(a.p_uid); if (!p) return { data: null, error: null }; p.gold += Math.max(0, a.p_amount || 0); game(a.p_uid, a.p_game); return { data: p.gold, error: null }; }
       if (fn === 'holdem_rename') {

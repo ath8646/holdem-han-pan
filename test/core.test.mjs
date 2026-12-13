@@ -241,13 +241,16 @@ const deckFor = (pops) => C(pops).reverse();
 
 // 6. 리그: 칩 값·바이인이 리그마다 커지고, AI 는 리그가 올라가도 조금씩만 나아진다
 {
-  assert.deepEqual(LEAGUES.map((l) => l.unit), [100, 500, 1000, 5000, 10000, 50000]);
-  assert.deepEqual([R.RULES.unit, R.RULES.sb, R.RULES.bb, R.RULES.minBuy, R.RULES.maxBuy], [100, 100, 200, 8000, 20000]);
+  assert.deepEqual(LEAGUES.map((l) => l.unit), [10, 50, 100, 500, 1000, 5000, 10000, 50000]);
+  assert.deepEqual(LEAGUES.map((l) => l.name).slice(-3), ['마스터', '그랜드마스터', '챌린저'], '마스터 위에 두 리그');
+  assert.deepEqual([R.RULES.unit, R.RULES.sb, R.RULES.bb, R.RULES.minBuy, R.RULES.maxBuy], [10, 10, 20, 500, 2000]);
+  assert.deepEqual([R.RULES.startGold, R.RULES.freeGold, R.RULES.freeMax], [10000, 500, 3]);
+  assert.ok(R.RULES.freeGold >= LEAGUES[0].minBuy, '무료 골드 한 번이면 브론즈에 앉을 수 있다');
   LEAGUES.forEach((l, i) => {
     assert.ok(l.minBuy % l.unit === 0 && l.maxBuy % l.unit === 0 && l.maxBuy > l.minBuy);
     if (i) { assert.ok(l.maxBuy / l.bb > LEAGUES[i - 1].maxBuy / LEAGUES[i - 1].bb, '위 리그일수록 블라인드 대비로도 더 많이 가져간다'); assert.ok(l.entry > LEAGUES[i - 1].maxBuy); assert.ok(l.bot.noise < LEAGUES[i - 1].bot.noise); }
   });
-  assert.deepEqual([rankFor(0, 0), rankFor(299999, 0), rankFor(300000, 0), rankFor(5e9, 0), rankFor(0, 3)], [0, 0, 1, 5, 3], '골드로 열리고, 열린 리그는 닫히지 않는다');
+  assert.deepEqual([rankFor(0, 0), rankFor(29999, 0), rankFor(30000, 0), rankFor(29999999, 0), rankFor(5e9, 0), rankFor(0, 3)], [0, 0, 1, 6, 7, 3], '골드로 열리고, 열린 리그는 닫히지 않는다');
   assert.ok(LEAGUES.every((l, i) => !i || l.unit / LEAGUES[i - 1].unit <= 5), '리그 사이에 칩 값이 다섯 배 넘게 뛰지 않는다');
   // AI 세기는 구조로 정한다: 위 리그일수록 엉뚱한 수(noise)가 줄고, 막 따라가거나 막 지르는 성향(bear·fire)의 비중이 줄고, 계산이 꼼꼼해진다
   const weak = (l) => (l.bot.w[3] + l.bot.w[4]) / l.bot.w.reduce((a, b) => a + b, 0);
@@ -352,7 +355,7 @@ const deckFor = (pops) => C(pops).reverse();
   assert.ok(sets.classic / total > 0.7 && sets.classic / total < 0.9, '브론즈의 AI 는 다섯에 하나쯤 세트를 낀다: ' + JSON.stringify(sets));
   assert.ok(Object.keys(sets).every((id) => ['classic', 'crane', 'frost'].includes(id)), '브론즈에서는 종이학·눈꽃만: ' + JSON.stringify(sets));
   // 리그가 높을수록 자주 끼고, 그 리그에서 살 만한 세트만 낀다. 막 손이 닿은 가장 비싼 세트는 드물다.
-  const cap = ['frost', 'firefly', 'bolt', 'gear', 'najeon', 'hole'];
+  const cap = ['frost', 'firefly', 'bolt', 'gear', 'najeon', 'hole', 'hole', 'hole'];
   let prev = 0;
   for (let lg = 0; lg < LEAGUES.length; lg++) {
     const cnt = {}, N = 4000;

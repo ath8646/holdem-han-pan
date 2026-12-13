@@ -35,7 +35,7 @@ for (const [i, u] of U.entries()) {
 }
 const gold = (i) => one('select gold from public.profiles where id = $1', [U[i]]).then(Number);
 const p0 = (await q('select skin, skins, gold, league, role, deck, decks, settings from public.profiles where id = $1', [U[0]]))[0];
-assert.deepEqual([p0.skin, p0.skins, Number(p0.gold), p0.league, p0.role, p0.deck, p0.decks, p0.settings.league], ['potato', ['potato'], 100000, 0, 'player', 'classic', ['classic'], 0]);
+assert.deepEqual([p0.skin, p0.skins, Number(p0.gold), p0.league, p0.role, p0.deck, p0.decks, p0.settings.league], ['potato', ['potato'], 10000, 0, 'player', 'classic', ['classic'], 0]);
 await db.query('update public.profiles set gold = 50000'); // 아래 계산은 골드 50,000 에서 시작한다
 
 // 1) 서버(service role)가 아니면 함수를 못 쓴다: 권한이 없고, 권한이 있어도 함수 안에서 거절한다
@@ -151,7 +151,7 @@ assert.deepEqual([games[0].user_id, games[0].league, games[0].friends, games[0].
 assert.equal(new Date(games[0].started_at).getTime(), 1765600000000);
 assert.equal(Number(await one(`select public.holdem_settle('${U[3]}', 2500, '{"league":9,"hands":3,"net":700}')`)), (await gold(3)));
 games = await q('select user_id, league, hands, net from public.games order by id');
-assert.deepEqual(games.map((g) => [g.user_id, g.league, g.hands, Number(g.net)]), [[U[2], 2, 12, -1500], [U[3], 5, 3, 700]], '리그 번호는 0~5 로 자른다');
+assert.deepEqual(games.map((g) => [g.user_id, g.league, g.hands, Number(g.net)]), [[U[2], 2, 12, -1500], [U[3], 7, 3, 700]], '리그 번호는 0~7 로 자른다');
 await as('authenticated', U[2]);
 assert.equal((await q('select * from public.games')).length, 1, '내 기록만 보인다');
 await as('postgres');
@@ -232,5 +232,25 @@ const r1 = await one('select public.holdem_ranking(null, 1)');
 assert.deepEqual([r1.top.length, r1.top[0].id, r1.me], [1, U[2], null], '1등 한 명만 묻기');
 await as('postgres');
 console.log('  ok 랭킹: 관리자 빼고 · 테이블의 칩도 골드로 · 같으면 먼저 가입한 순');
+// 13) 무료 골드: 골드가 기준(브론즈 최소 칩)보다 적을 때만, 하루(p_day) 3번까지. 서버만 부른다. / 리그 번호는 0~7.
+await as('postgres');
+await db.query('update public.profiles set gold = 30, free_day = null, free_n = 0 where id = $1', [U[3]]);
+await as('authenticated', U[3]);
+await fails(`select public.holdem_free('${U[3]}', 500, 500, 3, '2026-12-13')`, /permission denied/);
+await as('service_role');
+const freeOn = (day) => one(`select public.holdem_free('${U[3]}', 500, 500, 3, '${day}')`);
+const broke = async () => { await as('postgres'); await db.query('update public.profiles set gold = 0 where id = $1', [U[3]]); await as('service_role'); };
+assert.deepEqual(await freeOn('2026-12-13'), { ok: true, gold: 530, used: 1 });
+assert.deepEqual(await freeOn('2026-12-13'), { ok: false, gold: 530, used: 1 }, '골드가 있으면 못 받는다');
+for (const n of [2, 3]) { await broke(); assert.deepEqual(await freeOn('2026-12-13'), { ok: true, gold: 500, used: n }); }
+await broke();
+assert.deepEqual(await freeOn('2026-12-13'), { ok: false, gold: 0, used: 3 }, '하루 3번까지');
+assert.deepEqual(await freeOn('2026-12-14'), { ok: true, gold: 500, used: 1 }, '다음 날에는 다시 받는다');
+await as('postgres');
+await fails(`select public.holdem_free('${U[3]}', 500, 500, 3, '2026-12-15')`, /forbidden/);
+await fails(`update public.profiles set league = 8 where id = '${U[3]}'`, /check/);
+await db.query(`update public.profiles set league = 7 where id = '${U[3]}'`);
+assert.equal(await one("select column_default from information_schema.columns where table_name = 'profiles' and column_name = 'gold'"), '10000');
+console.log('  ok 무료 골드: 모자랄 때만 · 하루 3번 · 날이 바뀌면 다시 · 서버만 / 리그 0~7 / 처음 골드 1만');
 console.log('DB 시험 통과');
 await db.close();

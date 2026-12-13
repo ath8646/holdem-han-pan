@@ -31,7 +31,7 @@ const LAY = {
 };
 
 export const T = {
-  n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 100, bb: 200, unit: 100, minBuy: 8000, maxBuy: 20000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
+  n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', skin: 'potato', deck: 'classic', timed: false,
   ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null,
 };

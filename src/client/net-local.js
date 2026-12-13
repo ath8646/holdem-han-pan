@@ -9,13 +9,13 @@ import { GIFT, newCode, dayStart } from '../core/social.js';
 const KEY = 'holdem-han-pan:v2';
 export const NAMES = ['민트초코', '새벽두시', '감자튀김', '주말농부', '달빛산책', '고양이발', '라면물', '솔방울', '비오는날', '늦잠꾸러기', '파란대문', '옥상정원', '두부한모', '귤껍질', '버스정류장', '모닥불', '겨울바다', '자전거', '호두과자', '종이비행기'];
 const SAMPLE = () => [
-  { name: '하늘', skin: 'cat', set: 'crane', state: 'friend', league: 1, stats: { hands: 412, wins: 131, big: 96000, bestName: '풀하우스' } },
-  { name: '준이', skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 4150000, bestName: '스트레이트 플러시' } },
-  { name: '소라', skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 14200, bestName: '투페어' } },
+  { name: '하늘', skin: 'cat', set: 'crane', state: 'friend', league: 1, stats: { hands: 412, wins: 131, big: 9600, bestName: '풀하우스' } },
+  { name: '준이', skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 415000, bestName: '스트레이트 플러시' } },
+  { name: '소라', skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 1420, bestName: '투페어' } },
 ];
 // 연습 모드의 예시 랭킹 (진짜 랭킹은 온라인에서): 나는 이 사람들 사이에 골드대로 끼어든다
-const RANKS = [['왕관수집가', 'robot', 920000000], ['새벽두시', 'ghost', 310000000], ['준이', 'penguin', 86000000], ['모닥불', 'panda', 31500000], ['겨울바다', 'fox', 9400000],
-  ['하늘', 'cat', 2450000], ['솔방울', 'frog', 980000], ['두부한모', 'bear', 412000], ['라면물', 'chick', 158000], ['소라', 'rabbit', 64000]];
+const RANKS = [['왕관수집가', 'robot', 92000000], ['새벽두시', 'ghost', 31000000], ['준이', 'penguin', 8600000], ['모닥불', 'panda', 3150000], ['겨울바다', 'fox', 940000],
+  ['하늘', 'cat', 245000], ['솔방울', 'frog', 98000], ['두부한모', 'bear', 41200], ['라면물', 'chick', 15800], ['소라', 'rabbit', 6400]];
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
 const fresh = () => ({ name: '나', gold: R.RULES.startGold, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
@@ -23,15 +23,18 @@ const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.
 
 // 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
 function restore(d, s) {
-  if (!s || s.v !== 2) return d;
+  if (!s || (s.v !== 2 && s.v !== 3)) return d;
+  const k = s.v === 2 ? 10 : 1; // 저장 형식 2 는 골드 단위가 10배 컸다 (0 하나를 뺀다)
   Object.assign(d.stats, s.stats); Object.assign(d.settings, s.settings);
-  d.gold = Math.max(0, Math.round(Number(s.gold) || 0) + Math.round(Number(s.chips) || 0));
+  d.stats.big = Math.floor((Number(d.stats.big) || 0) / k);
+  d.gold = Math.max(0, Math.floor((Math.round(Number(s.gold) || 0) + Math.round(Number(s.chips) || 0)) / k));
   if (typeof s.name === 'string' && s.name) d.name = s.name.slice(0, 16);
   if (owns(SKINS, s.skins, s.skin)) { d.skins = s.skins; d.skin = s.skin; }
   if (owns(DECKS, s.decks, s.deck)) { d.decks = s.decks; d.deck = s.deck; }
   if (Array.isArray(s.friends)) d.friends = s.friends;
-  if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50);
-  d.giftDay = s.giftDay || 0; d.giftSent = s.giftSent || 0;
+  if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50).map((g) => (k === 1 ? g : { ...g, net: Math.trunc((Number(g.net) || 0) / k) }));
+  d.giftDay = s.giftDay || 0; d.giftSent = Math.floor((s.giftSent || 0) / k);
+  d.freeDay = s.freeDay || 0; d.freeN = s.freeN || 0;
   d.league = rankFor(d.gold, s.league);
   return d;
 }
@@ -44,12 +47,15 @@ export function createLocal(opt) {
   const me = opt.snap && opt.snap.v === 2 ? restore(fresh(), opt.snap) : load();
   const subs = [];
   let room = null, busy = false, token = 0;
-  const pack = () => ({ v: 2, name: me.name, gold: me.gold, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent });
+  const pack = () => ({ v: 3, name: me.name, gold: me.gold, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
   const rank = () => { me.league = rankFor(me.gold, me.league); };
   const emit = (ev) => { if (ev && ev.length) { const m = R.mask(ev, 0, 'me'); for (const f of subs) f(m); } };
   const name = (rm) => { const used = rm.seats.filter(Boolean).map((s) => s.name); const free = NAMES.filter((n) => !used.includes(n)); return free[Math.floor(rng() * free.length)]; };
   const roll = () => { const d = dayStart(Date.now()); if (me.giftDay !== d) { me.giftDay = d; me.giftSent = 0; } };
+  const freeRoll = () => { const d = dayStart(Date.now()); if (me.freeDay !== d) { me.freeDay = d; me.freeN = 0; } };
+  if (!Number.isFinite(me.freeN)) { me.freeDay = 0; me.freeN = 0; }
+  Object.defineProperty(me, 'free', { get: () => Math.max(0, R.RULES.freeMax - (me.freeDay === dayStart(Date.now()) ? me.freeN : 0)), configurable: true }); // 오늘 남은 무료 골드
   const friend = (n) => me.friends.find((f) => f.name === n);
   const tally = (sm) => {
     const st = me.stats;
@@ -149,7 +155,15 @@ export function createLocal(opt) {
       save();
       return { gold: me.gold };
     },
-    async free() { if (!room && me.gold < LEAGUES[0].minBuy) { me.gold = R.RULES.freeGold; save(); } return me.gold; },
+    // 칩과 골드가 다 떨어졌을 때(가장 낮은 리그에도 못 앉을 만큼), 앉아 있지 않으면 하루(한국 시간) 3번까지 500 골드
+    async free() {
+      if (room) throw fail('seated');
+      freeRoll();
+      if (me.gold >= LEAGUES[0].minBuy) throw fail('not_broke');
+      if (me.freeN >= R.RULES.freeMax) throw fail('free_limit');
+      me.freeN++; me.gold += R.RULES.freeGold; save();
+      return me.gold;
+    },
     // kind: 'skin'(캐릭터) 또는 'deck'(카드 스킨)
     async buy(kind, id) {
       const list = kind === 'deck' ? DECKS : SKINS, own = kind === 'deck' ? me.decks : me.skins, s = list.find((x) => x.id === id);

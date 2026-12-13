@@ -5,6 +5,10 @@ import { LEAGUES } from '../core/leagues.js';
 const W = 'rgba(255,255,255,';
 const LIGHT = (a) => 'radial-gradient(ellipse 75% 60% at 50% 42%,' + W + a + '),transparent 72%)'; // 가운데를 살짝 밝힌다
 const WEDGE = W + '.085)';
+// 챌린저 펠트의 별: 자리를 정해 둔 작은 빛 점들 (크기와 밝기를 섞는다)
+const STARS = [[8, 18, 1.2, .9], [17, 72, 1, .7], [24, 34, 1.4, .8], [31, 86, 1, .6], [39, 12, 1, .7], [46, 63, 1.3, .85], [55, 26, 1, .6], [61, 80, 1.2, .75],
+  [68, 44, 1, .65], [74, 14, 1.4, .9], [82, 66, 1, .7], [89, 30, 1.2, .8], [93, 84, 1, .6], [13, 50, 1, .55], [50, 46, .9, .5], [78, 90, 1, .55]]
+  .map(([x, y, r, a]) => 'radial-gradient(circle at ' + x + '% ' + y + '%,rgba(255,255,255,' + a + ') 0 ' + r + 'px,transparent ' + (r + 1.2) + 'px),').join('');
 // tex: 펠트 무늬 · ls1·ls2: 안쪽 선 두 줄의 모양 · stud: 레일에 박힌 징의 색(없으면 transparent)
 export const THEMES = [
   // 브론즈: 초록 펠트 + 나무 레일. 무늬 없이 깔끔하게.
@@ -25,9 +29,15 @@ export const THEMES = [
   // 마스터: 검은 펠트 가운데에서 퍼지는 금빛 햇살 + 금 레일과 검은 징, 금선 두 줄
   { felt: '#18181B', on: '#FFFFFF', rail: '#D4AF37', hi: '#F5E6A6', line: 'rgba(212,175,55,.6)', line2: 'rgba(212,175,55,.32)', ls1: 'solid', ls2: 'solid', mark: 'rgba(212,175,55,.3)', chip: '#E2C254', stud: 'rgba(24,24,27,.75)',
     tex: 'radial-gradient(ellipse 85% 75% at 50% 50%,transparent 22%,#18181B 80%),repeating-conic-gradient(from 0deg at 50% 50%,rgba(212,175,55,.14) 0 1.5deg,transparent 1.5deg 12deg)' },
+  // 그랜드마스터: 깊은 석류빛 펠트에 가운데서 번지는 물결 같은 동심원 + 로즈골드 레일과 루비빛 징, 장밋빛 선은 실선과 점선
+  { felt: '#4A0E1E', on: '#FFFFFF', rail: '#C98B7B', hi: '#F6D3C8', line: 'rgba(246,190,180,.5)', line2: 'rgba(246,190,180,.26)', ls1: 'solid', ls2: 'dashed', mark: 'rgba(246,190,180,.32)', chip: '#FF9DB0', stud: '#8E1230',
+    tex: 'radial-gradient(ellipse 85% 75% at 50% 50%,transparent 30%,rgba(30,4,12,.55) 85%),repeating-radial-gradient(ellipse at 50% 50%,rgba(255,190,200,.075) 0 1px,transparent 1px 15px),' + LIGHT('.07') },
+  // 챌린저: 별이 뿌려진 한밤의 펠트에 오로라가 비스듬히 흐르고 + 은하빛 레일과 흰 징, 하늘빛 실선과 보랏빛 점선
+  { felt: '#0B1233', on: '#FFFFFF', rail: '#9FB3FF', hi: '#E8EDFF', line: 'rgba(150,230,255,.5)', line2: 'rgba(190,160,255,.34)', ls1: 'solid', ls2: 'dotted', mark: 'rgba(160,220,255,.32)', chip: '#7CF2FF', stud: '#FFFFFF',
+    tex: STARS + 'linear-gradient(160deg,transparent 28%,rgba(80,255,210,.1) 44%,rgba(150,110,255,.12) 58%,transparent 74%),' + LIGHT('.06') },
 ];
 
-// 가운데 문양 (선으로만 그린다): 갈매기 하나 → 원 안의 둘 → 두 겹 원 안의 셋 → 나침반 별 → 육각 안의 보석 → 월계수를 두른 왕관
+// 가운데 문양 (선으로만 그린다): 갈매기 하나 → 원 안의 둘 → 두 겹 원 안의 셋 → 나침반 별 → 육각 안의 보석 → 월계수를 두른 왕관 → 날개 달린 왕관 → 별이 뜬 트로피
 const TICKS = Array.from({ length: 8 }, (_, i) => '<path transform="rotate(' + i * 45 + ' 32 32)" d="M32 3v5"/>').join('');
 const MARKS = [
   '<path d="M17 41l15-15 15 15"/>',
@@ -36,6 +46,8 @@ const MARKS = [
   '<circle cx="32" cy="32" r="24"/>' + TICKS + '<path d="M32 13l4.800 14.200L51 32l-14.200 4.800L32 51l-4.800-14.200L13 32l14.200-4.800z"/>',
   '<path d="M32 2l26 15v30L32 62 6 47V17z"/><path d="M22 21h20l8 9-18 22-18-22z"/><path d="M14 30h36M27 21l-4 9 9 22 9-22-4-9"/>',
   '<path d="M17 43l-3-19 11 8 7-13 7 13 11-8-3 19z"/><path d="M18 49h28"/><path d="M9 18C4 33 10 50 25 59M55 18c5 15-1 32-16 41"/><path d="M7 30l6 1M9 41l6-1M15 51l5-3M57 30l-6 1M55 41l-6-1M49 51l-5-3"/><circle cx="32" cy="9" r="1.600" fill="currentColor"/>',
+  '<path d="M21 44l-2-17 8 7 5-12 5 12 8-7-2 17z"/><path d="M21 50h22"/><path d="M17 37C10 35 6 30 4 23M17 42C9 42 4 38 1 32M18 47C11 49 6 47 2 42M47 37c7-2 11-7 13-14M47 42c8 0 13-4 16-10M46 47c7 2 12 0 16-5"/><circle cx="32" cy="15" r="1.600" fill="currentColor"/>',
+  '<path d="M22 14h20v9c0 8-4 14-10 14s-10-6-10-14z"/><path d="M22 17h-6c0 7 3 11 7 12M42 17h6c0 7-3 11-7 12"/><path d="M32 37v7M26 52h12M28 44h8v8"/><path d="M32 3l1.700 3.500 3.800.500-2.800 2.700.700 3.800-3.400-1.800-3.400 1.800.700-3.800-2.800-2.700 3.800-.500z"/><path d="M9 25l5 1M55 25l-5 1M10 37l5-1M54 37l-5-1"/>',
 ];
 export const mark = (i) => '<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round">' + (MARKS[i] || MARKS[0]) + '</svg>';
 // 목록에 쓰는 작은 테이블 표시 (펠트 색 원 + 레일 색 테두리)

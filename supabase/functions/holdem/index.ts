@@ -62,7 +62,7 @@ async function champion() {
 }
 
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,stats,settings,skin,skins,deck,decks,league,role,reset_at,crown').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,stats,settings,skin,skins,deck,decks,league,role,reset_at,crown,free_day,free_n').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
   const rank = rankFor(Number(data.gold), data.league);
@@ -73,6 +73,9 @@ async function profileOf(uid: string) {
 // 지금 끼는 세트: 관리자는 고른 그대로(왕관도), 랭킹 1등은 왕관(꺼 두지 않았으면), 그 밖에는 고른 세트 (왕관은 1등만)
 const deckIn = (p: any) => (p.role === 'admin' ? p.deck || 'classic' : p.champ && p.crown !== false ? CROWN : p.deck && p.deck !== CROWN ? p.deck : 'classic');
 const ALL_SKINS = SKINS.map((x) => x.id), ALL_DECKS = DECKS.map((x) => x.id);
+// 무료 골드는 한국 시간으로 하루에 정해진 번만 받는다: 오늘 날짜(YYYY-MM-DD)와 오늘 남은 번
+const kstDay = () => new Date(dayStart(Date.now()) + 9 * 3600000).toISOString().slice(0, 10);
+const freeLeft = (p: any) => Math.max(0, R.RULES.freeMax - (p.free_day === kstDay() ? Number(p.free_n) || 0 : 0));
 // 관리자는 캐릭터와 세트를 모두 가진 것으로 친다. 왕관은 지금 1등에게만 있다.
 const pub = (p: any) => {
   const boss = p.role === 'admin';
@@ -80,7 +83,7 @@ const pub = (p: any) => {
     name: p.nickname, gold: Number(p.gold), league: p.league || 0, role: boss ? 'admin' : 'player', stats: p.stats, settings: p.settings,
     skin: p.skin || 'potato', skins: boss ? ALL_SKINS : p.skins || ['potato'],
     deck: deckIn(p), decks: boss ? ALL_DECKS : (p.decks || ['classic']).filter((d: string) => d !== CROWN).concat(p.champ ? [CROWN] : []),
-    champ: !!p.champ, rank: p.rank ?? null,
+    champ: !!p.champ, rank: p.rank ?? null, free: freeLeft(p),
   };
 };
 const seated = async (uid: string) => { const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid).limit(1); return data && data[0] ? (data[0].room_id as string) : null; };
@@ -104,7 +107,7 @@ async function signup(b: any) {
   const login = crypto.randomUUID().replace(/-/g, '');
   const { data, error } = await admin.auth.admin.createUser({ email: mail(login), password: pw, email_confirm: true, user_metadata: { username: u } });
   if (error || !data.user) { console.error('signup', error); throw new Fail('signup_failed', 500); }
-  const { error: pe } = await admin.from('profiles').insert({ id: data.user.id, username: u, nickname: u, login });
+  const { error: pe } = await admin.from('profiles').insert({ id: data.user.id, username: u, nickname: u, login, gold: R.RULES.startGold });
   if (pe) { await admin.auth.admin.deleteUser(data.user.id); throw new Fail('taken'); }
   return { ok: true, email: mail(login) };
 }
@@ -447,9 +450,13 @@ async function handle(op: string, user: any, b: any) {
       return { ok: true };
     }
     case 'free': {
-      // 골드가 가장 낮은 리그에도 못 앉을 만큼 떨어졌을 때만, 테이블에 앉아 있지 않을 때만 채워 준다
-      if (!(await seated(user.id))) await admin.from('profiles').update({ gold: R.RULES.freeGold }).eq('id', user.id).lt('gold', LEAGUES[0].minBuy);
-      return { gold: Number((await profileOf(user.id)).gold) };
+      // 칩과 골드가 다 떨어졌을 때(가장 낮은 리그에도 못 앉을 만큼), 테이블에 앉아 있지 않으면 하루(한국 시간) 3번까지 500 골드
+      if (await seated(user.id)) throw new Fail('seated', 409);
+      const { data, error } = await admin.rpc('holdem_free', { p_uid: user.id, p_amount: R.RULES.freeGold, p_below: LEAGUES[0].minBuy, p_max: R.RULES.freeMax, p_day: kstDay() });
+      if (error || !data) { console.error('free', error); throw new Fail('server', 500); }
+      const left = Math.max(0, R.RULES.freeMax - Number(data.used));
+      if (!data.ok) throw new Fail(left <= 0 && Number(data.gold) < LEAGUES[0].minBuy ? 'free_limit' : 'not_broke', 409);
+      return { gold: Number(data.gold), free: left };
     }
     case 'buy': {
       // kind: skin(캐릭터) · deck(카드 스킨). 값은 골드로만 치른다.
