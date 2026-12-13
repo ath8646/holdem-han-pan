@@ -501,7 +501,7 @@ function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
   $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : '어떤 모습으로 앉을까요?';
-  $('#shopSub').textContent = msg || (deck ? s.desc + ' 내 카드와 칩, 행동·폴드·이겼을 때의 효과가 모두에게 이 세트로 보여요. 내 골드 ' + fmtFull(me.gold) : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
+  $('#shopSub').textContent = msg || (deck ? s.desc + ' 내 카드와 칩, 캐릭터 테두리, 행동·폴드·이겼을 때의 효과가 모두에게 이 세트로 보여요. 내 골드 ' + fmtFull(me.gold) : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
   for (const b of $('#shop').children) {
     const k = shopItems().find((x) => x.id === b.dataset.id);
     b.setAttribute('aria-pressed', String(k.id === s.id));

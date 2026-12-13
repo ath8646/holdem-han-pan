@@ -171,6 +171,56 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .seat.out .face{opacity:.32}
 .seat.out .s-plate{color:var(--ink-sub)}.seat.out .s-name{opacity:.55}.seat.out .s-amt{opacity:.7}
 .seat.empty .av,.seat.empty .s-plate{visibility:hidden}
+/* 세트 테두리: 그 사람이 낀 카드 세트에 따라 캐릭터 둘레에 테두리가 생긴다 (기본 세트는 없음). 흰 고리 바깥에 둘러서 차례 표시·시간 고리와 겹치지 않는다. */
+.avf{position:absolute;inset:calc(-6px*var(--k));border-radius:50%;pointer-events:none;display:none;--fw:calc(3.5px*var(--k));transition:opacity 180ms var(--out)}
+.avf[data-set]{display:block}
+.avf::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--fb);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--fw)),#000 calc(100% - var(--fw) + .6px));mask:radial-gradient(farthest-side,transparent calc(100% - var(--fw)),#000 calc(100% - var(--fw) + .6px))}
+.avf::after,.avf b,.avf b::before,.avf b::after{content:"";position:absolute;display:block}
+.seat.out .avf{opacity:.4}
+.avf.pop{animation:avfPop 560ms var(--out)}
+@keyframes avfPop{0%{transform:scale(.7);opacity:0}55%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+@keyframes avfSpin{to{transform:rotate(360deg)}}
+@keyframes avfTw{0%,100%{opacity:.2;transform:translate(-50%,-50%) scale(.5)}50%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes avfBlink{0%,100%{opacity:.25}45%,60%{opacity:1}}
+@keyframes avfFlick{0%,84%,90%,96%,100%{opacity:1}87%,93%{opacity:.2}}
+/* 종이학: 크림색 안쪽과 붉은 바깥, 맨 위에 붉은 점 (붉은 정수리의 학) */
+.avf[data-set=crane]{--fb:radial-gradient(farthest-side,#F8F1E1 calc(100% - var(--fw)*.55),#C8372D calc(100% - var(--fw)*.55 + .5px));box-shadow:0 0 0 calc(.7px*var(--k)) rgba(43,38,34,.5)}
+.avf[data-set=crane]::after{left:50%;top:0;width:calc(8px*var(--k));height:calc(8px*var(--k));border-radius:50%;transform:translate(-50%,-50%);background:#D63A2F;box-shadow:0 0 0 calc(1.5px*var(--k)) #F8F1E1,0 0 0 calc(2.2px*var(--k)) rgba(43,38,34,.5)}
+/* 눈꽃: 얼음빛 고리와 얼음 결정 둘 */
+.avf[data-set=frost]{--fb:conic-gradient(from 20deg,#FFFFFF,#CFEFFF 20%,#8FD3F4 45%,#E6F7FF 65%,#9EDBF7 85%,#FFFFFF);box-shadow:0 0 calc(6px*var(--k)) calc(1px*var(--k)) rgba(158,219,247,.8)}
+.avf[data-set=frost]::after,.avf[data-set=frost] b{left:12%;top:12%;width:calc(13px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-50%);background:radial-gradient(circle,#FFFFFF 30%,#BFE9FF);clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%)}
+.avf[data-set=frost] b{left:88%;top:88%;width:calc(9px*var(--k));height:calc(9px*var(--k))}
+/* 반딧불: 어두운 고리 안쪽의 민트 선, 둘레에서 깜빡이는 반딧불 셋 */
+.avf[data-set=firefly]{--fb:radial-gradient(farthest-side,#7CFFD4 calc(100% - var(--fw)*.7),#0C2A2C calc(100% - var(--fw)*.7 + .5px));box-shadow:0 0 calc(7px*var(--k)) calc(1px*var(--k)) rgba(124,255,212,.55)}
+.avf[data-set=firefly]::after,.avf[data-set=firefly] b::before,.avf[data-set=firefly] b::after{width:calc(4px*var(--k));height:calc(4px*var(--k));border-radius:50%;transform:translate(-50%,-50%);background:#F3FFC2;box-shadow:0 0 calc(4px*var(--k)) calc(1.5px*var(--k)) rgba(214,255,120,.8);animation:avfBlink 2.6s ease-in-out infinite}
+.avf[data-set=firefly]::after{left:84%;top:2%}
+.avf[data-set=firefly] b{inset:0}
+.avf[data-set=firefly] b::before{left:-5%;top:28%;animation-delay:-.9s}
+.avf[data-set=firefly] b::after{left:24%;top:-3%;animation-delay:-1.8s}
+/* 번개: 노란 마디가 도는 남색 고리, 오른쪽 위에 번개가 가끔 번쩍인다 */
+.avf[data-set=bolt]{--fb:repeating-conic-gradient(from -4deg,#FFD83D 0 8deg,#1B2340 8deg 20deg);box-shadow:0 0 calc(6px*var(--k)) calc(1px*var(--k)) rgba(255,216,61,.5)}
+.avf[data-set=bolt]::after{left:86%;top:8%;width:calc(10px*var(--k));height:calc(15px*var(--k));transform:translate(-50%,-50%) rotate(14deg);background:linear-gradient(#FFF3A8,#FFD83D 60%,#F2A900);clip-path:polygon(56% 0,4% 58%,44% 58%,30% 100%,96% 36%,56% 36%,80% 0);animation:avfFlick 3.4s steps(1) infinite}
+/* 톱니바퀴: 놋쇠 고리 바깥에 톱니가 천천히 돈다 */
+.avf[data-set=gear]{--fb:conic-gradient(#E9D18A,#B08A3A 25%,#F0DA98 50%,#8A6A2A 75%,#E9D18A)}
+.avf[data-set=gear] b{inset:calc(-2.6px*var(--k));border-radius:50%;background:repeating-conic-gradient(#B08A3A 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px*var(--k)),#000 calc(100% - 3px*var(--k) + .5px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px*var(--k)),#000 calc(100% - 3px*var(--k) + .5px));animation:avfSpin 30s linear infinite}
+/* 자개: 검은 옻칠 고리 가운데에 무지갯빛 자개 띠가 박혀 천천히 빛을 바꾼다 */
+.avf[data-set=najeon]{--fw:calc(4px*var(--k));--fb:radial-gradient(farthest-side,#15131C calc(100% - var(--fw)*.74),transparent calc(100% - var(--fw)*.74 + .5px) calc(100% - var(--fw)*.26),#15131C calc(100% - var(--fw)*.26 + .5px)),conic-gradient(from 30deg,#FFB8E6,#A8F0DE 16%,#C3B6FF 33%,#9ED8FF 50%,#FFE0A8 66%,#E8B8FF 83%,#FFB8E6);box-shadow:0 0 calc(6px*var(--k)) calc(1px*var(--k)) rgba(195,182,255,.55)}
+.avf[data-set=najeon]::before{animation:avfSpin 14s linear infinite}
+/* 블랙홀: 검은 고리 둘레로 분홍·하늘빛이 빨려 들며 돈다 */
+.avf[data-set=hole]{--fb:conic-gradient(#120A24,#FF4FD8 18%,#120A24 34%,#4DE8FF 52%,#120A24 70%,#B06BFF 86%,#120A24);box-shadow:0 0 calc(8px*var(--k)) calc(1.5px*var(--k)) rgba(176,107,255,.55)}
+.avf[data-set=hole]::before{animation:avfSpin 5s linear infinite}
+/* 왕관 (1등 전용): 두꺼운 금 고리가 빛을 돌리고, 맨 위에 금관, 둘레에 별 둘이 반짝인다 */
+.avf[data-set=crown]{--fw:calc(4.2px*var(--k));--fb:conic-gradient(#FFF6CF,#F7CF52 12%,#B8860B 25%,#F7CF52 37%,#FFF6CF 50%,#F7CF52 62%,#B8860B 75%,#F7CF52 87%,#FFF6CF);box-shadow:0 0 0 calc(.8px*var(--k)) rgba(90,58,8,.55),0 0 calc(9px*var(--k)) calc(2px*var(--k)) rgba(255,214,102,.65)}
+.avf[data-set=crown]::before{animation:avfSpin 8s linear infinite}
+.avf[data-set=crown]::after{left:50%;top:0;width:calc(19px*var(--k));height:calc(13px*var(--k));transform:translate(-50%,-80%);background:linear-gradient(#FFFDF0,#F7CF52 50%,#B8860B);clip-path:polygon(0 100%,0 24%,24% 56%,50% 0,76% 56%,100% 24%,100% 100%)}
+.avf[data-set=crown] b{inset:0}
+.avf[data-set=crown] b::before,.avf[data-set=crown] b::after{width:calc(9px*var(--k));height:calc(9px*var(--k));background:radial-gradient(circle,#FFFFFF 20%,#FFE58A);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:avfTw 2.2s ease-in-out infinite}
+.avf[data-set=crown] b::before{left:-4%;top:22%}
+.avf[data-set=crown] b::after{left:104%;top:24%;animation-delay:-1.1s}
+/* 내 자리는 위쪽에 앞에 낸 칩이 쌓이므로 금관을 오른쪽 위에 비스듬히, 별은 아래쪽 양옆에 */
+.seat.me .avf[data-set=crown]::after{left:83%;top:17%;transform:translate(-50%,-100%) rotate(42deg);transform-origin:50% 100%;margin-top:calc(2.6px*var(--k))}
+.seat.me .avf[data-set=crown] b::before{left:0;top:82%}
+.seat.me .avf[data-set=crown] b::after{left:100%;top:80%}
 .s-plate{position:absolute;left:0;top:calc(27px*var(--k));transform:translateX(-50%);padding:2px 8px 3px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px var(--line);text-align:center;white-space:nowrap;transition:opacity 180ms var(--out),background-color 180ms var(--out),color 180ms var(--out)}
 .s-name{display:block;font:600 clamp(10.5px,calc(12px*var(--k)),16px)/1.25 var(--font);max-width:calc(68px*var(--k));overflow:hidden;text-overflow:ellipsis}
 .s-amt{display:block;font:600 clamp(10.5px,calc(12px*var(--k)),16px)/1.25 var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub)}
@@ -334,7 +384,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .ck-firefly.t0{--c:#DFFFF5;--m:#14B892;--d:#9FD9C8;--o:rgba(7,22,26,.5);--r:rgba(20,184,146,.5);--t:#07161A}
 .ck-firefly.t1{--c:#7CFFD4;--m:#07161A;--d:#3DBF98;--o:rgba(7,22,26,.55);--r:rgba(7,22,26,.35);--t:#07161A}
 .ck-firefly.t2{--c:#1F6B5A;--m:#9BFFE3;--d:#0F3D33;--o:rgba(7,22,26,.7);--r:rgba(155,255,227,.55);--t:#F2FFFB}
-.ck-firefly.t3{--c:#14285E;--m:#7CFFD4;--d:#08132F;--o:rgba(3,8,24,.65);--r:rgba(124,255,212,.65);--t:#F2FFFB}
+.ck-firefly.t3{--c:#0C2A2C;--m:#7CFFD4;--d:#04100F;--o:rgba(124,255,212,.35);--r:rgba(124,255,212,.6);--t:#F2FFFB}
 /* 가장 큰 칩: 검은 바탕에 넓게 빛나는 민트 테두리, 바깥 민트 고리, 더 밝은 빛, 둘레를 나는 반딧불 점 셋 (사용자: "반딧불도 바꿔줘") */
 .ck-firefly.t4{--c:#03110E;--m:#8CFFDC;--mw:28deg;--p:45deg;--a:-14deg;--d:#0E5A49;--o:#000;--r:#B8FFE9;--t:#E8FFF7;
   background:radial-gradient(circle at 25% 27%,#F3FFC2 0 .9px,rgba(214,255,120,.6) 1.5px,transparent 2.6px),radial-gradient(circle at 74% 24%,#F3FFC2 0 .8px,rgba(214,255,120,.55) 1.3px,transparent 2.3px),radial-gradient(circle at 62% 83%,#F3FFC2 0 .9px,rgba(214,255,120,.6) 1.5px,transparent 2.6px),radial-gradient(circle,var(--c) 0 54%,transparent 55%),repeating-conic-gradient(from var(--a),var(--m) 0 var(--mw),var(--c) var(--mw) var(--p))}
@@ -370,7 +420,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .ck-crown.t0{--c:#FFF6DA;--m:#D4A537;--d:#CDB98A;--o:rgba(90,58,8,.5);--r:rgba(212,165,55,.65);--t:#5A3A08}
 .ck-crown.t1{--c:#F7CF52;--m:#FFFFFF;--d:#B8860B;--o:rgba(90,58,8,.55);--r:rgba(255,255,255,.8);--t:#4A2E00}
 .ck-crown.t2{--c:#6B2BA8;--m:#F7CF52;--d:#3E1466;--o:rgba(30,12,58,.6);--r:rgba(247,207,82,.75);--t:#FFF1B8}
-.ck-crown.t3{--c:#A3122C;--m:#F7CF52;--d:#5C0A1A;--o:rgba(60,8,20,.6);--r:rgba(247,207,82,.85);--t:#FFF1B8}
+.ck-crown.t3{--c:#1E0C3A;--m:#F7CF52;--d:#0A0418;--o:rgba(247,207,82,.45);--r:rgba(247,207,82,.8);--t:#FFF1B8}
 /* 가장 큰 칩: 검은 바탕에 넓은 금빛 테두리, 바깥 금빛 고리와 더 밝은 빛, 더 큰 금관 (사용자: "두번째로 높은 칩과 제일 높은 칩 디자인이 똑같아") */
 .ck-crown.t4{--c:#0B0714;--m:#F7CF52;--mw:30deg;--p:45deg;--d:#5A3A08;--o:#000;--r:#FFE58A;--t:#FFE58A}
 .ck-crown::before{width:18px;height:13px;opacity:1;background:linear-gradient(#FFF6CF,#F7CF52 55%,#B8860B);clip-path:polygon(0 100%,0 18%,26% 52%,50% 0,74% 52%,100% 18%,100% 100%)}

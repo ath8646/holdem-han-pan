@@ -68,13 +68,13 @@ export function build() {
   for (let v = 0; v < T.n; v++) {
     const s = document.createElement('div');
     s.className = v ? 'seat empty' : 'seat me';
-    s.innerHTML = '<div class="av"><span class="face"></span>' + RING + '</div>'
+    s.innerHTML = '<div class="av"><span class="face"></span><i class="avf" aria-hidden="true"><b></b></i>' + RING + '</div>'
       + (v ? '<div class="a s-cards"></div><div class="s-plate"><b class="s-name"></b><span class="s-amt num"></span></div><div class="a s-bet"><span class="lbl"></span></div>'
         : '<div class="a s-bet"><button id="betTap" aria-label="앞에 낸 칩을 하나 물러요"></button></div><span class="lbl"></span>')
       + '<div class="a s-btn"></div>';
     el.stage.appendChild(s);
     const q = (c) => $(c, s);
-    seatEl[v] = { root: s, av: q('.av'), face: q('.face'), ring: q('.tring circle'), cards: v ? q('.s-cards') : el.aHCards, name: q('.s-name'), amt: v ? q('.s-amt') : $('b', el.myTotal), bet: q('.s-bet'), lbl: q('.lbl'), btn: q('.s-btn'), skin: '' };
+    seatEl[v] = { root: s, av: q('.av'), face: q('.face'), avf: q('.avf'), ring: q('.tring circle'), cards: v ? q('.s-cards') : el.aHCards, name: q('.s-name'), amt: v ? q('.s-amt') : $('b', el.myTotal), bet: q('.s-bet'), lbl: q('.lbl'), btn: q('.s-btn'), skin: '' };
   }
   el.betTap = $('#betTap');
   for (let i = 0; i < 5; i++) {
@@ -188,6 +188,7 @@ export function setDeck(id) {
   T.deck = id || 'classic';
   for (const c of el.Lcards.children) if (c.dataset.mine) D.redress(c, T.deck);
   C.setSkin(P.stack[0], T.deck); C.setSkin(P.bet[0], T.deck);
+  frame(0, T.deck);
   labelChips();
 }
 // 이 자리의 세트 (칩과 행동 효과에 쓴다). 내 자리는 내가 고른 세트.
@@ -309,12 +310,20 @@ export function myTotal(n) { const a = seatEl[0].amt; counts.set(a, n); a.textCo
 export function stackText(seat, ms) { const s = T.seats[seat]; if (s) count(seatEl[vi(seat)].amt, s.stack, ms); }
 function potText(ms) { el.potL.hidden = false; count($('b', el.potL), T.potAmt, ms); el.potL.style.opacity = T.potAmt > 0 ? 1 : 0; }
 function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
+// 세트 테두리: 기본 세트는 테두리가 없다. pop 이면 바뀐 테두리가 튀어나오듯 나타난다 (왕관이 넘어갈 때).
+function frame(v, set, pop) {
+  const f = seatEl[v].avf, id = set && set !== 'classic' ? set : '';
+  if ((f.dataset.set || '') === id) return;
+  if (id) f.dataset.set = id; else delete f.dataset.set;
+  if (pop && id) { f.classList.remove('pop'); void f.offsetWidth; f.classList.add('pop'); }
+}
 function plate(seat) {
   const v = vi(seat), s = T.seats[seat], e = seatEl[v];
   if (v) e.root.classList.toggle('empty', !s);
   if (!s) return;
   if (v) C.setSkin(P.bet[v], s.set);
   face(v, s.skin || 'potato');
+  frame(v, setOf(seat));
   if (v) { e.name.textContent = s.name; counts.set(e.amt, s.stack); e.amt.textContent = fmt(s.stack); }
 }
 let timerTw = null;
@@ -704,6 +713,7 @@ const H = {
     const s = T.seats[e.seat];
     if (!s) return;
     s.set = e.set || 'classic';
+    frame(vi(e.seat), s.set, true);
     if (e.seat === T.me) { if (T.onDeck) T.onDeck(s.set); else setDeck(s.set); } else plate(e.seat);
   },
   async rebuy(e) {
@@ -754,6 +764,7 @@ function wipe() {
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
   for (let v = 0; v < T.n; v++) { seatEl[v].root.className = v ? 'seat empty ' + L().cls[v] : 'seat me'; seatEl[v].lbl.classList.remove('show'); }
   face(0, T.skin || 'potato');
+  frame(0, T.deck);
   active(-1);
   meta();
 }
