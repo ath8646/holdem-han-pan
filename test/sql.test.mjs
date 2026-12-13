@@ -15,7 +15,8 @@ await db.exec(`
   grant usage on schema auth to anon, authenticated, service_role;
   create publication supabase_realtime;
 `);
-const files = readdirSync(root + 'supabase/migrations').filter((f) => f.endsWith('.sql')).sort();
+// pg_net 은 Supabase 에만 있는 확장이라 이 시험의 Postgres 에는 없다. 켰다가 바로 끈 것이라 켜는 파일은 건너뛴다.
+const files = readdirSync(root + 'supabase/migrations').filter((f) => f.endsWith('.sql') && !f.includes('enable_pg_net')).sort();
 for (const f of files) await db.exec(readFileSync(root + 'supabase/migrations/' + f, 'utf8'));
 // Supabase 는 public 의 표를 이 역할들에게 열어 두고, 무엇을 볼 수 있는지는 RLS 정책이 정한다.
 await db.exec('grant usage on schema public to anon, authenticated, service_role; grant all on all tables in schema public to anon, authenticated, service_role; grant all on all sequences in schema public to anon, authenticated, service_role;');
