@@ -226,7 +226,8 @@ export function legal(h) {
   };
 }
 
-// action: { type: 'fold' | 'check' | 'call' | 'raise', to } — 규칙에 안 맞는 요청은 가장 가까운 합법 행동으로 바꾼다.
+// action: { type: 'fold' | 'check' | 'call' | 'raise', to, muck } — 규칙에 안 맞는 요청은 가장 가까운 합법 행동으로 바꾼다.
+// 체크가 공짜인데 접으면 체크로 바꾼다 (시간 초과·나가는 사람·AI). 다만 사람이 카드를 일부러 던졌으면(muck) 그대로 접는다.
 export function act(h, a) {
   const ev = [];
   const p = h.players[h.toAct], seat = p.seat, L = legal(h);
@@ -234,7 +235,7 @@ export function act(h, a) {
   if (type === 'raise' && !L.canRaise) type = 'call';
   if (type === 'call' && L.toCall === 0) type = 'check';
   if (type === 'check' && !L.canCheck) type = 'fold';
-  if (type === 'fold' && L.canCheck) type = 'check';
+  if (type === 'fold' && L.canCheck && !(a && a.muck === true)) type = 'check';
   if (type !== 'fold' && type !== 'check' && type !== 'call' && type !== 'raise') type = L.canCheck ? 'check' : 'fold';
   if (type === 'fold') {
     p.folded = true;

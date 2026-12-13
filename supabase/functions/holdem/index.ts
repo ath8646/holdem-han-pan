@@ -537,7 +537,8 @@ async function handle(op: string, user: any, b: any) {
         if (R.toAct(room) !== seat) throw new Fail('not_turn', 409);
         room.seats[seat].away = 0; room.lag = 0; room.driver = null; // 사람이 움직였으니 AI 진행을 새로 맡긴다
         const a = b.action || {};
-        return finish(room, R.action(room, seat, { type: String(a.type || ''), to: Number(a.to) || 0 }) || []);
+        // muck: 카드를 일부러 던져 접었다 (체크가 공짜여도 접는다)
+        return finish(room, R.action(room, seat, { type: String(a.type || ''), to: Number(a.to) || 0, muck: a.muck === true }) || []);
       });
       bg(drive(roomId));
       return { ok: true };

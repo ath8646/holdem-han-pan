@@ -122,6 +122,22 @@ const deckFor = (pops) => C(pops).reverse();
   assert.equal(h.players[0].stack + h.players[1].stack, 1010);
   ok('숏 블라인드 자동 진행');
 }
+{
+  // 체크가 공짜일 때: 그냥 접기(시간 초과·나가는 사람·AI)는 체크로 바뀌고, 사람이 카드를 던진 접기(muck)는 그대로 접힌다
+  const toOption = () => {
+    const { hand: h } = E.startHand({ n: 3, seats: [0, 1, 2].map((seat) => ({ seat, stack: 1000 })), button: -1, sb: 25, bb: 50, unit: 25, handNo: 1 }, E.rng32(9));
+    for (let i = 0; i < 5 && !E.legal(h).canCheck; i++) E.act(h, { type: 'call' });
+    assert.ok(E.legal(h).canCheck);
+    return h;
+  };
+  let h = toOption(), seat = h.toAct;
+  assert.equal(E.act(h, { type: 'fold' })[0].kind, 'check'); assert.ok(!h.players[seat].folded);
+  h = toOption(); seat = h.toAct;
+  assert.equal(E.act(h, { type: 'fold', muck: 'yes' })[0].kind, 'check'); // true 만 인정한다
+  h = toOption(); seat = h.toAct;
+  assert.equal(E.act(h, { type: 'fold', muck: true })[0].kind, 'fold'); assert.ok(h.players[seat].folded);
+  ok('체크가 공짜일 때 접기: 그냥은 체크, 카드를 던지면(muck) 접기');
+}
 
 // 4. 방 단위 무작위 대전: 사람(무작위 행동) + AI. 칩 총량·규칙·종료를 매 순간 확인한다.
 {

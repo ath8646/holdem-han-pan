@@ -340,7 +340,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 <style>
 #panel{position:relative;background:var(--surface);border-radius:28px 28px 0 0;box-shadow:0 0 0 1px var(--line);padding-top:10px}
 #rail{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:calc(18px*var(--k));height:calc(116px*var(--k));padding:0 16px}
-.r-cards{position:relative;width:calc(108px*var(--k));height:100%}
+.r-cards{position:relative;width:calc(108px*var(--k));height:100%;touch-action:none} /* 내 카드를 끌어 던지는 자리 */
 #aHCards{left:50%;top:56%}
 .hint{position:absolute;left:-20px;right:-20px;top:0;text-align:center;font:600 13px/18px var(--font);white-space:nowrap;opacity:0;transition:opacity 180ms var(--out)}
 .hint.show{opacity:1}
@@ -483,7 +483,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 <div class="sheet" id="shGuide" hidden role="dialog" aria-label="족보">
   <h2>위에 있을수록 강해요</h2>
   <ul class="ranks" id="ranks"></ul>
-  <p>내 카드 2장과 바닥 5장 중 가장 좋은 5장으로 겨뤄요.</p>
+  <p>내 카드 2장과 바닥 5장 중 가장 좋은 5장으로 겨뤄요. 내 차례에 내 카드를 위로 던지면 접어요.</p>
   <button class="pill press" data-close>알겠어요</button>
 </div>
 <div class="sheet" id="shShop" hidden role="dialog" aria-label="상점">
@@ -521,7 +521,6 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <div>
     <div class="opt"><span>소리</span><div class="seg" data-set="sound"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="opt"><span>진동</span><div class="seg" data-set="haptic"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
-    <div class="opt"><span>속도</span><div class="seg" data-set="speed"><button data-v="1">보통</button><button data-v="1.6">빠르게</button></div></div>
     <div class="opt"><span>족보</span><button class="txt press" id="btnGuide2">보기</button></div>
     <div class="opt"><span id="nameNow">아이디</span><button class="txt press" id="btnName">아이디 바꾸기</button></div>
     <div class="opt"><span>골드와 기록</span><button class="txt press" id="btnReset">처음부터 다시</button></div>

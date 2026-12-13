@@ -182,9 +182,22 @@ export function botAction(room, seat, rng, opts) {
   return a;
 }
 
+// AI 가 사람처럼 생각하는 시간(ms). 쉬운 결정(프리플랍에서 버리기, 공짜 체크)은 금방, 칩이 많이 걸릴수록 오래 고민한다.
+// 같은 상황이라도 그때그때 다르고, 가끔은 바로 두거나 한참 고민한다. 제한 시간(25초)보다 한참 짧게(최대 14초) 끝낸다.
 export function thinkMs(room, a, rng) {
-  const quick = a.type === 'fold' && room.hand.street === 0;
-  return Math.round(quick ? 350 + 350 * rng() : 600 + 900 * rng() + (a.type === 'raise' ? 300 : 0));
+  const h = room.hand, L = E.legal(h), post = h.street > 0;
+  const call = L.stack > 0 ? Math.min(1, L.toCall / L.stack) : 0; // 받으려면 내 칩의 몇 할이 드는지
+  const facing = L.toCall / Math.max(1, L.pot + L.toCall); // 팟에 비해 받아야 할 칩이 얼마나 큰지
+  let mid; // 이 결정에 드는 보통 시간 (초)
+  if (a.type === 'fold') mid = (post ? 1.6 + 2.5 * facing : 1.0) + 3 * Math.min(1, call * 2);
+  else if (a.type === 'check') mid = post ? 1.5 : 1.0;
+  else if (a.type === 'call') mid = 1.8 + 1.5 * facing + 4 * call + (post ? 0.4 : 0);
+  else mid = 2.4 + 5 * (L.stack > 0 ? Math.min(1, Math.max(0, (Number(a.to) || 0) - L.bet) / L.stack) : 0) + (post ? 0.6 : 0);
+  let t = mid * Math.exp((rng() + rng() + rng() - 1.5) * 0.55); // 보통 시간의 0.6~1.6배쯤, 가운데가 잦다
+  const x = rng();
+  if (x < 0.08 && call < 0.3 && mid < 3) t = 0.5 + 0.5 * rng(); // 가끔은 바로 둔다 (쉬운 결정에서)
+  else if (x > 0.95) t += 3 + 4 * rng(); // 가끔은 한참 고민한다
+  return Math.round(Math.min(14, Math.max(0.45, t)) * 1000);
 }
 
 // 시간 초과: 체크할 수 있으면 체크, 아니면 폴드. 두 번 연속이면 다음 판 사이에 자리에서 내보낸다.

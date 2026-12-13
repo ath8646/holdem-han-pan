@@ -95,6 +95,13 @@ export function build() {
   for (let v = 1; v < T.n; v++) P.bet[v] = new C.Pile({ layer: el.Lstage, at: () => pt(seatEl[v].bet), size: size('bet'), rows: 8, one: true, z: 400 });
   P.pot = new C.Pile({ layer: el.Lstage, at: () => pt(el.aPot), size: size('pot'), rows: 10, z: 500 });
   dbtn = document.createElement('div'); dbtn.className = 'dbtn'; dbtn.textContent = 'D'; dbtn.hidden = true; el.Lstage.appendChild(dbtn);
+  // 내 카드 던지기: 카드는 손가락을 통과시키는 층에 있으니, 그 밑의 자리(.r-cards)가 손가락을 받는다
+  const zone = $('.r-cards', el.rail);
+  zone.addEventListener('pointerdown', gripStart);
+  zone.addEventListener('pointermove', gripMove);
+  zone.addEventListener('pointerup', (e) => gripEnd(e));
+  zone.addEventListener('pointercancel', (e) => gripEnd(e, true));
+  zone.addEventListener('lostpointercapture', (e) => gripEnd(e, true));
   setLeague(0);
 }
 export const rackChip = (v) => rackEl[C.tierOf(v)].firstChild;
@@ -204,6 +211,71 @@ function mkCard(c, z) {
   return card;
 }
 function rmCard(card) { A.drop(card.el); card.el.remove(); }
+
+/* ───────── 내 카드 던지기 (폴드) ───────── */
+// 내 차례에 내 카드를 위로 끌어 던지면 접는다. 충분히 올린 채 놓거나, 위로 빠르게 튕기면 던진 것으로 본다.
+// 위로는 손가락을 그대로 따라오고 아래로는 저항이 있다. 내 차례가 아니면 조금만 끌리다가 놓으면 제자리로 돌아온다.
+// T.canThrow() 가 참일 때만 던질 수 있고, 던지면 T.onThrow() 를 부른다 (app.js 가 접기를 보낸다).
+const G = { id: null, x0: 0, y0: 0, dx: 0, dy: 0, trail: [], on: false, over: false, said: '', hand: -1 };
+const rubber = (d, m) => Math.sign(d) * m * (1 - Math.exp(-Math.abs(d) / m)); // 끌수록 덜 끌린다 (최대 m)
+const throwFar = () => 84 * T.k; // 이만큼 올린 채 놓으면 던진다
+const myLive = () => { const hs = T.hole[T.me], s = T.seats[T.me]; return hs && hs.length === 2 && s && !s.folded && G.hand !== T.handNo ? hs : null; };
+function gripStart(e) {
+  if (G.id !== null || (e.pointerType === 'mouse' && e.button !== 0) || !myLive()) return; // 손가락 하나만
+  G.id = e.pointerId; G.x0 = e.clientX; G.y0 = e.clientY; G.dx = 0; G.dy = 0; G.over = false;
+  G.trail = [[e.timeStamp, e.clientY]];
+  G.on = !!(T.canThrow && T.canThrow());
+  e.currentTarget.setPointerCapture(e.pointerId);
+  Snd.buzz(6);
+  gripMove(e);
+}
+function gripMove(e) {
+  if (e.pointerId !== G.id) return;
+  const hs = myLive();
+  if (!hs) return gripEnd(e, true);
+  G.dx = e.clientX - G.x0; G.dy = e.clientY - G.y0;
+  G.trail.push([e.timeStamp, e.clientY]);
+  if (G.trail.length > 10) G.trail.shift();
+  const oy = G.on ? (G.dy < 0 ? G.dy : rubber(G.dy, 14 * T.k)) : rubber(G.dy, 18 * T.k);
+  const ox = G.on ? G.dx * 0.85 : rubber(G.dx, 12 * T.k);
+  const tilt = clamp(ox * 0.08, -14, 14);
+  hs.forEach((c, j) => { const p = holePos(T.me, j); A.set(c.el, { x: p.x + ox, y: p.y + oy, r: p.r + tilt, s: p.s * 1.05 }); });
+  const over = G.on && -G.dy > throwFar();
+  if (over !== G.over) { // 놓으면 접힌다는 것을 문장과 진동으로 알린다
+    G.over = over;
+    if (over) { G.said = el.say.textContent; say('놓으면 접어요'); Snd.buzz(8); } else say(G.said);
+  }
+}
+function gripEnd(e, lost) {
+  if (e.pointerId !== G.id) return;
+  G.id = null;
+  if (G.over) say(G.said);
+  // 놓기 직전 0.1초 동안의 속도 (px/ms, 위로가 음수)
+  const t = G.trail, a = t.find((p) => e.timeStamp - p[0] <= 100) || t[0], b = t[t.length - 1];
+  const vy = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+  const thrown = !lost && e.type === 'pointerup' && G.on && !!(T.canThrow && T.canThrow()) && (-G.dy > throwFar() || (vy < -0.55 && -G.dy > 18 * T.k));
+  G.over = false;
+  const hs = T.hole[T.me];
+  if (!hs) return;
+  if (thrown) { G.hand = T.handNo; muckMine(); Snd.fold(); Snd.buzz(14); if (T.onThrow) T.onThrow(); return; }
+  hs.forEach((c, j) => { if (!c.gone) A.to(c.el, holePos(T.me, j), A.BOUNCY); });
+  if (!G.on && G.dy < -10 * T.k && myLive()) say('내 차례가 오면 카드를 던져서 접을 수 있어요');
+}
+// 내 패를 버린다 (던졌을 때도, 폴드 버튼을 눌렀을 때도): 지금 자리에서 가운데(덱) 쪽으로 날아가며 엎어지고 사라진다.
+// 날아가는 동안은 불투명하게 둔다 (반투명이면 브라우저가 3D 뒤집기를 평면으로 그려 뒷면이 갑자기 튀어나온다).
+function muckMine() {
+  const hs = T.hole[T.me];
+  if (!hs) return;
+  const d = deckPos();
+  hs.forEach((c, j) => {
+    if (c.gone) return;
+    c.gone = true; c.el.style.zIndex = 60 + j;
+    A.fly(c.el, { x: d.x + (j ? 10 : -10) * T.k, y: d.y, s: d.s * 0.9, r: (j ? 1 : -1) * 24 }, { lift: 0.14, bounce: 0 });
+    A.to(c.el, { ry: 0 }, A.FLAT); // 엎어진다 (뒷면이 위로)
+    later(260, () => A.fade(c.el, 0, 160)).then(() => rmCard(c));
+  });
+  S.fold(setOf(T.me), fxAt(T.me), [], d);
+}
 function flip(card, c, delay, o) {
   if (c != null && c >= 0) paint(card, c);
   return later(delay || 0, () => D.flip(T.deck, card.el, fxc(o)));
@@ -394,7 +466,7 @@ async function dealBoard(cards, first) {
 export function foldCards(seat) {
   const hs = T.hole[seat];
   if (!hs) return;
-  if (vi(seat) === 0) { hs.forEach((c) => A.fade(c.el, 0.38)); S.fold(setOf(seat), fxAt(seat), [], deckPos()); return; } // 내가 접은 패는 흐리게 남겨 둔다
+  if (vi(seat) === 0) return muckMine(); // 내 패: 가운데로 날아가 엎어진다 (카드를 던졌을 때와 같은 모습)
   const live = hs.filter((c) => !c.gone);
   live.forEach((c) => { c.gone = true; later(520, () => rmCard(c)); });
   S.fold(setOf(seat), fxAt(seat), live.map((c) => c.el), { ...deckPos(), w: cw() });
@@ -503,6 +575,11 @@ const H = {
     } else if (e.kind === 'check') {
       if (!echo) { knock(seat); actFx(seat, 'check'); }
       label(seat, '체크');
+      // 던졌는데 접기가 아니라 체크로 처리됐으면 (옛 서버 등) 내 카드를 다시 손에 쥐여 준다
+      if (seat === T.me && G.hand === T.handNo && T.mine) {
+        G.hand = -1;
+        T.hole[T.me] = [0, 1].map((j) => { const c = mkCard(T.mine[j], 30 + j); A.set(c.el, { ...holePos(T.me, j), ry: 180, o: 0 }); A.fade(c.el, 1, 180); return c; });
+      }
     } else {
       s.stack = e.stack; s.bet = e.bet; s.allIn = e.allIn;
       label(seat, (e.allIn ? '올인 ' : e.kind === 'call' ? '콜 ' : e.kind === 'bet' ? '베팅 ' : '레이즈 ') + fmt(e.bet), e.allIn);
@@ -694,14 +771,14 @@ export function applyView(view) {
     showDeck(true);
     h.board.forEach((c, i) => { const card = mkCard(c, 20 + i); T.board.push(card); A.set(card.el, { ...slotPos(i), ry: 180 }); });
     view.seats.forEach((s, seat) => {
-      if (!s || !s.inHand || (s.folded && seat !== T.me)) return;
+      if (!s || !s.inHand || s.folded) return; // 접은 패는 그리지 않는다 (나도 마찬가지: 가운데로 버렸다)
       const shown = h.shown && h.shown.find((x) => x.seat === seat);
       const mine = seat === T.me && h.mine;
       if (shown) T.shown.add(seat);
       T.hole[seat] = [0, 1].map((j) => {
         const fc = mine ? h.mine[j] : shown ? shown.cards[j] : null;
         const card = mkCard(fc, 10 + j);
-        A.set(card.el, { ...holePos(seat, j, !!shown && seat !== T.me), ry: fc != null ? 180 : 0, o: s.folded ? 0.38 : 1 });
+        A.set(card.el, { ...holePos(seat, j, !!shown && seat !== T.me), ry: fc != null ? 180 : 0, o: 1 });
         return card;
       });
     });

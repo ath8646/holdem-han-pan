@@ -12,6 +12,7 @@ globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://x', SUPABASE_SER
 globalThis.EdgeRuntime = { waitUntil: (p) => pending.push(p) };
 await import(root + 'test/.server.bundle.mjs');
 const { db } = await import(root + 'test/mock-supabase.mjs');
+const { legal } = await import(root + 'src/core/engine.js');
 const settle = async () => { while (pending.length) await pending.shift(); };
 const call = async (tok, op, body) => {
   const res = await handler(new Request('http://x', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) }));
@@ -56,7 +57,7 @@ r = await call(users[1].tok, 'match', { buyIn: 9000 });
 assert.equal(r.roomId, room.id); users[1].room = r.roomId;
 const rng = (() => { let a = 5; return () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }; })();
 let acts = 0, hands = 0, joined3 = false;
-const seen = { raise: false, bet: false };
+const seen = { raise: false, bet: false, freeFold: 0, muck: 0 };
 for (let step = 0; step < 4000; step++) {
   room = db.rooms.find((x) => x.id === users[0].room) || db.rooms[0];
   if (!room) { // 모두 나가서 닫혔다: 다시 앉는다
@@ -88,9 +89,18 @@ for (let step = 0; step < 4000; step++) {
   if (x < 0.02) { room.state.deadline = 0; const t = await call(users[0].tok, 'tick', { roomId: room.id }); assert.ok(t.ok); acts++; continue; }
   if (x < 0.03) { const l = await call(u.tok, 'leave', { roomId: room.id }); assert.ok(!l.error); u.room = null; continue; }
   if (x < 0.035) { await call(u.tok, 'sitout', { roomId: room.id, on: true }); }
-  const a = x < 0.25 ? { type: 'fold' } : x < 0.75 ? { type: 'call' } : { type: 'raise', to: 200 + Math.floor(rng() * 40) * 100 };
+  let a = x < 0.25 ? { type: 'fold' } : x < 0.75 ? { type: 'call' } : { type: 'raise', to: 200 + Math.floor(rng() * 40) * 100 };
+  // 체크가 공짜일 때 접기: 그냥 접기는 체크로 바뀌고, 카드를 던진 접기(muck)는 그대로 접혀야 한다
+  const free = a.type === 'fold' && legal(h).canCheck;
+  if (free && rng() < 0.5) a = { type: 'fold', muck: true };
+  const last = Math.max(0, ...db.room_events.filter((e) => e.room_id === room.id).map((e) => e.seq)); // 지난 이벤트는 가끔 지워지니 순번으로 찾는다
   const res = await call(u.tok, 'act', { roomId: room.id, action: a });
   assert.ok(res.ok, JSON.stringify(res)); acts++;
+  if (free) {
+    const mine = db.room_events.filter((e) => e.room_id === room.id && e.seq > last && !e.user_id).flatMap((e) => e.events).find((e) => e.t === 'act' && e.seat === seat);
+    assert.equal(mine && mine.kind, a.muck ? 'fold' : 'check', '공짜 체크 자리의 접기');
+    if (a.muck) seen.muck++; else seen.freeFold++;
+  }
   if (!seen.raise || !seen.bet) { const txt = JSON.stringify(db.room_events.slice(-60).filter((e) => !e.user_id)); seen.raise = seen.raise || /"kind":"raise"/.test(txt); seen.bet = seen.bet || /"kind":"bet"/.test(txt); }
   if (x > 0.9 && db.rooms.includes(room)) { // 차례가 아닌 사람의 행동은 거절해야 한다
     const h2 = room.state.hand && !room.state.hand.done ? room.state.hand : null, now = h2 && room.state.seats[h2.toAct];
@@ -108,6 +118,8 @@ const st = db.profiles.map((p) => p.stats.hands);
 console.log('   ', acts, 'human actions, 판수', st.join('/'), '골드', db.profiles.map((p) => p.gold).join('/'));
 assert.ok(st[0] > 20);
 assert.ok(seen.raise && seen.bet, '레이즈·베팅 이벤트가 공개 이벤트에 있어야 한다');
+assert.ok(seen.muck > 0 && seen.freeFold > 0, '공짜 체크 자리에서 던진 접기·그냥 접기를 둘 다 시험해야 한다 ' + JSON.stringify(seen));
+console.log('    공짜 체크 자리: 던져서 접기', seen.muck, '번 · 그냥 접기(→체크)', seen.freeFold, '번');
 console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘');
 
 // ───── 상점: 골드로 캐릭터 사기 ─────

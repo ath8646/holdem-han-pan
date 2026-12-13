@@ -48,7 +48,7 @@ const errText = (e) => ERR[e && e.code] || '연결이 고르지 않아요. 한 �
 function applySettings() {
   const s = conn.me.settings;
   Snd.on = !!s.sound; Snd.haptic = !!s.haptic;
-  A.setRate(Number(s.speed) || 1);
+  A.setRate(1); // 재생 속도는 늘 보통 (사람과 같은 테이블에서는 빠르게 볼 수 없다. 예전 설정값 speed 는 무시한다)
   $('#btnSnd').classList.toggle('off', !s.sound);
   $('#btnSnd').setAttribute('aria-label', s.sound ? '소리를 꺼요' : '소리를 켜요');
   for (const seg of document.querySelectorAll('.seg[data-set]')) for (const b of seg.children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === Number(s[seg.dataset.set])));
@@ -231,7 +231,8 @@ function xConfirm() {
 
 /* ───────── 내 차례 (시간제한 있음) ───────── */
 
-const K = { on: false, L: null, staged: 0, hist: [], res: null, prev: '', seq: 0, end: 0, wall: 0, miss: 0 };
+// armed: 체크가 공짜인데 폴드를 한 번 눌렀다 (한 번 더 누르면 접는다)
+const K = { on: false, L: null, staged: 0, hist: [], res: null, prev: '', seq: 0, end: 0, wall: 0, miss: 0, armed: false };
 // 남은 시간(초). 화면 시계와 실제 시계 가운데 먼저 끝나는 쪽을 따른다.
 const secLeft = () => (K.end ? Math.ceil(Math.min((K.end - A.time()) / A.getRate(), K.wall ? K.wall - Date.now() : Infinity) / 1000) : 99);
 
@@ -247,8 +248,9 @@ function renderK() {
   const sec = secLeft();
   if (sec <= 10) label += ' · ' + Math.max(0, sec) + '초'; // 마지막 10초는 남은 시간을 같이 보여 준다
   pill(label, ok);
-  left.textContent = K.staged ? '취소' : '폴드';
-  left.style.visibility = K.staged || !L.canCheck ? '' : 'hidden';
+  // 폴드는 늘 보인다. 체크가 공짜일 때는 실수로 접지 않게 두 번 눌러야 접힌다 (카드를 던지면 바로 접힌다)
+  left.textContent = K.staged ? '취소' : K.armed ? '정말 폴드' : '폴드';
+  left.style.visibility = '';
   right.textContent = L.currentBet > 0 ? '레이즈' : '베팅';
   right.style.visibility = !K.staged && L.canRaise ? '' : 'hidden';
 }
@@ -257,7 +259,7 @@ function stage(n) {
   const L = K.L;
   n = clamp(downU(n), 0, L.stack);
   if (n === K.staged) return;
-  K.staged = n;
+  K.staged = n; K.armed = false;
   TB.chipsToBet(T.me, L.bet + n);
   TB.myTotal(L.stack - n);
   TB.label(T.me, n ? fmt(L.bet + n) : K.prev);
@@ -282,7 +284,7 @@ function tickK(id) {
   A.wait(250 * A.getRate()).then(() => tickK(id));
 }
 function ask(L, ms) {
-  K.on = true; K.L = L; K.staged = 0; K.hist = [];
+  K.on = true; K.L = L; K.staged = 0; K.hist = []; K.armed = false;
   K.prev = L.bet ? fmt(L.bet) : '';
   const id = ++K.seq;
   K.end = ms ? A.time() + ms * A.getRate() : 0;
@@ -330,10 +332,21 @@ function kMain() {
 function kFold() {
   if (!K.on) return;
   if (K.staged) return stage(0);
-  if (K.L.canCheck) return;
+  if (K.L.canCheck && !K.armed) { // 공짜로 체크할 수 있다: 한 번 더 눌러야 접는다
+    K.armed = true; Snd.tap();
+    TB.say('체크는 공짜예요. 그래도 접으려면 한 번 더 눌러 주세요');
+    return renderK();
+  }
   T.echo = true; K.miss = 0;
   TB.foldCards(T.me); Snd.fold();
-  kDone({ type: 'fold' });
+  kDone({ type: 'fold', muck: K.L.canCheck });
+}
+// 카드를 위로 던져 접었다 (애니메이션은 table.js 가 이미 했다). 일부러 던진 것이니 체크가 공짜여도 접는다.
+function kThrow() {
+  if (!K.on) return;
+  if (K.staged) stage(0); // 앞에 꺼내 둔 칩은 돌려놓는다
+  T.echo = true; K.miss = 0;
+  kDone({ type: 'fold', muck: K.L.canCheck });
 }
 function potTo(f) {
   const L = K.L, u = unit();
@@ -951,6 +964,7 @@ export async function start(make) {
     conn.on((ev) => TB.push(ev));
     T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
     T.onKick = () => leave('자리를 오래 비워서 테이블에서 나왔어요');
+    T.canThrow = () => K.on && !X.on; T.onThrow = kThrow; // 내 카드를 던져 접기 (table.js)
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
     window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, renderHome };
