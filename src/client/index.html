@@ -334,10 +334,14 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .ck-firefly.t0{--c:#DFFFF5;--m:#14B892;--d:#9FD9C8;--o:rgba(7,22,26,.5);--r:rgba(20,184,146,.5);--t:#07161A}
 .ck-firefly.t1{--c:#7CFFD4;--m:#07161A;--d:#3DBF98;--o:rgba(7,22,26,.55);--r:rgba(7,22,26,.35);--t:#07161A}
 .ck-firefly.t2{--c:#1F6B5A;--m:#9BFFE3;--d:#0F3D33;--o:rgba(7,22,26,.7);--r:rgba(155,255,227,.55);--t:#F2FFFB}
-.ck-firefly.t3{--c:#0C2A2C;--m:#7CFFD4;--d:#04100F;--o:rgba(124,255,212,.35);--r:rgba(124,255,212,.6);--t:#F2FFFB}
-.ck-firefly.t4{--c:#07161A;--m:#7CFFD4;--d:#000;--o:rgba(124,255,212,.5);--r:#7CFFD4;--t:#F2FFFB;--p:45deg}
+.ck-firefly.t3{--c:#14285E;--m:#7CFFD4;--d:#08132F;--o:rgba(3,8,24,.65);--r:rgba(124,255,212,.65);--t:#F2FFFB}
+/* 가장 큰 칩: 검은 바탕에 넓게 빛나는 민트 테두리, 바깥 민트 고리, 더 밝은 빛, 둘레를 나는 반딧불 점 셋 (사용자: "반딧불도 바꿔줘") */
+.ck-firefly.t4{--c:#03110E;--m:#8CFFDC;--mw:28deg;--p:45deg;--a:-14deg;--d:#0E5A49;--o:#000;--r:#B8FFE9;--t:#E8FFF7;
+  background:radial-gradient(circle at 25% 27%,#F3FFC2 0 .9px,rgba(214,255,120,.6) 1.5px,transparent 2.6px),radial-gradient(circle at 74% 24%,#F3FFC2 0 .8px,rgba(214,255,120,.55) 1.3px,transparent 2.3px),radial-gradient(circle at 62% 83%,#F3FFC2 0 .9px,rgba(214,255,120,.6) 1.5px,transparent 2.6px),radial-gradient(circle,var(--c) 0 54%,transparent 55%),repeating-conic-gradient(from var(--a),var(--m) 0 var(--mw),var(--c) var(--mw) var(--p))}
 .ck-firefly::before{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,var(--m),transparent 68%);opacity:.75}
-.ck-firefly.t3,.ck-firefly.t4{box-shadow:0 0 0 1px var(--o),0 6px 0 0 var(--d),0 6px 0 1px var(--o),0 0 9px rgba(124,255,212,.45)}
+.ck-firefly.t4::before{opacity:.5}
+.ck-firefly.t3{box-shadow:0 0 0 1px var(--o),0 6px 0 0 var(--d),0 6px 0 1px var(--o),0 0 9px rgba(124,255,212,.45)}
+.ck-firefly.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #7CFFD4,0 6px 0 0 var(--d),0 6px 0 2.5px #2E9C80,0 0 14px 3px rgba(124,255,212,.7)}
 .ck-bolt.t0{--c:#FFF3B0;--m:#141A2C;--d:#D9C77A;--o:rgba(20,26,44,.55);--r:rgba(20,26,44,.3);--t:#141A2C}
 .ck-bolt.t1{--c:#FFD83D;--m:#141A2C;--d:#C9A622;--o:rgba(20,26,44,.55);--r:rgba(20,26,44,.35);--t:#141A2C}
 .ck-bolt.t2{--c:#5A6788;--m:#FFD83D;--d:#374263;--o:rgba(20,26,44,.7);--r:rgba(255,216,61,.55);--t:#FFFFFF}
