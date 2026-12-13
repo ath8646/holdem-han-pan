@@ -8,7 +8,7 @@ import { applyTheme, studs } from './themes.js';
 import * as D from './decks.js';
 import * as S from './sets.js';
 import * as E from '../core/engine.js';
-import { LEAGUES, isGem } from '../core/leagues.js';
+import { LEAGUES } from '../core/leagues.js';
 
 export const $ = (s, r) => (r || document).querySelector(s);
 const comma = (n) => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
@@ -287,11 +287,11 @@ function showDeck(on) {
 /* ───────── 자리 표시 ───────── */
 
 export function say(text) { if (el.say.textContent !== text) el.say.textContent = text; }
-// 자수정 리그는 이름 앞에 보석을 붙인다 (골드 리그와 한눈에 다르게)
+// 테이블 위의 한 줄: 리그 이름과 블라인드 (방이면 방 코드), 몇 번째 판인지
 function meta() {
-  const gem = isGem(T.league), stakes = LEAGUES[T.league].name + ' ' + fmt(T.rules.sb) + '/' + fmt(T.rules.bb);
+  const stakes = LEAGUES[T.league].name + ' ' + fmt(T.rules.sb) + '/' + fmt(T.rules.bb);
   const text = T.code ? '방 ' + T.code + ' · ' + stakes : stakes + (T.handNo ? ' · ' + T.handNo + '번째 판' : '');
-  el.tMeta.innerHTML = (gem ? '<svg class="gm" viewBox="0 0 24 24" aria-hidden="true"><use href="#gem"/></svg>' : '') + text.replace(/[&<>"]/g, '');
+  el.tMeta.textContent = text;
   el.tMeta.disabled = !T.code;
   el.tMeta.setAttribute('aria-label', T.code ? '방 코드 ' + T.code + '를 복사해요' : '블라인드와 판 수');
 }

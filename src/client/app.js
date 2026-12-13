@@ -24,7 +24,6 @@ const downU = (n) => Math.floor(n / unit()) * unit();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const online = () => conn.mode === 'online';
 // 자수정: 세트를 사고, 자수정 리그(8~10)에 앉을 때 칩으로 바꾼다. 리그가 돈의 종류를 정한다 (골드 리그는 골드, 자수정 리그는 자수정).
-const GEM = '<svg class="gm" viewBox="0 0 24 24" aria-hidden="true"><use href="#gem"/></svg>';
 const purse = (i) => (isGem(i) ? conn.me.gems || 0 : conn.me.gold); //                    그 리그에서 칩으로 바꾸는 돈
 const backOf = (i) => (isGem(i) ? conn.me.pendingGems || 0 : conn.me.pending || 0); //     판 도중에 일어나 돌아올 칩
 const curName = (i) => (isGem(i) ? '자수정' : '골드');
@@ -98,7 +97,7 @@ function renderHome(msg) {
   const lg = LEAGUES[S.league];
   if (S.screen !== 'table') TB.setLeague(S.league);
   $('#hGold').textContent = fmtFull(me.gold + back);
-  $('#hGems').innerHTML = GEM + '<span>' + fmtFull((me.gems || 0) + (me.pendingGems || 0)) + '</span>';
+  $('#hGems').textContent = fmtFull((me.gems || 0) + (me.pendingGems || 0));
   $('#hLeague').innerHTML = swatch(S.league) + lg.name + ' <small>바꾸기</small>';
   $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinOf(me.skin).name + ' <small>· ' + deckOf(me.deck).name + ' 세트</small></span>';
   $('#hRank').innerHTML = (me.role === 'admin' ? '관리자 ' : me.rank ? (me.rank === 1 ? CROWN_ICON : '') + fmt(me.rank) + '위 ' : '') + '<small>보기</small>';
@@ -124,10 +123,10 @@ function renderLeagues() {
     const gem = isGem(i), open = gem || i <= me.league, now = i === S.league, cur = curName(i);
     const info = (gem ? '칩 ' : '블라인드 ') + fmt(l.sb) + '/' + fmt(l.bb) + ' · ' + (gem ? '자수정 ' : '칩 ') + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy);
     const state = !open ? '골드 ' + fmt(l.entry) + '부터 열려요' : !canPlay(i) ? '앉으려면 ' + cur + ' ' + fmt(l.minBuy) + (gem ? '개가' : '이') + ' 필요해요' : info;
-    return '<li class="' + (now ? 'now' : '') + (gem ? ' gemr' : '') + '">' + swatch(i) + '<span class="fn"><b>' + (gem ? GEM : '') + l.name + '</b><small>' + state + '</small></span>'
+    return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + l.name + '</b><small>' + state + '</small></span>'
       + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">여기서 하기</button>') + '</li>';
   };
-  $('#lgList').innerHTML = LEAGUES.map((l, i) => (i === GEM0 ? '<li class="sec">' + GEM + '자수정 리그 <small>자수정 1개가 칩 1개 · 내 자수정 ' + fmt(me.gems || 0) + '개</small></li>' : '') + row(l, i)).join('');
+  $('#lgList').innerHTML = LEAGUES.map((l, i) => (i === GEM0 ? '<li class="sec">자수정 리그 <small>자수정 1개가 칩 1개 · 내 자수정 ' + fmt(me.gems || 0) + '개</small></li>' : '') + row(l, i)).join('');
 }
 
 // 점이 화면을 덮을 만큼 커졌다가 걷히면 테이블이 나온다. 돌아올 때는 거꾸로.
@@ -547,7 +546,7 @@ function renderShop(msg) {
   for (const b of $('#shop').children) {
     const k = shopItems().find((x) => x.id === b.dataset.id);
     b.setAttribute('aria-pressed', String(k.id === s.id));
-    b.lastChild.innerHTML = using === k.id ? '사용 중' : owned.includes(k.id) ? (SH.mine ? '' : '보유') : k.top ? '1등 전용' : k.league != null ? LEAGUES[k.league].name + ' 리그' : deck ? GEM + fmt(k.price) : fmt(k.price);
+    b.lastChild.innerHTML = using === k.id ? '사용 중' : owned.includes(k.id) ? (SH.mine ? '' : '보유') : k.top ? '1등 전용' : k.league != null ? LEAGUES[k.league].name + ' 리그' : deck ? '자수정 ' + fmt(k.price) : fmt(k.price);
   }
   const money = deck ? me.gems || 0 : me.gold; // 세트는 자수정, 캐릭터는 골드
   go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? s.name + (deck ? ' 세트로 바꾸기' : ' 모습으로 바꾸기') : s.top ? '랭킹 1등이 되면 받아요' : s.league != null ? LEAGUES[s.league].name + ' 리그에 오르면 받아요'
@@ -694,7 +693,7 @@ async function copyCode() {
 const H = { list: null, err: null, dirty: false, busy: false };
 const when = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const histRow = (g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + when(g.at) + '</b><small>' + LEAGUES[g.league || 0].name + (g.friends ? ' · 친구 방' : '') + ' · ' + fmt(g.hands) + '판' + (g.best ? ' · ' + esc(g.best) : '') + '</small></span>'
-  + '<b class="res' + (g.net < 0 ? ' down' : '') + (isGem(g.league) ? ' gemv' : '') + '">' + (isGem(g.league) ? GEM : '') + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>';
+  + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (isGem(g.league) ? '자수정 ' : '') + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>';
 const histOpen = () => !!sheet && sheet.id === 'shHist';
 function renderHist() {
   const st = conn.me.stats;

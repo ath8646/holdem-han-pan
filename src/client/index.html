@@ -130,7 +130,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <h1 class="sentence" id="homeSay"></h1>
   <ul class="list">
     <li><span class="lk">골드</span><span class="lv" id="hGold"></span></li>
-    <li><span class="lk">자수정</span><span class="lv gemn" id="hGems"></span></li>
+    <li><span class="lk">자수정</span><span class="lv" id="hGems"></span></li>
     <li><span class="lk">리그</span><button class="lv lbtn press" id="hLeague" aria-label="리그를 골라요"></button></li>
     <li><span class="lk">내 캐릭터</span><button class="lv lbtn press" id="hSkin" aria-label="가진 캐릭터와 세트를 보고 바꿔요"></button></li>
     <li><span class="lk">랭킹</span><button class="lv lbtn press" id="hRank" aria-label="골드 랭킹을 봐요"><small>보기</small></button></li>
@@ -607,14 +607,8 @@ html[data-gem] .chip:not([class*="ck-"]).n::before{opacity:.28}
 .flist .sw{width:22px;height:22px;margin:0 7px}
 .tier .sw,.flist .tier .sw{width:9px;height:9px;margin:0 7px 0 10px;vertical-align:1px}
 .flist .res{font:700 15px/20px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
-/* 자수정 (보석 아이콘): 홈의 자수정 줄, 리그 목록의 자수정 리그, 상점의 세트 값, 기록의 자수정 리그 경기 */
-svg.gm{display:inline-block;width:1.05em;height:1.05em;vertical-align:-.17em;margin-right:.2em;border-radius:0;flex:none;fill:initial}
-.list .lv svg.gm,.flist svg.gm{width:17px;height:17px;border-radius:0;margin:0 4px 0 0}
 .flist li.sec{min-height:44px;margin-top:12px;gap:6px;font:700 15px/20px var(--font);color:var(--ink)}
 .flist li.sec small{display:inline;margin-left:4px}
-.flist li.gemr b{display:flex;align-items:center}
-.flist .res.gemv{display:flex;align-items:center}
-.sk span svg.gm{width:12px;height:12px;margin-right:2px;vertical-align:-1px}
 /* 랭킹: 순위 숫자, 1등은 금관. 내 줄은 면 색으로 */
 .rlist .no{width:26px;flex:none;text-align:center;font:700 15px/20px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub)}
 .rlist .no svg{width:24px;height:22px;border-radius:0;display:block;margin:0 auto}
@@ -753,7 +747,6 @@ svg.gm{display:inline-block;width:1.05em;height:1.05em;vertical-align:-.17em;mar
   <symbol id="s2" viewBox="0 0 24 24"><path d="M12 2l7.600 10L12 22 4.400 12z"/></symbol>
   <symbol id="s3" viewBox="0 0 24 24"><path d="M12 2.600a4.500 4.500 0 00-3.800 6.900A4.500 4.500 0 1011 15.200c-.2 2.300-.9 4.300-2.300 6.200h6.600c-1.400-1.900-2.100-3.900-2.300-6.200a4.500 4.500 0 102.800-5.700A4.500 4.500 0 0012 2.600z"/></symbol>
   <!-- 자수정: 위가 넓은 보석, 면이 셋 -->
-  <symbol id="gem" viewBox="0 0 24 24"><path d="M7.200 3.500h9.600L21 9.200 12 21 3 9.200z" fill="#B061FF"/><path d="M3 9.200h18L12 21z" fill="#7A2FD6"/><path d="M7.200 3.500L9.600 9.200 12 3.500zM16.800 3.500L14.400 9.200 12 3.500z" fill="#E2C2FF"/><path d="M9.600 9.200h4.800L12 21z" fill="#9A47F0"/><path d="M7.200 3.500h9.600L21 9.200 12 21 3 9.200z" fill="none" stroke="#4B148F" stroke-width="1.100" stroke-linejoin="round"/></symbol>
 </svg>
 <script>/*BUNDLE*/</script>
 </body>
