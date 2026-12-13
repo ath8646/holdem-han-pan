@@ -146,7 +146,11 @@ await call(shopper.tok, 'wear', { skin: 'robot' });
 // 세트(카드 + 칩 + 효과)
 assert.equal((await call(shopper.tok, 'buy', { kind: 'deck', id: 'nope' })).error, 'bad_item');
 r = await call(shopper.tok, 'buy', { kind: 'deck', id: 'crane' });
-assert.deepEqual([r.profile.gold, r.profile.deck, r.profile.decks], [7000, 'crane', ['classic', 'crane']]);
+assert.deepEqual([r.profile.gold, r.profile.gems, r.profile.deck, r.profile.decks], [10000, 720, 'crane', ['classic', 'lg_bronze', 'lg_silver', 'lg_gold', 'lg_platinum', 'lg_diamond', 'lg_master', 'crane']],
+  '세트는 자수정으로 산다 (골드가 600만이었을 때 마스터 리그가 열려 리그 세트를 마스터까지, 자수정 50+80+120+200+300=750 을 받았다)');
+prof({ id: shopper.id }).gems = 10; // 시험용
+assert.equal((await call(shopper.tok, 'buy', { kind: 'deck', id: 'frost' })).error, 'gems', '자수정이 모자라면 못 산다 (골드가 있어도)');
+prof({ id: shopper.id }).gems = 720;
 assert.equal((await call(shopper.tok, 'buy', { kind: 'deck', id: 'crane' })).error, 'owned');
 assert.equal((await call(shopper.tok, 'wear', { kind: 'deck', id: 'hole' })).error, 'not_owned');
 assert.equal((await call(shopper.tok, 'wear', { kind: 'deck', id: 'classic' })).profile.deck, 'classic');
@@ -157,6 +161,60 @@ assert.equal(r.view.seats[r.view.you].set, 'crane', '내 세트(칩·효과)가 
 assert.ok(r.view.seats.every((x) => x && typeof x.set === 'string'), '모든 자리에 세트가 실린다 (AI 포함)');
 await call(shopper.tok, 'leave', { roomId: r.roomId });
 console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바꿔 쓰기·테이블에 반영');
+// 리그 세트: 오른 리그까지 받는다. 팔지 않고, 처음부터 다시 하면 다시 오를 때까지 못 낀다.
+{
+  const cl = await mk('climber');
+  assert.deepEqual((await call(cl.tok, 'me', {})).profile.decks, ['classic', 'lg_bronze'], '처음에는 브론즈 세트');
+  prof(cl).gold = 400000; // 시험용: 플래티넘 리그가 열리는 골드
+  let p = (await call(cl.tok, 'me', {})).profile;
+  assert.deepEqual([p.league, p.decks], [3, ['classic', 'lg_bronze', 'lg_silver', 'lg_gold', 'lg_platinum']]);
+  assert.equal((await call(cl.tok, 'buy', { kind: 'deck', id: 'lg_gold' })).error, 'not_for_sale', '리그 세트는 팔지 않는다');
+  assert.equal((await call(cl.tok, 'buy', { kind: 'deck', id: 'lg_challenger' })).error, 'not_for_sale');
+  assert.equal((await call(cl.tok, 'wear', { kind: 'deck', id: 'lg_diamond' })).error, 'not_owned', '아직 오르지 않은 리그의 세트');
+  assert.equal((await call(cl.tok, 'wear', { kind: 'deck', id: 'lg_platinum' })).profile.deck, 'lg_platinum');
+  assert.equal(prof(cl).deck, 'lg_platinum');
+  assert.ok(!(prof(cl).decks || []).includes('lg_platinum'), '리그 세트는 산 목록에 적지 않는다 (리그로 정해진다)');
+  const m = await call(cl.tok, 'match', { buyIn: 800 });
+  assert.equal(m.view.seats[m.view.you].set, 'lg_platinum', '리그 세트도 모두에게 보인다');
+  await call(cl.tok, 'leave', { roomId: m.roomId });
+  for (let i = 0; i < 40 && db.room_members.some((x) => x.user_id === cl.id); i++) await new Promise((res) => setTimeout(res, 50));
+  const rs = await call(cl.tok, 'reset', {});
+  assert.ok(!rs.error, '처음부터 다시: ' + JSON.stringify(rs));
+  p = rs.profile;
+  assert.deepEqual([p.league, p.deck, p.decks], [0, 'classic', ['classic', 'lg_bronze']], '리그가 0 으로 돌아가면 그 위 리그 세트는 다시 오를 때까지 못 낀다');
+  assert.equal((await call(cl.tok, 'wear', { kind: 'deck', id: 'lg_gold' })).error, 'not_owned');
+  const m2 = await call(cl.tok, 'match', { buyIn: 800 });
+  assert.equal(m2.view.seats[m2.view.you].set, 'classic', '남아 있는 예전 리그 세트로 앉지 않는다');
+  await call(cl.tok, 'leave', { roomId: m2.roomId });
+  console.log('  ok 리그 세트: 오른 리그까지 받기 · 팔지 않기 · 처음부터 다시 하면 다시 오를 때까지');
+}
+// 자수정: 리그에 처음 오를 때 받는다. 자수정 리그(8~10)는 자수정을 칩으로 바꿔 앉고, 일어나면 자수정으로 돌아온다. 골드는 건드리지 않는다.
+{
+  const gm = await mk('gemmer');
+  let p = (await call(gm.tok, 'me', {})).profile;
+  assert.deepEqual([p.gems, p.league, p.gemGot], [0, 0, undefined]);
+  prof(gm).gold = 90000; // 시험용: 골드 리그가 열리는 골드
+  p = (await call(gm.tok, 'me', {})).profile;
+  assert.deepEqual([p.league, p.gems, p.gemGot], [2, 130, 130], '실버 50 + 골드 80');
+  assert.equal((await call(gm.tok, 'me', {})).profile.gemGot, undefined, '받은 것은 한 번만 알린다');
+  assert.equal((await call(gm.tok, 'match', { buyIn: 300, league: 8 })).error, 'bad_buyin', 'Geode 는 자수정 40~200');
+  assert.equal((await call(gm.tok, 'match', { buyIn: 300, league: 9 })).error, 'gems', 'Cathedral 은 자수정 300 부터 (리그 순위와는 상관없다)');
+  const g0 = prof(gm).gold;
+  const m = await call(gm.tok, 'match', { buyIn: 100, league: 8 });
+  assert.deepEqual([m.gems, m.gold], [30, undefined], '자수정을 칩으로 바꾼다');
+  assert.equal(prof(gm).gold, g0, '골드는 그대로');
+  const row = db.rooms.find((x) => x.id === m.roomId);
+  assert.deepEqual([row.league, row.state.league, row.state.unit, row.state.bb], [8, 8, 1, 2]);
+  assert.equal(m.view.league, 8);
+  assert.ok(row.state.seats.filter((x) => x && x.bot).every((x) => x.set === 'classic' || DECKS.some((d) => d.id === x.set)), 'AI 도 세트를 낀다');
+  // 칩을 더 바꿀 때도 자수정으로
+  const lv = await call(gm.tok, 'leave', { roomId: m.roomId });
+  for (let i = 0; i < 60 && db.room_members.some((x) => x.user_id === gm.id); i++) await new Promise((res) => setTimeout(res, 50));
+  const back = await call(gm.tok, 'me', {});
+  assert.equal(prof(gm).gold, g0, '일어나도 골드는 그대로');
+  assert.ok(back.profile.gems + back.pendingGems > 30 && back.pending === 0, '칩은 자수정으로 돌아온다: ' + JSON.stringify([lv.gems, lv.pendingGems, back.profile.gems, back.pendingGems]));
+  console.log('  ok 자수정: 리그에 오를 때 받기 · 자수정 리그는 자수정으로 앉고 자수정으로 돌아옴 · 골드는 그대로');
+}
 
 // ───── 무료 골드: 칩과 골드가 다 떨어졌을 때만 · 앉아 있지 않을 때만 · 하루(한국 시간) 3번까지 500씩 ─────
 {
@@ -459,7 +517,7 @@ assert.equal((await call(kim.tok, 'admin_find', { username: 'sunny' })).error, '
 assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 1000 })).error, 'not_admin');
 prof(kim).role = 'admin'; // 운영자가 SQL 로 개발자 계정을 정한다
 assert.equal((await call(kim.tok, 'me', {})).profile.role, 'admin');
-assert.deepEqual(await call(kim.tok, 'admin_find', { username: 'sunny' }), { name: 'sunny', gold: 10000, league: 0, stats: { hands: 0, wins: 0, big: 0, bestName: '' } });
+assert.deepEqual(await call(kim.tok, 'admin_find', { username: 'sunny' }), { name: 'sunny', gold: 10000, gems: 50, league: 0, stats: { hands: 0, wins: 0, big: 0, bestName: '' } }, '실버에 올랐다가 처음부터 다시 했다: 받은 자수정 50 은 그대로');
 assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 25000 }), { before: 10000, after: 35000 });
 assert.equal((await call(lea.tok, 'me', {})).profile.league, 1, '골드를 받아 리그가 열린다');
 assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'sub', amount: 999999999 }), { before: 35000, after: 0 });
@@ -468,7 +526,12 @@ assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add'
 assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 1.5 })).error, 'bad_amount');
 assert.equal((await call(kim.tok, 'admin_gold', { username: 'nobody', mode: 'add', amount: 1 })).error, 'no_user');
 assert.equal(db.admin_log.length, 3, '바꾼 내용은 모두 기록된다');
-console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기·정하기 · 기록');
+// 자수정도 조절한다 (cur: gem)
+assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 450, cur: 'gem' }), { before: 50, after: 500 });
+assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'set', amount: 2e9, cur: 'gem' }).then((x) => x.error), 'bad_amount');
+assert.equal(prof({ id: db.profiles.find((x) => x.username === 'sunny').id }).gold, 5000, '자수정만 바뀌고 골드는 그대로');
+assert.equal(db.admin_log.at(-1).action, 'gems_add');
+console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기·정하기 · 기록 · 자수정');
 
 // 관리자는 캐릭터와 세트(왕관 포함)를 모두 늘 쓸 수 있다
 {

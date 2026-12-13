@@ -4,7 +4,8 @@
 //     이겼을 때는 더해서 { pot: 팟 자리, area: 펠트 {x0,y0,x1,y1}, mine: 나, big: 큰 팟, M: 크기 배율, lag: 칩이 도착할 때까지(ms) }
 import * as A from './anim.js';
 import { Snd } from './sound.js';
-import { part, ring, burst, gearSvg, PEARL, faceFade, flash, sheen, wind, again, CROWN_G } from './decks.js';
+import { part, ring, burst, ghost, gearSvg, PEARL, faceFade, flash, sheen, wind, again, CROWN_G } from './decks.js';
+import { LG, raysOf } from './league-look.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const P2 = Math.PI * 2, UP = -Math.PI / 2;
@@ -507,6 +508,313 @@ export const SETS = {
     fly: { lift: 0.32, cfg: { k: 130, c: 16 }, stagger: 30, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 2, 'star', ['#FFF1B8', '#F7CF52'], { d0: 0.5, d1: 1, rot: 1, ms: 520, cfg: { k: 26, c: 8.5 }, size: 0.6 }); } },
   },
 };
+// ───────── 자수정 새 세트 (그림은 shop-look.js) ─────────
+const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'];
+function ripple(c, w, x, y, n, big, col, delay) {
+  for (let i = 0; i < n; i++) ring(sz(c, w), x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.4) + i * 0.5, w: 1.2, delay: (delay || 0) + i * 90, o: 0.95 - i * 0.12, ms: 560 });
+}
+// 수정이 깨지는 자리: 번쩍 + 조각 + 작은 빛
+function shatter(c, x, y, w, n, big) {
+  part({ layer: c.layer, w }, 'flash', '#F3E6FF', { x, y, s: (w / 100) * 0.4, o: 0.9 }, { s: (w / 100) * 1.3 }, { cfg: { k: 120, c: 18 }, ms: 260, hold: 30 });
+  burst({ layer: c.layer, w }, x, y, n, 'shard', SKC, { d0: 0.35, d1: big ? 1.5 : 1.1, rot: 1, fall: 0.8, ms: 620, hold: 140, cfg: { k: 30, c: 8 }, size: big ? 1.2 : 0.85 });
+  burst({ layer: c.layer, w }, x, y, Math.ceil(n / 2), 'tri', SKC, { d0: 0.3, d1: big ? 1.2 : 0.9, rot: 1, fall: 1, ms: 560, hold: 100, cfg: { k: 34, c: 8.5 }, size: big ? 1 : 0.7 });
+}
+Object.assign(SETS, {
+  // 체리: 걸 때마다 체리가 굴러가고, 이기면 체리가 잭팟처럼 쏟아진다
+  cherry: {
+    tint: '#E0213A',
+    check(c) { burst(sz(c, 40), c.at.x, c.at.y - 10 * c.k, 1, 'cherry', CH, { from: UP, arc: 0.3, d0: 0.6, d1: 0.8, fall: 1.4, rot: 1, ms: 300, hold: 260, cfg: { k: 34, c: 7 } }); },
+    bet(c, big) { // 양옆으로 굴러간다
+      const x = c.bet.x, y = c.bet.y, w = sz(c, 46), n = big ? 3 : 2;
+      for (let i = 0; i < n; i++) {
+        const dir = i % 2 ? 1 : -1, dx = dir * (28 + i * 10) * c.k;
+        later(220 + i * 60, () => part(w, 'cherry', null, { x, y: y - 6 * c.k, s: 0.9 * c.k, r: 0 }, { x: x + dx, y: y + 4 * c.k, r: dir * 360 }, { cfg: { k: 26, c: 7 }, ms: 260, hold: 300 }));
+      }
+      if (big) ring(w, x, y, '#E0213A', { s0: 0.4, s1: 1.8, w: 2.4, delay: 230 });
+    },
+    // 접기: 통 튀어 올랐다가 떨어지며 체리 두 알로 톡 터진다
+    fold(c, els, d, o) {
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1;
+        A.kick(el, { y: -(o.mine ? 9 : 6) * p.w, r: sg * 120 });
+        A.to(el, { x: p.x + sg * (o.mine ? 26 : 10) * c.k, y: p.y + (o.mine ? 12 : 6) * c.k, s: p.s * 0.4 }, { k: 60, c: 9 });
+        later((o.mine ? 380 : 300) + j * 40, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          burst({ layer: c.layer, w: Math.max(30, q.w * 1.6) }, q.x, q.y, o.mine ? 3 : 2, 'cherry', CH, { from: UP - 0.9, arc: 1.8, d0: 0.4, d1: 0.9, fall: 1.2, rot: 1, ms: 320, hold: 240, cfg: { k: 30, c: 7 } });
+          ring({ layer: c.layer, w: Math.max(30, q.w * 1.2) }, q.x, q.y, '#E0213A', { s0: 0.3, s1: 1.4, w: 2 });
+        });
+      });
+      return o.mine ? 520 : 420;
+    },
+    allin(c) {
+      const b = c.bet, w = sz(c, 80);
+      ring(w, b.x, b.y, '#E0213A', { s0: 0.3, s1: 2.5, w: 3 });
+      ring(w, b.x, b.y, '#FFFFFF', { s0: 0.3, s1: 1.8, w: 2, delay: 110 });
+      rise(c, 80, b.x, b.y, 9, 'cherry', CH, { arc: 2.2, d0: 0.9, d1: 1.7, fall: 1.4, rot: 1, ms: 380, hold: 420, cfg: { k: 22, c: 6 }, size: 1.1 });
+    },
+    win(c) { // 잭팟: 체리가 분수처럼 솟았다가 쏟아진다
+      const a = c.at, M = c.M;
+      later(c.lag - 80, () => {
+        part(sz(c, 90 * M), 'flash', '#FFE3E8', { x: a.x, y: a.y, s: 0.4 * c.k * M, o: 0.9 }, { s: 1.7 * c.k * M }, { cfg: { k: 80, c: 17 }, ms: 420, hold: 90 });
+        ring(sz(c, 80 * M), a.x, a.y, '#E0213A', { s0: 0.4, s1: 2.4, w: 3.2 });
+        ring(sz(c, 80 * M), a.x, a.y, '#FFFFFF', { s0: 0.4, s1: 1.9, w: 2, delay: 110 });
+        rise(c, 90 * M, a.x, a.y, c.mine ? 14 : 8, 'cherry', CH, { arc: 2.4, d0: 1, d1: 2, fall: 1.8, rot: 1, ms: 420, hold: 520, cfg: { k: 18, c: 5.5 }, size: 1.2 });
+        burst(sz(c, 80 * M), a.x, a.y, c.mine ? 10 : 6, 'star', ['#FFFFFF', '#FFD3D9'], { from: UP - 1.4, arc: 2.8, d0: 0.8, d1: 1.5, rot: 1, ms: 560, hold: 160, cfg: { k: 26, c: 8 }, size: 0.8 });
+        if (c.mine) rain(c, c.big ? 18 : 10, 'cherry', CH, { size: 1, ms: 700, gap: 40 });
+      });
+    },
+    fly: { lift: 0.32, cfg: { k: 130, c: 13 }, stagger: 30, land(c, p, i) { if (i % 3 === 0) burst(sz(c, 26), p.x, p.y, 1, 'cherry', CH, { from: UP, arc: 0.6, d0: 0.5, d1: 0.8, fall: 1.2, rot: 1, ms: 280, hold: 180, cfg: { k: 34, c: 7 }, size: 0.7 }); } },
+  },
+  // 판화: 은빛 무늬가 물결처럼 퍼지고, 이기면 붉은 인장이 찍힌다
+  engrave: {
+    tint: '#C9CED6',
+    check(c) { ripple(c, 40, c.at.x, c.at.y, 2, 1.4); },
+    bet(c, big) { ripple(c, 44, c.bet.x, c.bet.y, big ? 3 : 2, 1.2, null, 220); },
+    // 접기: 은빛으로 한 번 훑이고, 잉크 선처럼 얇아지며 사라진다
+    fold(c, els, d, o) {
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1;
+        sheen(el);
+        A.to(el, { x: p.x + sg * 6 * c.k, y: p.y - 6 * c.k, r: p.r + sg * 8 }, { k: 90, c: 16 });
+        if (o.mine) faceFade(el, 0, 420); else A.fade(el, 0, 380);
+        later(120 + j * 60, () => { if (el.isConnected) ripple({ layer: c.layer, k: c.k }, 60, p.x, p.y, o.mine ? 3 : 2, 1); });
+      });
+      return o.mine ? 460 : 420;
+    },
+    allin(c) {
+      const b = c.bet;
+      part(sz(c, 100), 'rosette', null, { x: b.x, y: b.y, s: 0.3 * c.k, o: 0.95, r: 0 }, { s: 1.4 * c.k, r: 90 }, { cfg: { k: 40, c: 11 }, ms: 520, hold: 420 });
+      ripple(c, 80, b.x, b.y, 4, 1.6);
+      part(sz(c, 60), 'seal', null, { x: b.x, y: b.y, s: 2 * c.k, o: 0 }, { s: 0.8 * c.k, o: 1 }, { cfg: { k: 260, c: 20 }, ms: 260, hold: 520 });
+    },
+    win(c) { // 장미 무늬가 돌며 퍼지고, 붉은 인장이 쿵 찍힌다
+      const a = c.at, M = c.M, k = c.k;
+      later(c.lag - 80, () => {
+        part(sz(c, 100), 'rosette', null, { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.95, r: 0 }, { s: 1.9 * k * M, r: 120 }, { cfg: { k: 30, c: 10 }, ms: 620, hold: 700 });
+        ripple(c, 80 * M, a.x, a.y, 4, 1.8);
+      });
+      later(c.lag + 180, () => { // 인장
+        const n = part(sz(c, 60), 'seal', null, { x: a.x, y: a.y, s: 2.6 * k * M, o: 0, r: -18 }, { s: 1.05 * k * M, o: 1, r: 0 }, { cfg: { k: 320, c: 22 }, ms: 360, hold: 980 });
+        later(150, () => {
+          if (n) A.kick(n, { s: -1.2 * k });
+          burst(sz(c, 60 * M), a.x, a.y, c.mine ? 10 : 6, 'dot', ['#B3122E', '#8E0E24', '#E8798B'], { d0: 0.6, d1: 1.2, fall: 0.3, ms: 420, hold: 120, cfg: { k: 50, c: 10 }, size: 0.7 });
+          ring(sz(c, 60 * M), a.x, a.y, '#B3122E', { s0: 0.6, s1: 1.9, w: 2.4 });
+        });
+      });
+    },
+    fly: { lift: 0.1, cfg: { k: 170, c: 21 }, stagger: 22, land(c, p, i) { if (i % 2 === 0) ring(sz(c, 22), p.x, p.y, '#E3E7EC', { s0: 0.4, s1: 1.4, w: 1 }); } },
+  },
+  // 수정 해골: 접으면 수정 조각으로 부서지고, 이기면 해골이 빛나다 산산이 부서진다
+  skull: {
+    tint: '#A66BFF',
+    check(c) { rise(c, 40, c.at.x, c.at.y - 10 * c.k, 3, 'shard', SKC, { arc: 1.2, d0: 0.5, d1: 1, rot: 1, ms: 520, hold: 90, cfg: { k: 30, c: 9 }, size: 0.7 }); },
+    bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 7 : 4, 'shard', SKC, { delay: 220, d0: 0.5, d1: 1.15, rot: 1, fall: 0.5, ms: 520, hold: 80, cfg: { k: 34, c: 9 }, size: 0.8 }); if (big) ring(sz(c, 44), c.bet.x, c.bet.y, '#A66BFF', { s0: 0.4, s1: 1.8, w: 2.4, delay: 230 }); },
+    fold(c, els, d, o) {
+      els.forEach((el, j) => {
+        flash(el);
+        A.kick(el, { s: 0.6 * c.k, r: (j ? 1 : -1) * 30 });
+        later((o.mine ? 200 : 140) + j * 50, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          shatter(c, q.x, q.y, q.w * 1.2, o.mine ? 14 : 7, o.mine);
+        });
+        if (o.mine) later(30, () => ghost({ layer: c.layer }, el, 'ghost', 'rgba(166,107,255,.4)', 220));
+      });
+      return o.mine ? 360 : 300;
+    },
+    allin(c) {
+      const b = c.bet, w = sz(c, 80);
+      part(w, 'flash', '#E9D8FF', { x: b.x, y: b.y, s: 0.4 * c.k, o: 0.9 }, { s: 1.8 * c.k }, { cfg: { k: 90, c: 18 }, ms: 380, hold: 60 });
+      part(sz(c, 70), 'skull', null, { x: b.x, y: b.y - 6 * c.k, s: 0.4 * c.k, o: 1 }, { s: 1 * c.k }, { cfg: { k: 140, c: 14 }, ms: 260, hold: 360 });
+      ring(w, b.x, b.y, '#FF6EC7', { s0: 0.3, s1: 2.4, w: 3 });
+      ring(w, b.x, b.y, '#5EC8FF', { s0: 0.3, s1: 2, w: 2, delay: 100 });
+      later(420, () => shatter(c, b.x, b.y - 6 * c.k, 70 * c.k, 14, true));
+    },
+    win(c) {
+      const a = c.at, M = c.M, k = c.k;
+      later(c.lag - 80, () => {
+        part(sz(c, 90 * M), 'flash', '#E9D8FF', { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.9 }, { s: 1.9 * k * M }, { cfg: { k: 80, c: 17 }, ms: 440, hold: 100 });
+        part(sz(c, 70), 'skull', null, { x: a.x, y: a.y - 10 * k, s: 0.3 * k * M, o: 1, r: -10 }, { s: 1.25 * k * M, r: 0 }, { cfg: { k: 120, c: 12 }, ms: 260, hold: 620 });
+        ring(sz(c, 80 * M), a.x, a.y, '#FF6EC7', { s0: 0.4, s1: 2.4, w: 3 });
+        ring(sz(c, 80 * M), a.x, a.y, '#A66BFF', { s0: 0.4, s1: 2, w: 2.2, delay: 100 });
+        ring(sz(c, 80 * M), a.x, a.y, '#5EC8FF', { s0: 0.4, s1: 2.9, w: 1.8, delay: 200 });
+      });
+      later(c.lag + 600, () => { // 해골이 산산이 부서진다
+        shatter(c, a.x, a.y - 10 * k, 90 * k * M, c.mine ? 20 : 12, true);
+        if (c.mine) rain(c, c.big ? 22 : 12, 'shard', SKC, { size: 1, ms: 800, gap: 34 });
+      });
+    },
+    fly: { lift: 0.26, cfg: { k: 140, c: 16 }, stagger: 26, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 2, 'shard', SKC, { d0: 0.5, d1: 1, rot: 1, fall: 0.5, ms: 380, cfg: { k: 40, c: 9 }, size: 0.55 }); } },
+  },
+});
+
+// ───────── 리그 세트 (그림은 league-look.js): 리그가 높을수록 훨씬 화려하다 ─────────
+// 브론즈는 기본 세트와 거의 같고(청동빛 고리만), 실버부터 은빛 고리·별, 골드는 금화, 플래티넘은 번뜩이는 별빛, 다이아는 보석 조각,
+// 마스터는 금빛 빛살, 그랜드마스터는 불씨와 꽃잎, 챌린저는 오로라와 유성이 쏟아진다.
+const glint = (c, x, y, col, m, hold) => part(sz(c, 40), 'glint', col, { x, y, s: 0.3 * c.k * m, o: 1, r: 0 }, { s: 1.3 * c.k * m, r: 45 }, { cfg: { k: 110, c: 14 }, ms: 280, hold: hold ?? 140 });
+// 유성 하나: (x,y) 에서 (dx,dy) 만큼 긋고 지나간다
+function meteor(c, x, y, dx, dy, col, m) {
+  const r = (Math.atan2(dy, dx) * 180) / Math.PI, tx = x + dx * c.k, ty = y + dy * c.k;
+  part(sz(c, 80), 'meteor', col, { x, y, s: c.k * m, r }, { x: tx, y: ty }, { cfg: { k: 40, c: 12 }, ms: 240, hold: 160 }); // 꼬리
+  part(sz(c, 40), 'glint', '#FFFFFF', { x, y, s: 0.2 * c.k * m, r: 0 }, { x: tx, y: ty, s: 0.7 * c.k * m, r: 90 }, { cfg: { k: 40, c: 12 }, ms: 220, hold: 160 }); // 머리
+}
+function lgSet(L) {
+  const lv = L.lv, F = L.fx, R = L.ring, base = SETS.classic;
+  const fly = [null, { lift: 0.12, cfg: { k: 140, c: 18 }, stagger: 26 }, { lift: 0.22, cfg: { k: 130, c: 17 }, stagger: 30 }, { lift: 0.24, cfg: { k: 150, c: 18 }, stagger: 26 },
+    { lift: 0.28, cfg: { k: 140, c: 17 }, stagger: 28 }, { lift: 0.3, cfg: { k: 130, c: 16 }, stagger: 30 }, { lift: 0.32, cfg: { k: 120, c: 15 }, stagger: 32 }, { lift: 0.36, cfg: { k: 150, c: 16 }, stagger: 24 }][lv];
+  return {
+    tint: R,
+    check(c) {
+      const x = c.at.x, y = c.at.y;
+      if (lv === 0) return;
+      if (lv === 1) return ring(sz(c, 40), x, y, R, { s0: 0.9, s1: 1.7, w: 2 });
+      if (lv === 2) { ring(sz(c, 40), x, y, R, { s0: 0.9, s1: 1.8, w: 2 }); burst(sz(c, 40), x, y - 14 * c.k, 1, 'coin', ['#F7CF52'], { from: UP, arc: 0.2, d0: 0.6, d1: 0.8, fall: 0.8, ms: 300, hold: 200, cfg: { k: 40, c: 9 }, size: 0.8 }); return; }
+      if (lv === 3) return glint(c, x + 20 * c.k, y - 22 * c.k, '#C5D6FF', 1);
+      if (lv === 4) { ring(sz(c, 44), x, y, '#A6ECFF', { s0: 0.9, s1: 1.9, w: 2 }); burst(sz(c, 40), x, y - 18 * c.k, 3, 'tri', F, { from: UP - 0.7, arc: 1.4, d0: 0.5, d1: 0.9, rot: 1, ms: 460, cfg: { k: 30, c: 9 }, size: 0.6 }); return; }
+      if (lv === 5) { part(sz(c, 60), 'rays', null, { x, y: y - 20 * c.k, s: 0.2 * c.k, o: 0.85 }, { s: 0.6 * c.k }, { cfg: { k: 90, c: 14 }, ms: 320, hold: 200 }); burst(sz(c, 40), x, y - 20 * c.k, 3, 'star', F, { d0: 0.5, d1: 0.9, rot: 1, ms: 480, cfg: { k: 30, c: 9 }, size: 0.6 }); return; }
+      if (lv === 6) return rise(c, 44, x, y - 8 * c.k, 4, 'ember', F, { arc: 1.2, d0: 0.8, d1: 1.6, ms: 700, hold: 200, cfg: { k: 14, c: 6 }, size: 0.8 });
+      meteor(c, x - 44, y - 46 * c.k, 88, 30, '#B9F8FF', 0.8);
+      burst(sz(c, 40), x, y - 20 * c.k, 3, 'star', F, { delay: 120, d0: 0.5, d1: 0.9, rot: 1, ms: 520, cfg: { k: 26, c: 8.5 }, size: 0.6 });
+    },
+    bet(c, big) {
+      const x = c.bet.x, y = c.bet.y, w = sz(c, 44);
+      if (lv === 0) return;
+      if (lv === 1) return burst(w, x, y, big ? 3 : 2, 'star', F, { delay: 240, d0: 0.5, d1: 0.9, rot: 1, ms: 420, cfg: { k: 34, c: 9 }, size: 0.6 });
+      if (lv === 2) return burst(w, x, y, big ? 5 : 3, 'coin', ['#F7CF52'], { delay: 220, from: UP - 0.9, arc: 1.8, d0: 0.6, d1: 1.2, fall: 0.9, ms: 340, hold: 180, cfg: { k: 34, c: 8 }, size: 0.8 });
+      if (lv === 3) { burst(w, x, y, big ? 6 : 4, 'spark', ['#FFFFFF', '#C5D6FF'], { delay: 220, d0: 0.6, d1: 1.1, ms: 190, hold: 30, cfg: { k: 320, c: 26 } }); if (big) later(240, () => glint(c, x, y - 10 * c.k, '#C5D6FF', 1.1)); return; }
+      if (lv === 4) return burst(w, x, y, big ? 6 : 4, 'tri', F, { delay: 230, d0: 0.5, d1: 1.1, rot: 1, fall: 0.4, ms: 520, cfg: { k: 34, c: 9 }, size: 0.75 });
+      if (lv === 5) { burst(w, x, y, big ? 5 : 3, 'star', F, { delay: 230, d0: 0.5, d1: 1.05, rot: 1, ms: 560, cfg: { k: 26, c: 8.5 }, size: 0.75 }); if (big) ring(w, x, y, R, { s0: 0.4, s1: 1.8, w: 2.4, delay: 230 }); return; }
+      if (lv === 6) { rise(c, 44, x, y, big ? 6 : 4, 'ember', F, { delay: 220, arc: 1.4, d0: 0.7, d1: 1.5, ms: 640, hold: 160, cfg: { k: 16, c: 6.5 }, size: 0.75 }); if (big) ring(w, x, y, '#FF9DB0', { s0: 0.4, s1: 1.8, w: 2.4, delay: 230 }); return; }
+      burst(w, x, y, big ? 7 : 4, 'star', F, { delay: 220, d0: 0.6, d1: 1.2, rot: 1, ms: 600, cfg: { k: 26, c: 8.5 }, size: 0.75 });
+      ring(w, x, y, '#7CF2FF', { s0: 0.4, s1: big ? 2 : 1.5, w: 2.2, delay: 230 });
+      if (big) ring(w, x, y, '#B9A6FF', { s0: 0.4, s1: 2.5, w: 1.6, delay: 320 });
+    },
+    // 접기: 브론즈·실버는 기본처럼(실버는 은빛 고리), 골드 금화, 플래티넘 한 점의 빛, 다이아 보석 조각, 마스터 금가루, 그랜드마스터 불씨, 챌린저 유성
+    fold(c, els, d, o) {
+      const big = o.mine;
+      if (lv <= 1) {
+        const ms = base.fold(c, els, d, o);
+        if (lv === 1) later(ms * 0.6, () => ring({ layer: c.layer, w: d.w * 1.2 }, d.x, d.y, R, { s0: 0.4, s1: 1.4, w: 2 }));
+        return ms;
+      }
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1, t = big ? toward(p, d, 0.5) : { x: p.x + sg * 4 * c.k, y: p.y - 12 * c.k };
+        if (lv === 4) { // 보석처럼 부서진다
+          flash(el);
+          A.to(el, { r: p.r + sg * 10 }, { k: 200, c: 20 });
+          later((big ? 240 : 160) + j * 30, () => {
+            if (!el.isConnected) return;
+            const q = now(el);
+            hide(el);
+            burst({ layer: c.layer, w: q.w * 1.2 }, q.x, q.y, big ? 10 : 5, 'tri', F, { d0: 0.35, d1: 1, rot: 1, fall: 0.7, ms: 560, hold: 120, cfg: { k: 36, c: 9 }, size: big ? 1.1 : 0.75 });
+            ring({ layer: c.layer, w: q.w }, q.x, q.y, '#A6ECFF', { s0: 0.6, s1: 1.7, w: 2 });
+          });
+          return;
+        }
+        if (lv === 6) { // 불씨가 되어 날아오른다
+          flash(el);
+          A.to(el, { x: t.x + sg * (big ? 20 : 4) * c.k, y: t.y, r: p.r + sg * 14 }, { k: big ? 50 : 70, c: 12 });
+          faceFade(el, 0, big ? 560 : 380);
+          for (let i = 0; i < (big ? 10 : 5); i++) later(30 + i * (big ? 50 : 60), () => {
+            if (!el.isConnected) return;
+            const q = now(el), ox = (Math.random() - 0.5) * q.w * 0.8, oy = (Math.random() - 0.5) * q.w * 1.2;
+            part({ layer: c.layer, w: q.w }, 'ember', F[i % F.length], { x: q.x + ox, y: q.y + oy, s: (big ? 1.1 : 0.65) * c.k, o: 0.95 },
+              { x: q.x + ox * 1.4 + rnd(-10, 10) * c.k, y: q.y + oy - rnd(40, 80) * c.k * (big ? 1.3 : 0.6) }, { cfg: { k: 12, c: 5 }, ms: 480, hold: 220 });
+          });
+          return;
+        }
+        if (lv === 7) { // 빛나는 점이 되어 유성처럼 날아간다
+          flash(el);
+          A.to(el, { x: t.x, y: t.y, s: p.s * 0.05, r: p.r + sg * 200 }, { k: big ? 120 : 160, c: 18 });
+          later((big ? 220 : 160) + j * 30, () => {
+            if (!el.isConnected) return;
+            const q = now(el);
+            hide(el);
+            meteor(c, q.x, q.y, sg * (big ? 120 : 60), -(big ? 110 : 60), j ? '#B9A6FF' : '#7CF2FF', big ? 1.1 : 0.7);
+            burst({ layer: c.layer, w: (big ? 50 : 26) * c.k }, q.x, q.y, big ? 6 : 3, 'star', F, { d0: 0.5, d1: 1.1, rot: 1, ms: 520, cfg: { k: 26, c: 8.5 }, size: big ? 0.85 : 0.6 });
+          });
+          return;
+        }
+        // 골드 · 플래티넘 · 마스터: 번쩍이며 돌아 작아지고, 금화 · 빛 한 점 · 금가루로 흩어진다
+        if (lv === 2) sheen(el); else flash(el);
+        A.to(el, { x: t.x + sg * (big ? 22 : 4) * c.k, y: t.y, r: p.r + sg * (lv === 3 ? 90 : 240), s: p.s * 0.06 }, { k: big ? 70 : 110, c: big ? 13 : 16 });
+        if (lv === 5) for (let i = 0; i < (big ? 6 : 3); i++) later(60 + i * 55, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          burst({ layer: c.layer, w: Math.max(24, q.w * 2) }, q.x, q.y, 2, i % 2 ? 'star' : 'dot', F, { d0: 0.4, d1: 0.9, rot: 1, fall: 0.6, ms: 420, cfg: { k: 34, c: 9 }, size: big ? 0.8 : 0.55 });
+        });
+        later(big ? 400 : 300, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          if (lv === 3) glint(c, q.x, q.y, '#C5D6FF', big ? 1.4 : 0.8);
+          else {
+            ring({ layer: c.layer, w: (big ? 60 : 30) * c.k }, q.x, q.y, R, { s0: 0.3, s1: 1.6, w: 2.5 });
+            if (lv === 2) burst({ layer: c.layer, w: (big ? 50 : 26) * c.k }, q.x, q.y, big ? 4 : 2, 'coin', ['#F7CF52'], { d0: 0.6, d1: 1.2, fall: 0.9, ms: 360, hold: 160, cfg: { k: 30, c: 8 }, size: big ? 0.9 : 0.6 });
+          }
+        });
+      });
+      return [0, 0, o.mine ? 460 : 360, o.mine ? 460 : 360, o.mine ? 400 : 300, o.mine ? 480 : 380, o.mine ? 620 : 460, o.mine ? 420 : 340][lv];
+    },
+    allin(c) {
+      const b = c.bet, w = sz(c, 80);
+      if (lv === 0) { ring(w, b.x, b.y, R, { s0: 0.3, s1: 2.4, w: 3 }); ring(w, b.x, b.y, '#FFE3C2', { s0: 0.3, s1: 1.7, w: 2, delay: 110 }); return; }
+      part(w, 'flash', L.flash, { x: b.x, y: b.y, s: 0.4 * c.k, o: 0.8 }, { s: (1.3 + lv * 0.12) * c.k }, { cfg: { k: 90, c: 18 }, ms: 360, hold: 60 });
+      ring(w, b.x, b.y, R, { s0: 0.3, s1: 2.3 + lv * 0.08, w: 3 });
+      ring(w, b.x, b.y, lv >= 6 ? L.fx[1] : '#FFFFFF', { s0: 0.3, s1: 1.8, w: 2, delay: 110, o: 0.85 });
+      if (lv >= 4) ring(w, b.x, b.y, L.fx[1], { s0: 0.3, s1: 2.9, w: 1.8, delay: 220 });
+      if (lv >= 5) part(sz(c, 100), raysOf(lv), null, { x: b.x, y: b.y, s: 0.3 * c.k, o: 0.9 }, { s: 1.6 * c.k }, { cfg: { k: 60, c: 12 }, ms: 420, hold: 420 });
+      const kind = lv === 2 ? 'coin' : lv === 4 ? 'tri' : lv === 6 ? 'ember' : 'star';
+      burst(sz(c, 80), b.x, b.y, 4 + lv * 2, kind, lv === 2 ? ['#F7CF52'] : F, { delay: 80, d0: 0.8, d1: 1.4 + lv * 0.05, rot: 1, fall: kind === 'coin' ? 1 : kind === 'tri' ? 0.5 : 0, ms: 640, hold: 220, cfg: { k: 24, c: 7.5 }, size: 0.9 });
+      if (lv === 3) later(120, () => glint(c, b.x, b.y - 10 * c.k, '#C5D6FF', 1.8, 200));
+      if (lv === 6) bloom(c, b.x, b.y, 80, 8, ['#FF9DB0', '#FFC9A8', '#FFE6DC'], { d: 0.8, s: 1.1 });
+      if (lv === 7) { meteor(c, b.x - 70 * c.k, b.y - 70 * c.k, 140, 60, '#7CF2FF', 1); later(140, () => meteor(c, b.x + 70 * c.k, b.y - 80 * c.k, -150, 70, '#B9A6FF', 1)); later(200, () => glint(c, b.x, b.y, '#B9F8FF', 2.2, 200)); }
+    },
+    win(c) {
+      const a = c.at, M = c.M, k = c.k;
+      if (lv === 0) { // 기본 세트의 이겼을 때를 청동빛으로
+        later(c.lag - 60, () => {
+          ring(sz(c, 70 * M), a.x, a.y, R, { s0: 0.5, s1: 2.4, w: 3 });
+          ring(sz(c, 70 * M), a.x, a.y, '#FFE3C2', { s0: 0.5, s1: 1.8, w: 2, delay: 110, o: 0.8 });
+          burst(sz(c, 60 * M), a.x, a.y, c.mine ? 12 : 7, 'dot', F, { from: UP - 1.25, arc: 2.5, d0: 0.8, d1: 1.6, fall: 0.5, ms: 560, hold: 160, cfg: { k: 34, c: 8 }, size: 0.8 });
+        });
+        return;
+      }
+      later(c.lag - 80, () => {
+        part(sz(c, 90 * M), 'flash', L.flash, { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.9 }, { s: (1.6 + lv * 0.15) * k * M }, { cfg: { k: 80, c: 17 }, ms: 440, hold: 90 + lv * 10 });
+        if (lv >= 5) part(sz(c, 100), raysOf(lv), null, { x: a.x, y: a.y, s: 0.3 * k * M, o: 0.95 }, { s: (2 + lv * 0.1) * k * M }, { cfg: { k: 40, c: 10 }, ms: 520, hold: 700 + lv * 60 });
+        ring(sz(c, 80 * M), a.x, a.y, R, { s0: 0.4, s1: 2.4, w: 3.2 });
+        ring(sz(c, 80 * M), a.x, a.y, lv >= 4 ? F[1] : '#FFFFFF', { s0: 0.4, s1: 1.9, w: 2, delay: 110 });
+        if (lv >= 3) ring(sz(c, 80 * M), a.x, a.y, F[lv >= 4 ? 2 : 1], { s0: 0.4, s1: 3, w: 2, delay: 220 });
+        const kind = lv === 2 ? 'coin' : lv === 4 ? 'tri' : lv === 6 ? 'ember' : 'star', many = (c.mine ? 8 : 5) + lv * (c.mine ? 2 : 1);
+        burst(sz(c, 80 * M), a.x, a.y, many, kind, lv === 2 ? ['#F7CF52'] : F, { from: UP - 1.4, arc: 2.8, d0: 0.9, d1: 1.7 + lv * 0.05, rot: 1, fall: kind === 'coin' ? 1.3 : kind === 'tri' ? 0.8 : kind === 'ember' ? -0.3 : 0.4, ms: 760, hold: 300 + lv * 20, cfg: { k: 20, c: 6.5 }, size: 1 });
+        if (lv === 2 || lv === 5) burst(sz(c, 70 * M), a.x, a.y, c.mine ? 8 : 4, 'coin', ['#F7CF52'], { from: UP - 1.1, arc: 2.2, d0: 1, d1: 1.8, fall: 1.3, ms: 520, hold: 380, cfg: { k: 22, c: 6.5 }, size: 0.9, delay: 120 });
+        if (lv === 3) for (let i = 0; i < (c.mine ? 4 : 2); i++) later(100 + i * 120, () => glint(c, a.x + rnd(-50, 50) * k * M, a.y - rnd(10, 60) * k * M, i % 2 ? '#FFFFFF' : '#C5D6FF', rnd(1, 1.6)));
+        if (lv === 6) { bloom(c, a.x, a.y, 90 * M, c.mine ? 12 : 8, ['#FF9DB0', '#FFC9A8', '#FFE6DC', '#FF7A7A'], { d: 0.8, s: 1.2 * Math.sqrt(M), ms: 640, hold: 320 }); rise(c, 90 * M, a.x, a.y, c.mine ? 14 : 7, 'ember', F, { arc: 1.8, d0: 1.1, d1: 2.6, ms: 1000, hold: 420, cfg: { k: 9, c: 4.6 }, size: 1, delay: 120 }); }
+        if (lv === 7) {
+          const n = (c.mine ? 5 : 2) + (c.big ? 2 : 0);
+          for (let i = 0; i < n; i++) later(80 + i * 120, () => meteor(c, a.x + rnd(-110, 30) * k, a.y - rnd(90, 150) * k, rnd(110, 170), rnd(60, 110), i % 2 ? '#B9A6FF' : '#7CF2FF', rnd(0.9, 1.3)));
+          for (let i = 0; i < (c.mine ? 3 : 1); i++) later(200 + i * 180, () => { const ang = UP + (i % 2 ? 1 : -1) * rnd(0.3, 1.1), dd = rnd(70, 130) * k * M; firework(c, a.x + Math.cos(ang) * dd, a.y + Math.sin(ang) * dd, M * rnd(0.8, 1.1), i % 2 ? ['#7CF2FF', '#FFFFFF', '#B9A6FF'] : ['#B9A6FF', '#7CFFD4', '#FFFFFF']); });
+        }
+        if (c.mine && lv >= 3) rain(c, (c.big ? 18 : 10) + lv * 2, lv === 4 ? 'tri' : 'star', F, { size: 0.85, ms: 850, gap: 36 });
+        if (c.big) later(260, () => ring(sz(c, 80 * M), a.x, a.y, R, { s0: 0.5, s1: 3.2, w: 2.5 }));
+      });
+    },
+    ...(fly ? { fly: { ...fly, land(c, p, i) {
+      if (lv === 1 || i % 2) return;
+      if (lv === 2) burst(sz(c, 26), p.x, p.y, 1, 'coin', ['#F7CF52'], { d0: 0.5, d1: 0.9, fall: 0.8, ms: 300, hold: 120, cfg: { k: 40, c: 9 }, size: 0.6 });
+      else if (lv === 3) burst(sz(c, 24), p.x, p.y, 2, 'spark', ['#FFFFFF', '#C5D6FF'], { d0: 0.6, d1: 1, ms: 160, hold: 20, cfg: { k: 320, c: 26 } });
+      else if (lv === 4) burst(sz(c, 26), p.x, p.y, 2, 'tri', F, { d0: 0.5, d1: 1, rot: 1, fall: 0.5, ms: 380, cfg: { k: 40, c: 9 }, size: 0.55 });
+      else if (lv === 6) rise(c, 24, p.x, p.y, 1, 'ember', F, { arc: 1, size: 0.6, d0: 1, d1: 1.8, ms: 600, hold: 120, cfg: { k: 16, c: 6 } });
+      else burst(sz(c, 26), p.x, p.y, 2, 'star', F, { d0: 0.5, d1: 1, rot: 1, ms: 460, cfg: { k: 26, c: 8.5 }, size: 0.55 });
+    } } } : {}),
+  };
+}
+for (const L of LG) SETS[L.id] = lgSet(L);
+
 const of = (set) => SETS[set] || SETS.classic;
 
 export function check(set, c) { if (!A.reduced) of(set).check(c); }

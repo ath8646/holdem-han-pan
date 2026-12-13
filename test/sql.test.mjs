@@ -149,9 +149,9 @@ let games = await q('select user_id, league, friends, hands, wins, net, big, bes
 assert.equal(games.length, 1, '한 판도 안 한 자리는 기록하지 않는다');
 assert.deepEqual([games[0].user_id, games[0].league, games[0].friends, games[0].hands, games[0].wins, Number(games[0].net), Number(games[0].big), games[0].best_name], [U[2], 2, true, 12, 4, -1500, 8800, '투페어']);
 assert.equal(new Date(games[0].started_at).getTime(), 1765600000000);
-assert.equal(Number(await one(`select public.holdem_settle('${U[3]}', 2500, '{"league":9,"hands":3,"net":700}')`)), (await gold(3)));
+assert.equal(Number(await one(`select public.holdem_settle('${U[3]}', 2500, '{"league":13,"hands":3,"net":700}')`)), (await gold(3)));
 games = await q('select user_id, league, hands, net from public.games order by id');
-assert.deepEqual(games.map((g) => [g.user_id, g.league, g.hands, Number(g.net)]), [[U[2], 2, 12, -1500], [U[3], 7, 3, 700]], '리그 번호는 0~7 로 자른다');
+assert.deepEqual(games.map((g) => [g.user_id, g.league, g.hands, Number(g.net)]), [[U[2], 2, 12, -1500], [U[3], 10, 3, 700]], '리그 번호는 0~10(자수정 리그까지) 으로 자른다');
 await as('authenticated', U[2]);
 assert.equal((await q('select * from public.games')).length, 1, '내 기록만 보인다');
 await as('postgres');
@@ -252,5 +252,60 @@ await fails(`update public.profiles set league = 8 where id = '${U[3]}'`, /check
 await db.query(`update public.profiles set league = 7 where id = '${U[3]}'`);
 assert.equal(await one("select column_default from information_schema.columns where table_name = 'profiles' and column_name = 'gold'"), '10000');
 console.log('  ok 무료 골드: 모자랄 때만 · 하루 3번 · 날이 바뀌면 다시 · 서버만 / 리그 0~7 / 처음 골드 1만');
+// 14) 자수정: 리그에 처음 오를 때 받고(두 번 받지 않는다), 세트를 자수정으로 사고, 자수정 리그의 정산은 자수정으로. 서버만 부른다.
+{
+  const REW = JSON.stringify([0, 50, 80, 120, 200, 300, 500, 800]);
+  const gemsOf = (i) => one('select gems from public.profiles where id = $1', [U[i]]).then(Number);
+  await as('postgres');
+  await db.query('update public.profiles set league = 0, gem_league = 0, gems = 0 where id = $1', [U[0]]);
+  assert.deepEqual((await q("select column_default from information_schema.columns where table_name = 'profiles' and column_name in ('gems', 'gem_league') order by column_name")).map((x) => x.column_default), ['0', '0']);
+  await as('authenticated', U[0]);
+  await fails(`select public.holdem_rank('${U[0]}', 7, '${REW}')`, /permission denied/);
+  await fails(`select public.holdem_gems('${U[0]}', 100)`, /permission denied/);
+  await fails(`select public.holdem_buy_deck_gem('${U[0]}', 'hole', 0)`, /permission denied/);
+  await fails(`select public.holdem_settle_cur('${U[0]}', 100, null, 'gem')`, /permission denied/);
+  await fails(`select public.holdem_admin_gems('${U[0]}', '${U[0]}', 'set', 999)`, /permission denied/);
+  assert.equal((await db.query(`update public.profiles set gems = 999, gem_league = 0 where id = '${U[0]}'`)).affectedRows, 0, '자수정을 직접 고칠 수 없다 (RLS)');
+  await as('service_role');
+  assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 2, '${REW}')`), { league: 2, gems: 130, got: 130 }, '실버 50 + 골드 80');
+  assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 2, '${REW}')`), { league: 2, gems: 130, got: 0 }, '같은 리그는 두 번 받지 않는다');
+  assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 1, '${REW}')`), { league: 2, gems: 130, got: 0 }, '리그는 내려가지 않는다');
+  assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 99, '${REW}')`), { league: 7, gems: 2050, got: 1920 }, '챌린저까지 (7 을 넘지 않는다)');
+  assert.equal(await one(`select public.holdem_rank('99999999-9999-4999-8999-999999999999', 3, '${REW}')`), null);
+  // 처음부터 다시: 리그는 0 으로 돌아가도 이미 받은 몫은 다시 받지 않는다
+  await as('postgres'); await db.query('update public.profiles set reset_at = null where id = $1', [U[0]]); await as('service_role');
+  assert.deepEqual(await one(`select public.holdem_reset('${U[0]}', 10000, now() - interval '1 day')`), { ok: true });
+  assert.equal(await one('select league from public.profiles where id = $1', [U[0]]), 0);
+  assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 3, '${REW}')`), { league: 3, gems: 2050, got: 0 }, '다시 올라도 또 받지 않는다');
+  // 자수정 증감 · 세트 사기
+  assert.equal(Number(await one(`select public.holdem_gems('${U[0]}', -50)`)), 2000);
+  assert.equal(await one(`select public.holdem_gems('${U[0]}', -5000)`), null, '모자라면 null');
+  await as('postgres'); await db.query(`update public.profiles set decks = '["classic"]', deck = 'classic', gold = 1 where id = $1`, [U[0]]); await as('service_role');
+  assert.equal(Number(await one(`select public.holdem_buy_deck_gem('${U[0]}', 'skull', 900)`)), 1100, '골드가 1 이어도 자수정으로 산다');
+  assert.equal(await one(`select public.holdem_buy_deck_gem('${U[0]}', 'skull', 900)`), null, '이미 가진 세트');
+  assert.equal(await one(`select public.holdem_buy_deck_gem('${U[0]}', 'hole', 1200)`), null, '자수정이 모자라면 못 산다');
+  assert.deepEqual((await q('select deck, decks, gold from public.profiles where id = $1', [U[0]]))[0], { deck: 'skull', decks: ['classic', 'skull'], gold: 1 });
+  // 자수정 리그의 정산: cur = gem 이면 자수정으로, 아니면 골드로. 경기 기록에는 자수정 리그 번호(8~10)가 그대로 남는다.
+  await db.query(`insert into public.rooms (id, state, version, humans, league) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '{}', 0, 1, 9)`);
+  const g0 = await gold(0), m0 = await gemsOf(0), games0 = Number(await one('select count(*) from public.games where user_id = $1', [U[0]]));
+  const cr = JSON.stringify([{ uid: U[0], amount: 300, cur: 'gem', game: { league: 9, hands: 4, wins: 1, net: 120, big: 0, at: Date.now() } }, { uid: U[0], amount: 7 }]);
+  assert.equal(Number(await one(`select public.holdem_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 0, '{}', 0, '[]', '${cr}', '[]')`)), 1);
+  assert.deepEqual([await gold(0) - g0, await gemsOf(0) - m0], [7, 300], '자수정 정산은 자수정으로, 나머지는 골드로');
+  assert.equal(Number(await one(`select public.holdem_settle_cur('${U[0]}', 40, '{"league":10,"hands":2,"net":-40}', 'gem')`)), m0 + 340);
+  assert.equal(Number(await one(`select public.holdem_settle_cur('${U[0]}', 5, null, 'gold')`)), g0 + 12);
+  assert.deepEqual((await q('select league, net from public.games where user_id = $1 order by id desc limit 2', [U[0]])).map((x) => [x.league, Number(x.net)]), [[10, -40], [9, 120]]);
+  assert.equal(Number(await one('select count(*) from public.games where user_id = $1', [U[0]])), games0 + 2);
+  // 개발자 도구 (자수정)
+  assert.deepEqual(await one(`select public.holdem_admin_gems('${U[0]}', '${U[2]}', 'set', 77)`), { error: 'not_admin' });
+  assert.deepEqual(await one(`select public.holdem_admin_gems('${U[1]}', '${U[2]}', 'set', 77)`), { ok: true, before: 0, after: 77 });
+  assert.deepEqual(await one(`select public.holdem_admin_gems('${U[1]}', '${U[2]}', 'sub', 100)`), { ok: true, before: 77, after: 0 });
+  assert.deepEqual(await one(`select public.holdem_admin_gems('${U[1]}', '${U[2]}', 'add', -1)`), { error: 'bad_amount' });
+  assert.deepEqual((await q("select action, gold_before, gold_after from public.admin_log where action like 'gems_%' order by id")).map((x) => [x.action, Number(x.gold_before), Number(x.gold_after)]), [['gems_set', 0, 77], ['gems_sub', 77, 0]]);
+  await as('postgres');
+  await fails(`select public.holdem_rank('${U[0]}', 3, '${REW}')`, /forbidden/);
+  await fails(`update public.profiles set gems = -1 where id = '${U[0]}'`, /check/);
+  await fails(`update public.profiles set gem_league = 8 where id = '${U[0]}'`, /check/);
+}
+console.log('  ok 자수정: 오를 때 한 번씩 · 다시 해도 두 번 안 받음 · 세트 사기 · 자수정 리그 정산 · 개발자 도구 · 서버만');
 console.log('DB 시험 통과');
 await db.close();

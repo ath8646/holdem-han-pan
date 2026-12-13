@@ -4,8 +4,10 @@
 import * as A from './anim.js';
 import { Snd } from './sound.js';
 import { rankOf, suitOf, rankLabel } from '../core/engine.js';
+import { LG, LG_ART, LG_CSS, lgOf, raysOf } from './league-look.js';
+import { NEW_ART, NEW_CSS } from './shop-look.js';
 
-const P2 = Math.PI * 2;
+const P2 = Math.PI * 2, UP = -Math.PI / 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rot = (n, fn) => Array.from({ length: n }, (_, i) => fn((360 / n) * i)).join('');
 const svg = (body) => '<svg class="art" viewBox="0 0 100 140" aria-hidden="true">' + body + '</svg>';
@@ -100,6 +102,10 @@ const ART = {
     front: svg(GOLDEN(1.6) + '<g transform="translate(80 23) scale(.4) translate(-50 -62)">' + CROWN_G + '</g>' + '<g fill="#E8B93A" fill-opacity=".9">' + SPARK(66, 16, 2) + SPARK(92, 36, 1.6) + '</g>') + '<i class="tw t4"></i>',
   },
 };
+
+// 리그 세트(league-look.js)와 자수정 새 세트(shop-look.js)의 그림과 스타일: 처음 불릴 때 한 번 붙인다
+Object.assign(ART, LG_ART, NEW_ART);
+if (typeof document !== 'undefined' && !document.getElementById('lgCss')) { const st = document.createElement('style'); st.id = 'lgCss'; st.textContent = LG_CSS + NEW_CSS; document.head.appendChild(st); }
 
 // dressed = 그림이 있는 스킨 카드 (상점 버튼의 .sk 와 겹치지 않는 이름을 쓴다)
 const cls = (deck) => 'card' + (ART[deck] ? ' dressed dk-' + deck : '');
@@ -350,6 +356,165 @@ const MOVE = {
   },
 };
 
+// ───── 자수정 새 세트 ─────
+const CH = ['#E0213A', '#FF5A6E', '#FFFFFF'], SKC = ['#FF6EC7', '#A66BFF', '#5EC8FF', '#FFB3E2', '#FFFFFF'];
+// 판화: 가는 은빛 고리가 물결처럼 차례로 퍼진다
+function ripple(c, x, y, n, big, col) {
+  for (let i = 0; i < n; i++) ring(c, x, y, col || '#E3E7EC', { s0: 0.3, s1: (big || 1.3) + i * 0.45, w: 1.1, delay: i * 80, o: 0.9 - i * 0.12, ms: 520 });
+}
+Object.assign(MOVE, {
+  // 체리: 통통 튀며 들어와서 체리 두 알이 톡 튀어 오른다
+  cherry: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 110 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 170, c: 15 }, lift: 0.3, bounce: -1.1 * t.s,
+        onLand: () => landed('cherry', c, () => {
+          A.kick(el, { y: -2.2 * c.w });
+          if (!c.small) burst(c, t.x, t.y - c.w * 0.3, 2, 'cherry', CH, { from: UP - 0.7, arc: 1.4, d0: 0.5, d1: 0.9, fall: 1.1, rot: 1, ms: 300, hold: 260, cfg: { k: 30, c: 7 }, size: 0.9 });
+          ring(c, t.x, t.y, '#E0213A', { s0: 0.5, s1: c.small ? 1.2 : 1.6, w: 1.8 });
+        }) });
+      A.to(el, { r: t.r }, { k: 90, c: 9 });
+      return p;
+    },
+    flip(el, c) {
+      A.kick(el, { y: -3 * c.w, s: 1.1 * c.k });
+      if (!c.plain) burst(c, c.x, c.y - c.w * 0.4, c.small ? 1 : 2, 'cherry', CH, { from: UP - 0.6, arc: 1.2, d0: 0.5, d1: 0.9, fall: 1.1, rot: 1, ms: 300, hold: 220, cfg: { k: 30, c: 7 }, size: 0.8 });
+      return A.to(el, { ry: 180 }, { k: 230, c: 18 });
+    },
+  },
+  // 판화: 반듯하게 미끄러져 와서 판을 찍듯 눌리고, 은빛 무늬가 물결처럼 퍼진다
+  engrave: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 30 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 190, c: 24 }, lift: 0.06, bounce: -0.35 * t.s,
+        onLand: () => landed('engrave', c, () => ripple(c, t.x, t.y, c.small ? 2 : 3)) });
+      A.to(el, { r: t.r }, { k: 160, c: 22 });
+      return p;
+    },
+    flip(el, c) {
+      sheen(el);
+      A.kick(el, { s: 0.6 * c.k });
+      if (!c.plain) ripple(c, c.x, c.y, 2, 1.1);
+      return A.to(el, { ry: 180 }, { k: 190, c: 22 });
+    },
+  },
+  // 수정 해골: 빙글 돌며 무지갯빛 잔상을 끌고 와서, 내려앉으면 수정 조각이 튄다
+  skull: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 300 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 150, c: 18 }, lift: 0.26, bounce: -0.7 * t.s,
+        onLand: () => landed('skull', c, () => {
+          flash(el);
+          ring(c, t.x, t.y, '#A66BFF', { s0: 0.4, s1: c.small ? 1.3 : 1.9, w: 2.2 });
+          burst(c, t.x, t.y, c.small ? 3 : 6, 'shard', SKC, { d0: 0.5, d1: 1.1, rot: 1, fall: 0.4, ms: 520, hold: 90, cfg: { k: 40, c: 9 }, size: 0.8 });
+        }) });
+      A.to(el, { r: t.r }, { k: 84, c: 12 });
+      const n = c.small ? 1 : 3;
+      for (let i = 1; i <= n; i++) A.wait(40 * i).then(() => ghost(c, el, 'ghost', ['rgba(255,110,199,.4)', 'rgba(166,107,255,.4)', 'rgba(94,200,255,.4)'][i % 3], 260));
+      return p;
+    },
+    flip(el, c) {
+      flash(el);
+      A.kick(el, { s: 1.2 * c.k });
+      if (!c.plain) burst(c, c.x, c.y, c.small ? 2 : 4, 'shard', SKC, { d0: 0.5, d1: 1, rot: 1, fall: 0.3, ms: 460, cfg: { k: 40, c: 9 }, size: 0.7 });
+      return A.to(el, { ry: 180 }, { k: 210, c: 19 });
+    },
+  },
+});
+
+// 리그 세트의 움직임: 리그가 높을수록 더 돌며 들어오고, 잔상이 길어지고, 내려앉을 때의 효과가 커진다.
+// 브론즈는 기본 카드처럼 움직이고 고리 하나만, 챌린저는 혜성처럼 꼬리를 끌고 와 오로라 고리와 별을 터뜨린다.
+const glint = (c, x, y, col, s0, s1, hold) => part(c, 'glint', col, { x, y, s: (c.w / 100) * s0, o: 1, r: 0 }, { s: (c.w / 100) * s1, r: 45 }, { cfg: { k: 120, c: 14 }, ms: 260, hold: hold ?? 120 });
+function lgLand(L, el, t, c) {
+  const F = L.fx, sm = c.small, x = t.x, y = t.y;
+  switch (L.lv) {
+    case 0: if (!sm) ring(c, x, y, L.ring, { s0: 0.6, s1: 1.4, w: 1.6, o: 0.8 }); break;
+    case 1:
+      ring(c, x, y, L.ring, { s0: 0.5, s1: sm ? 1.2 : 1.7, w: 2 });
+      if (!sm) burst(c, x, y, 2, 'star', F, { d0: 0.5, d1: 0.9, rot: 1, ms: 420, cfg: { k: 40, c: 10 }, size: 0.6 });
+      break;
+    case 2:
+      sheen(el);
+      ring(c, x, y, L.ring, { s0: 0.5, s1: sm ? 1.3 : 1.9, w: 2.2 });
+      burst(c, x, y, sm ? 2 : 4, 'star', F, { d0: 0.5, d1: 1, rot: 1, ms: 520, cfg: { k: 30, c: 9 }, size: 0.7 });
+      if (!sm) burst(c, x, y, 2, 'coin', ['#F7CF52'], { from: UP - 0.8, arc: 1.6, d0: 0.5, d1: 0.9, fall: 0.9, ms: 340, hold: 160, cfg: { k: 34, c: 8 }, size: 0.7 });
+      break;
+    case 3:
+      flash(el);
+      ring(c, x, y, '#FFFFFF', { s0: 0.5, s1: sm ? 1.3 : 2, w: 2.2 });
+      glint(c, x + c.w * 0.3, y - c.w * 0.45, '#C5D6FF', 0.3, sm ? 0.9 : 1.4);
+      if (!sm) burst(c, x, y, 5, 'spark', ['#FFFFFF', '#C5D6FF'], { d0: 0.6, d1: 1.05, ms: 200, hold: 40, cfg: { k: 300, c: 26 } });
+      break;
+    case 4:
+      flash(el);
+      ring(c, x, y, '#A6ECFF', { s0: 0.4, s1: sm ? 1.3 : 2, w: 2.4 });
+      if (!sm) ring(c, x, y, '#C8B8FF', { s0: 0.4, s1: 2.5, w: 1.8, delay: 80 });
+      burst(c, x, y, sm ? 3 : 7, 'tri', F, { d0: 0.5, d1: 1.15, rot: 1, fall: 0.4, ms: 520, hold: 90, cfg: { k: 40, c: 9 }, size: 0.85 });
+      break;
+    case 5:
+      flash(el);
+      part(c, 'rays', null, { x, y, s: (c.w / 100) * 0.4, o: 0.85 }, { s: (c.w / 100) * (sm ? 1.2 : 1.7) }, { cfg: { k: 90, c: 14 }, ms: 380, hold: 140 });
+      ring(c, x, y, L.ring, { s0: 0.4, s1: sm ? 1.4 : 2.1, w: 2.5 });
+      burst(c, x, y, sm ? 3 : 6, 'star', F, { d0: 0.55, d1: 1.15, rot: 1, ms: 620, hold: 120, cfg: { k: 26, c: 8.5 }, size: 0.85 });
+      break;
+    case 6:
+      flash(el);
+      ring(c, x, y, '#FF9DB0', { s0: 0.4, s1: sm ? 1.4 : 2.1, w: 2.6 });
+      if (!sm) ring(c, x, y, '#FFE6DC', { s0: 0.4, s1: 2.6, w: 1.6, delay: 90 });
+      burst(c, x, y - c.w * 0.2, sm ? 3 : 7, 'ember', ['#FF7A7A', '#FF9DB0', '#FFB36B'], { from: UP - 1, arc: 2, d0: 0.7, d1: 1.6, ms: 760, hold: 220, cfg: { k: 14, c: 6 }, size: 0.9 });
+      break;
+    default:
+      flash(el);
+      ring(c, x, y, '#7CF2FF', { s0: 0.3, s1: sm ? 1.5 : 2.3, w: 2.6 });
+      ring(c, x, y, '#B9A6FF', { s0: 0.3, s1: sm ? 1.9 : 2.9, w: 2, delay: 90 });
+      if (!sm) ring(c, x, y, '#FFFFFF', { s0: 0.6, s1: 3.6, w: 1, delay: 40, o: 0.7 });
+      burst(c, x, y, sm ? 4 : 9, 'star', F, { d0: 0.6, d1: 1.35, rot: 1, ms: 700, hold: 160, cfg: { k: 24, c: 8 }, size: 0.9 });
+      if (!sm) glint(c, x - c.w * 0.32, y - c.w * 0.5, '#B9F8FF', 0.3, 1.5);
+  }
+}
+function lgMove(L) {
+  const lv = L.lv, SPIN = [0, 120, 150, 200, 300, 240, 330, 540][lv], TRAIL = [0, 0, 1, 2, 3, 3, 3, 4][lv];
+  const ghostCol = (i) => (lv === 7 ? (i % 2 ? 'rgba(124,242,255,.42)' : 'rgba(185,166,255,.42)') : lv === 6 ? 'rgba(255,140,160,.36)' : lv === 4 ? ['rgba(166,236,255,.4)', 'rgba(216,200,255,.4)', 'rgba(255,194,226,.4)'][i % 3] : lv === 3 ? 'rgba(232,238,248,.5)' : 'rgba(245,197,66,.36)');
+  return {
+    deal(el, t, c) {
+      if (lv === 0) { // 브론즈: 기본 카드처럼 날아와 고리 하나
+        const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: A.FLAT, lift: 0.1, bounce: 0, onLand: () => landed(L.id, c, () => lgLand(L, el, t, c)) });
+        A.to(el, { r: t.r }, A.FLAT); A.kick(el, { r: c.dir * 260 }, A.FLAT);
+        return p;
+      }
+      A.set(el, { r: t.r - c.d * SPIN });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 140 + lv * 12, c: 17 + lv * 0.6 }, lift: 0.14 + lv * 0.025, bounce: -(0.3 + lv * 0.12) * t.s,
+        onLand: () => landed(L.id, c, () => lgLand(L, el, t, c)) });
+      A.to(el, { r: t.r }, { k: 64 + lv * 8, c: 11 + lv * 0.5 });
+      const n = c.small ? Math.ceil(TRAIL / 2) : TRAIL;
+      for (let i = 1; i <= n; i++) A.wait((lv === 7 ? 34 : 44) * i).then(() => ghost(c, el, 'ghost', ghostCol(i), 260));
+      if (lv >= 6 && !c.small) for (let i = 1; i <= 4; i++) A.wait(38 * i).then(() => { // 불씨 · 별가루 꼬리
+        if (!el.isConnected) return;
+        const q = A.st(el);
+        part(c, lv === 7 ? 'star' : 'ember', L.fx[i % L.fx.length], { x: q.x + rnd(-8, 8) * (c.w / 100), y: q.y + rnd(-8, 8) * (c.w / 100), s: (c.w / 100) * rnd(0.5, 0.9), o: 0.95, r: rnd(0, 90) }, { y: q.y + c.w * 0.25 }, { cfg: { k: 20, c: 7 }, ms: 320, hold: 80 });
+      });
+      return p;
+    },
+    flip(el, c) {
+      const x = c.x, y = c.y, F = L.fx;
+      if (lv === 0) { A.kick(el, { s: 0.9 * c.k }); return A.to(el, { ry: 180 }, { k: 200, c: 22 }); }
+      if (lv >= 3) flash(el); else if (lv === 2) sheen(el);
+      A.kick(el, { s: (0.9 + lv * 0.12) * c.k });
+      if (!c.plain) {
+        if (lv === 1) ring(c, x, y, L.ring, { s0: 0.6, s1: 1.4, w: 1.8 });
+        else if (lv === 2) { ring(c, x, y, L.ring, { s0: 0.6, s1: 1.5, w: 2 }); burst(c, x, y, 2, 'star', F, { d0: 0.5, d1: 0.8, rot: 1, ms: 460, cfg: { k: 30, c: 9 }, size: 0.6 }); }
+        else if (lv === 3) glint(c, x + c.w * 0.28, y - c.w * 0.42, '#C5D6FF', 0.3, 1.2, 80);
+        else if (lv === 4) { ring(c, x, y, '#A6ECFF', { s0: 0.5, s1: 1.5, w: 2 }); burst(c, x, y, 4, 'tri', F, { d0: 0.5, d1: 0.95, rot: 1, fall: 0.3, ms: 460, cfg: { k: 40, c: 9 }, size: 0.7 }); }
+        else if (lv === 5) { part(c, 'rays', null, { x, y, s: (c.w / 100) * 0.4, o: 0.85 }, { s: (c.w / 100) * (c.small ? 1.2 : 1.6) }, { cfg: { k: 90, c: 14 }, ms: 360, hold: 120 }); burst(c, x, y, c.small ? 3 : 4, 'star', F, { d0: 0.5, d1: 1, rot: 1, ms: 560, cfg: { k: 26, c: 8.5 }, size: 0.75 }); }
+        else if (lv === 6) { ring(c, x, y, '#FF9DB0', { s0: 0.5, s1: 1.6, w: 2.2 }); burst(c, x - c.w * 0.4, y, 3, 'ember', F, { from: UP - 0.9, arc: 0.8, d0: 0.5, d1: 1, ms: 520, cfg: { k: 18, c: 7 }, size: 0.75 }); burst(c, x + c.w * 0.4, y, 3, 'ember', F, { from: UP + 0.1, arc: 0.8, d0: 0.5, d1: 1, ms: 520, cfg: { k: 18, c: 7 }, size: 0.75 }); }
+        else { ring(c, x, y, '#7CF2FF', { s0: 0.4, s1: 1.7, w: 2.2 }); ring(c, x, y, '#B9A6FF', { s0: 0.4, s1: 2.1, w: 1.6, delay: 70 }); burst(c, x, y, c.small ? 3 : 6, 'star', F, { d0: 0.5, d1: 1.1, rot: 1, ms: 600, cfg: { k: 26, c: 8.5 }, size: 0.75 }); glint(c, x - c.w * 0.3, y - c.w * 0.45, '#B9F8FF', 0.3, 1.2, 80); }
+      }
+      return A.to(el, { ry: 180 }, { k: 220 - lv * 10, c: 20 - lv * 0.5 });
+    },
+  };
+}
+for (const L of LG) MOVE[L.id] = lgMove(L);
+
 const moveOf = (deck) => MOVE[deck] || MOVE.classic;
 const ctx = (c, s) => ({ layer: c.layer || null, dir: c.dir ?? 1, d: c.dir || 1, small: !!c.small, mute: !!c.mute, plain: !!c.plain, k: s, w: 100 * s });
 
@@ -413,6 +578,35 @@ const CHEER = {
     ring(c, c.x, c.y, '#FF4FD8', { s0: 0.3, s1: 1.8, w: 3 });
     A.wait(90).then(() => ring(c, c.x, c.y, '#4FE3FF', { s0: 0.3, s1: 2.3, w: 2 }));
   },
+};
+// 자수정 새 세트의 이긴 카드
+Object.assign(CHEER, {
+  cherry(el, c) {
+    A.kick(el, { y: -10 * c.w, r: c.d * 40 });
+    burst(c, c.x, c.y - c.w * 0.3, 3, 'cherry', CH, { from: UP - 1, arc: 2, d0: 0.6, d1: 1.2, fall: 1.2, rot: 1, ms: 360, hold: 320, cfg: { k: 26, c: 6.5 } });
+  },
+  engrave(el, c) {
+    sheen(el);
+    A.kick(el, { y: -6 * c.w, s: 1.3 * c.k });
+    ripple(c, c.x, c.y, 3, 1.4);
+  },
+  skull(el, c) {
+    flash(el);
+    A.kick(el, { y: -8 * c.w, s: 1.8 * c.k });
+    ring(c, c.x, c.y, '#FF6EC7', { s0: 0.5, s1: 2, w: 2.4 });
+    burst(c, c.x, c.y - c.w * 0.3, 6, 'shard', SKC, { from: UP - 1.4, arc: 2.8, d0: 0.6, d1: 1.3, rot: 1, fall: 0.6, ms: 620, hold: 140, cfg: { k: 26, c: 8 } });
+  },
+});
+// 리그 세트의 이긴 카드: 리그가 높을수록 높이 튀고 효과가 크다
+for (const L of LG) CHEER[L.id] = (el, c) => {
+  const lv = L.lv, F = L.fx;
+  if (lv >= 3) flash(el); else if (lv === 2) sheen(el);
+  A.kick(el, { y: -(7 + lv * 0.6) * c.w, s: (1.6 + lv * 0.15) * c.k });
+  if (lv === 0) { ring(c, c.x, c.y, L.ring, { s0: 0.6, s1: 1.6, w: 2 }); return; }
+  ring(c, c.x, c.y, L.ring, { s0: 0.5, s1: 1.8 + lv * 0.08, w: 2.4 });
+  if (lv >= 5) part(c, raysOf(lv), null, { x: c.x, y: c.y, s: (c.w / 100) * 0.5, o: 0.9 }, { s: (c.w / 100) * (1.6 + lv * 0.08) }, { cfg: { k: 60, c: 12 }, ms: 480, hold: 220 });
+  burst(c, c.x, c.y - c.w * 0.3, 2 + lv, lv === 4 ? 'tri' : lv === 6 ? 'ember' : 'star', F, { from: UP - 1.4, arc: 2.8, d0: 0.6, d1: 1.2 + lv * 0.05, rot: 1, fall: lv === 4 ? 0.5 : 0, ms: 600 + lv * 30, hold: 140, cfg: { k: 24, c: 8 }, size: 0.8 });
+  if (lv >= 7) glint(c, c.x, c.y - c.w * 0.5, '#B9F8FF', 0.3, 1.8, 160);
 };
 // els: 이긴 카드 요소들 (왼쪽부터), c: { layer }
 export function cheer(deck, els, c) {

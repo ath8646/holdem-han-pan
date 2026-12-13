@@ -2,8 +2,8 @@
 // 친구·선물·친구 방은 진짜 상대가 없으니 예시 친구로 흐름만 보여 준다(선물은 골드가 줄지 않는다).
 import * as R from '../core/room.js';
 import { cryptoRng, rng32 } from '../core/engine.js';
-import { SKINS, DECKS } from '../core/skins.js';
-import { LEAGUES, rankFor } from '../core/leagues.js';
+import { SKINS, DECKS, ownedDecks, canWearDeck } from '../core/skins.js';
+import { LEAGUES, rankFor, isGem, gemsFor } from '../core/leagues.js';
 import { GIFT, newCode, dayStart } from '../core/social.js';
 
 const KEY = 'holdem-han-pan:v2';
@@ -18,7 +18,7 @@ const RANKS = [['왕관수집가', 'robot', 92000000], ['새벽두시', 'ghost',
   ['하늘', 'cat', 245000], ['솔방울', 'frog', 98000], ['두부한모', 'bear', 41200], ['라면물', 'chick', 15800], ['소라', 'rabbit', 6400]];
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
-const fresh = () => ({ name: '나', gold: R.RULES.startGold, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
+const fresh = () => ({ name: '나', gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
 const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.every((id) => list.some((x) => x.id === id));
 
 // 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
@@ -27,10 +27,15 @@ function restore(d, s) {
   const k = s.v === 2 ? 10 : 1; // 저장 형식 2 는 골드 단위가 10배 컸다 (0 하나를 뺀다)
   Object.assign(d.stats, s.stats); Object.assign(d.settings, s.settings);
   d.stats.big = Math.floor((Number(d.stats.big) || 0) / k);
-  d.gold = Math.max(0, Math.floor((Math.round(Number(s.gold) || 0) + Math.round(Number(s.chips) || 0)) / k));
+  const gemChips = s.chipsCur === 'gem'; // 자수정 리그에 앉은 채로 저장했으면 그 칩은 자수정이다
+  d.gold = Math.max(0, Math.floor((Math.round(Number(s.gold) || 0) + (gemChips ? 0 : Math.round(Number(s.chips) || 0))) / k));
+  d.gems = Math.max(0, Math.floor(Number(s.gems) || 0) + (gemChips ? Math.round(Number(s.chips) || 0) : 0));
+  d.gemLeague = Math.max(0, Math.min(7, Number(s.gemLeague) | 0));
   if (typeof s.name === 'string' && s.name) d.name = s.name.slice(0, 16);
   if (owns(SKINS, s.skins, s.skin)) { d.skins = s.skins; d.skin = s.skin; }
-  if (owns(DECKS, s.decks, s.deck)) { d.decks = s.decks; d.deck = s.deck; }
+  // 세트: 산 세트는 그대로 두고, 낀 세트는 뒤에서(decks) 리그 세트까지 합쳐 확인한다 (리그 세트는 저장된 목록에 없어도 낄 수 있다)
+  if (Array.isArray(s.decks)) d.decks = [...new Set(['classic', ...s.decks.filter((id) => DECKS.some((x) => x.id === id))])];
+  if (typeof s.deck === 'string' && DECKS.some((x) => x.id === s.deck)) d.deck = s.deck;
   if (Array.isArray(s.friends)) d.friends = s.friends;
   if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50).map((g) => (k === 1 ? g : { ...g, net: Math.trunc((Number(g.net) || 0) / k) }));
   d.giftDay = s.giftDay || 0; d.giftSent = Math.floor((s.giftSent || 0) / k);
@@ -44,12 +49,22 @@ function load() {
 
 export function createLocal(opt) {
   const rng = opt.seed != null ? rng32(opt.seed) : cryptoRng();
-  const me = opt.snap && opt.snap.v === 2 ? restore(fresh(), opt.snap) : load();
+  const me = opt.snap && (opt.snap.v === 2 || opt.snap.v === 3) ? restore(fresh(), opt.snap) : load();
   const subs = [];
   let room = null, busy = false, token = 0;
-  const pack = () => ({ v: 3, name: me.name, gold: me.gold, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN });
+  const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, chipsCur: room && isGem(room.league) ? 'gem' : 'gold', league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
-  const rank = () => { me.league = rankFor(me.gold, me.league); };
+  // 리그 세트: 오른 리그까지의 세트를 가진다 (처음부터 다시 하면 리그 0 의 세트만 남는다)
+  const decks = () => { me.decks = ownedDecks(me.decks, me.league); if (!me.decks.includes(me.deck) || !canWearDeck(me.deck, me.league)) me.deck = 'classic'; };
+  // 리그에 처음 오르면 자수정을 받는다 (이미 받은 리그 다음부터만: 처음부터 다시 해서 다시 올라도 또 받지 않는다)
+  const rank = () => {
+    me.league = rankFor(me.gold, me.league);
+    const got = gemsFor(me.gemLeague, me.league);
+    if (got > 0) { me.gems += got; me.gemGot = (me.gemGot || 0) + got; }
+    me.gemLeague = Math.max(me.gemLeague, me.league);
+    decks();
+  };
+  rank();
   const emit = (ev) => { if (ev && ev.length) { const m = R.mask(ev, 0, 'me'); for (const f of subs) f(m); } };
   const name = (rm) => { const used = rm.seats.filter(Boolean).map((s) => s.name); const free = NAMES.filter((n) => !used.includes(n)); return free[Math.floor(rng() * free.length)]; };
   const roll = () => { const d = dayStart(Date.now()); if (me.giftDay !== d) { me.giftDay = d; me.giftSent = 0; } };
@@ -107,18 +122,19 @@ export function createLocal(opt) {
     async match(buyIn, target) {
       const lg = Math.max(0, Math.min(LEAGUES.length - 1, Number(target && target.league) || 0)), L = LEAGUES[lg];
       if (target && target.code) throw fail('demo_code');
-      if (lg > me.league) throw fail('league_locked');
+      const gem = isGem(lg); // 자수정 리그는 자수정을 칩으로 바꾼다 (리그 순위와는 상관없다)
+      if (!gem && lg > me.league) throw fail('league_locked');
       if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy) || buyIn % L.unit) throw fail('bad_buyin');
-      if (buyIn > me.gold) throw fail('gold');
+      if (buyIn > (gem ? me.gems : me.gold)) throw fail(gem ? 'gems' : 'gold');
       token++;
       const priv = !!(target && (target.create || target.friend));
       room = R.createRoom('local', priv ? { league: lg, code: newCode(rng) } : { league: lg });
-      me.gold -= buyIn;
+      if (gem) me.gems -= buyIn; else me.gold -= buyIn;
       R.join(room, { uid: 'me', name: me.name, skin: me.skin, set: me.deck, stack: buyIn, at: Date.now() });
       if (priv) for (const f of me.friends.filter((x) => x.state === 'friend').slice(0, 5)) R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
       R.maintain(room, { rng, name });
       save();
-      return { view: R.view(room, 0), code: room.code };
+      return { view: R.view(room, 0), code: room.code, ...(gem ? { gems: me.gems } : { gold: me.gold }) };
     },
     async peek(target) { if (target.code) throw fail('demo_code'); if (!friend(target.friend)) throw fail('not_friend'); return { ok: true, league: playable() }; },
     ready() { pump(); },
@@ -132,12 +148,13 @@ export function createLocal(opt) {
     async exchange(target) {
       const seat = room && room.seats[0];
       if (!seat) throw fail('bad_exchange');
-      if (target - seat.stack > me.gold) throw fail('gold'); // 칩을 바꾸기 전에 골드부터 확인한다
+      const gem = isGem(room.league), have = gem ? me.gems : me.gold;
+      if (target - seat.stack > have) throw fail(gem ? 'gems' : 'gold'); // 칩을 바꾸기 전에 골드(자수정)부터 확인한다
       const r = R.setStack(room, 'me', target);
       if (!r) throw fail('bad_exchange');
-      me.gold -= r.delta;
+      if (gem) me.gems -= r.delta; else me.gold -= r.delta;
       save(); emit(r.events); pump();
-      return { gold: me.gold, stack: target };
+      return { gold: me.gold, gems: me.gems, stack: target };
     },
     async leave() {
       token++;
@@ -147,13 +164,13 @@ export function createLocal(opt) {
         const p = R.active(room) && room.hand.players[0].inHand ? room.hand.players[0] : null;
         const credit = p ? p.stack : s.stack;
         if (p) { if (s.sess) s.sess.hands++; me.stats.hands++; }
-        me.gold += credit;
+        if (isGem(room.league)) me.gems += credit; else me.gold += credit;
         record(R.gameOf(room, s, credit));
         rank();
       }
       room = null;
       save();
-      return { gold: me.gold };
+      return { gold: me.gold, gems: me.gems };
     },
     // 칩과 골드가 다 떨어졌을 때(가장 낮은 리그에도 못 앉을 만큼), 앉아 있지 않으면 하루(한국 시간) 3번까지 500 골드
     async free() {
@@ -168,10 +185,11 @@ export function createLocal(opt) {
     async buy(kind, id) {
       const list = kind === 'deck' ? DECKS : SKINS, own = kind === 'deck' ? me.decks : me.skins, s = list.find((x) => x.id === id);
       if (!s) throw fail('bad_item');
-      if (s.top) throw fail('not_for_sale'); // 왕관은 랭킹 1등만 (연습 모드의 1등은 예시 플레이어)
+      if (s.top || s.league != null) throw fail('not_for_sale'); // 왕관은 랭킹 1등만 (연습 모드의 1등은 예시 플레이어), 리그 세트는 그 리그에 오르면 받는다
       if (own.includes(id)) throw fail('owned');
-      if (me.gold < s.price) throw fail('gold');
-      me.gold -= s.price; own.push(id);
+      if (kind === 'deck') { if (me.gems < s.price) throw fail('gems'); me.gems -= s.price; } // 세트는 자수정으로, 캐릭터는 골드로
+      else { if (me.gold < s.price) throw fail('gold'); me.gold -= s.price; }
+      own.push(id);
       if (kind === 'deck') me.deck = id; else me.skin = id;
       save();
     },
@@ -181,7 +199,7 @@ export function createLocal(opt) {
       save();
     },
     async ranking() {
-      const mine = me.gold + (room && room.seats[0] ? room.seats[0].stack : 0);
+      const mine = me.gold + (room && room.seats[0] && !isGem(room.league) ? room.seats[0].stack : 0); // 자수정 리그의 칩은 골드가 아니다
       const rows = RANKS.map(([name, skin, gold]) => ({ name, skin, gold, league: rankFor(gold, 0), me: false })).concat({ name: me.name, skin: me.skin, gold: mine, league: me.league, me: true })
         .sort((a, b) => b.gold - a.gold || (a.me ? 1 : 0) - (b.me ? 1 : 0)).map((x, i) => ({ ...x, rank: i + 1 }));
       const m = rows.find((x) => x.me);
@@ -224,10 +242,10 @@ export function createLocal(opt) {
     async reset() {
       if (room) throw fail('in_room');
       me.gold = R.RULES.startGold; me.league = 0; me.stats = zero(); me.hist = []; me.settings.league = 0;
-      save();
+      decks(); save();
     },
     saveSettings() { save(); },
     async sync() { return room ? R.view(room, 0) : null; },
-    snapshot() { const p = pack(); p.gold += p.chips; p.chips = 0; return p; },
+    snapshot() { const p = pack(); if (p.chipsCur === 'gem') p.gems += p.chips; else p.gold += p.chips; p.chips = 0; return p; },
   };
 }

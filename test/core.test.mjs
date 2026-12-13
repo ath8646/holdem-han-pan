@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import * as E from '../src/core/engine.js';
 import * as R from '../src/core/room.js';
 import { STYLES, preflopPct, decide } from '../src/core/bots.js';
-import { LEAGUES, rankFor } from '../src/core/leagues.js';
-import { SKINS, DECKS } from '../src/core/skins.js';
+import { LEAGUES, rankFor, RANKS, GEM0, isGem, gemsFor, GEM_REWARDS } from '../src/core/leagues.js';
+const GOLDL = LEAGUES.slice(0, RANKS), GEML = LEAGUES.slice(RANKS);
+import { SKINS, DECKS, SHOP_DECKS, luckOf, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
 
 const C = (s) => s.trim().split(/\s+/).map((x) => (E.RANKS.indexOf(x[0]) << 2) | 'shdc'.indexOf(x[1]));
 const cat = (s) => E.decode(E.evaluate(C(s))).cat;
@@ -241,20 +242,29 @@ const deckFor = (pops) => C(pops).reverse();
 
 // 6. 리그: 칩 값·바이인이 리그마다 커지고, AI 는 리그가 올라가도 조금씩만 나아진다
 {
-  assert.deepEqual(LEAGUES.map((l) => l.unit), [10, 50, 100, 500, 1000, 5000, 10000, 50000]);
-  assert.deepEqual(LEAGUES.map((l) => l.name).slice(-3), ['마스터', '그랜드마스터', '챌린저'], '마스터 위에 두 리그');
+  assert.deepEqual(GOLDL.map((l) => l.unit), [10, 50, 100, 500, 1000, 5000, 10000, 50000]);
+  assert.deepEqual(GOLDL.map((l) => l.name).slice(-3), ['마스터', '그랜드마스터', '챌린저'], '마스터 위에 두 리그');
+  // 자수정 리그 셋: 골드 리그 뒤에 붙고(번호 8~10), 칩 1개 = 자수정 1개, 위로 갈수록 판이 커진다
+  assert.deepEqual([RANKS, GEM0, GEML.map((l) => l.name)], [8, 8, ['Geode', 'Cathedral', 'Empyrean']]);
+  assert.ok(GEML.every((l, i) => isGem(GEM0 + i) && l.gem) && !isGem(7) && !isGem(0));
+  assert.deepEqual(GEML.map((l) => [l.sb, l.bb, l.minBuy, l.maxBuy]), [[1, 2, 40, 200], [5, 10, 300, 1500], [10, 20, 800, 4000]]);
+  GEML.forEach((l, i) => { if (i) assert.ok(l.minBuy > GEML[i - 1].minBuy && l.bot.noise < GEML[i - 1].bot.noise); });
+  // 리그에 처음 오를 때 받는 자수정: 브론즈 0 … 챌린저 800, 이미 받은 리그 다음부터만
+  assert.deepEqual(GEM_REWARDS, [0, 50, 80, 120, 200, 300, 500, 800]);
+  assert.deepEqual([gemsFor(0, 0), gemsFor(0, 1), gemsFor(0, 7), gemsFor(3, 5), gemsFor(5, 3), gemsFor(7, 7)], [0, 50, 2050, 500, 0, 0]);
+  assert.ok(GEM_REWARDS[1] >= GEML[0].minBuy, '실버에 오르면 받은 자수정으로 Geode 에 앉을 수 있다');
   assert.deepEqual([R.RULES.unit, R.RULES.sb, R.RULES.bb, R.RULES.minBuy, R.RULES.maxBuy], [10, 10, 20, 500, 2000]);
   assert.deepEqual([R.RULES.startGold, R.RULES.freeGold, R.RULES.freeMax], [10000, 500, 3]);
   assert.ok(R.RULES.freeGold >= LEAGUES[0].minBuy, '무료 골드 한 번이면 브론즈에 앉을 수 있다');
-  LEAGUES.forEach((l, i) => {
-    assert.ok(l.minBuy % l.unit === 0 && l.maxBuy % l.unit === 0 && l.maxBuy > l.minBuy);
-    if (i) { assert.ok(l.maxBuy / l.bb > LEAGUES[i - 1].maxBuy / LEAGUES[i - 1].bb, '위 리그일수록 블라인드 대비로도 더 많이 가져간다'); assert.ok(l.entry > LEAGUES[i - 1].maxBuy); assert.ok(l.bot.noise < LEAGUES[i - 1].bot.noise); }
+  LEAGUES.forEach((l) => assert.ok(l.minBuy % l.unit === 0 && l.maxBuy % l.unit === 0 && l.maxBuy > l.minBuy));
+  GOLDL.forEach((l, i) => {
+    if (i) { assert.ok(l.maxBuy / l.bb > GOLDL[i - 1].maxBuy / GOLDL[i - 1].bb, '위 리그일수록 블라인드 대비로도 더 많이 가져간다'); assert.ok(l.entry > GOLDL[i - 1].maxBuy); assert.ok(l.bot.noise < GOLDL[i - 1].bot.noise); }
   });
   assert.deepEqual([rankFor(0, 0), rankFor(29999, 0), rankFor(30000, 0), rankFor(29999999, 0), rankFor(5e9, 0), rankFor(0, 3)], [0, 0, 1, 6, 7, 3], '골드로 열리고, 열린 리그는 닫히지 않는다');
-  assert.ok(LEAGUES.every((l, i) => !i || l.unit / LEAGUES[i - 1].unit <= 5), '리그 사이에 칩 값이 다섯 배 넘게 뛰지 않는다');
+  assert.ok(GOLDL.every((l, i) => !i || l.unit / GOLDL[i - 1].unit <= 5), '리그 사이에 칩 값이 다섯 배 넘게 뛰지 않는다');
   // AI 세기는 구조로 정한다: 위 리그일수록 엉뚱한 수(noise)가 줄고, 막 따라가거나 막 지르는 성향(bear·fire)의 비중이 줄고, 계산이 꼼꼼해진다
   const weak = (l) => (l.bot.w[3] + l.bot.w[4]) / l.bot.w.reduce((a, b) => a + b, 0);
-  LEAGUES.forEach((l, i) => { if (i) { assert.ok(weak(l) <= weak(LEAGUES[i - 1]) && l.bot.iters >= LEAGUES[i - 1].bot.iters); } });
+  GOLDL.forEach((l, i) => { if (i) { assert.ok(weak(l) <= weak(GOLDL[i - 1]) && l.bot.iters >= GOLDL[i - 1].bot.iters); } });
   assert.ok(weak(LEAGUES[0]) - weak(LEAGUES[5]) > 0.2, '리그 사이의 차이가 느껴져야 한다');
   // 판으로도 확인한다. 기준 플레이어(tag 성향, 실수 없음) 한 명이 리그 AI 다섯과 친다. 200판마다 AI 를 새로 뽑는다.
   const vs = (lg, play, N, seed) => {
@@ -310,7 +320,31 @@ const deckFor = (pops) => C(pops).reverse();
   assert.ok(avg[0] - avg[1] > 0.008 && avg[0] - avg[1] < 0.026, '운의 크기가 예상(약 +0.017)에서 벗어났다: ' + (avg[0] - avg[1]));
   assert.ok(Math.abs(avg[2] - avg[1]) < 0.006, 'AI 에게는 운이 없어야 한다');
   assert.ok(SKINS.every((k) => k.luck >= 0 && k.luck <= 0.1) && SKINS[0].luck === 0);
-  ok('카드 운: 최대 10% · 영향은 작게 · AI 제외 · 카드 52장 그대로');
+  // 세트의 운: 캐릭터의 운에 더한다. 아주 작고(최대 2.5%), 비싼 세트·높은 리그 세트일수록 조금 더 크다.
+  assert.ok(DECKS.every((d) => d.luck >= 0 && d.luck <= 0.025) && DECKS[0].luck === 0);
+  const shop = SHOP_DECKS.map((id) => DECKS.find((d) => d.id === id).luck), lgs = DECKS.filter((d) => d.league != null).map((d) => d.luck);
+  assert.ok(shop.every((v, i) => !i || v > shop[i - 1]) && lgs.every((v, i) => !i || v > lgs[i - 1]), '비싼 세트 · 높은 리그 세트일수록 운이 크다');
+  assert.equal(luckOf('robot', 'hole'), 0.125);
+  assert.equal(luckOf('potato', 'classic'), 0);
+  // 세트의 운이 실제로 패에 닿는지: 세트의 운을 잠깐 크게 해서 본다
+  {
+    const hole = DECKS.find((d) => d.id === 'hole'), keep = hole.luck;
+    hole.luck = 0.6;
+    const rm = R.createRoom('luck2');
+    R.join(rm, { uid: 'a', name: 'a', skin: 'potato', set: 'hole', stack: 20000 });
+    R.join(rm, { uid: 'b', name: 'b', skin: 'potato', stack: 20000 });
+    const tot = [0, 0];
+    for (let i = 0; i < 20000; i++) {
+      rm.seats.forEach((x) => { if (x) x.stack = 20000; });
+      rm.hand = null;
+      R.begin(rm, rng);
+      rm.hand.players.forEach((p, k) => { if (p.inHand) tot[k] += preflopPct(p.hole); });
+    }
+    hole.luck = keep;
+    console.log('    세트 운을 0.6 으로 키웠을 때 시작 패 평균: 블랙홀 세트', (tot[0] / 20000).toFixed(4), '· 기본 세트', (tot[1] / 20000).toFixed(4));
+    assert.ok(tot[0] / 20000 - tot[1] / 20000 > 0.06, '세트의 운이 패에 닿아야 한다');
+  }
+  ok('카드 운: 캐릭터 최대 10% + 세트 최대 2.5% · 영향은 작게 · AI 제외 · 카드 52장 그대로');
 }
 
 // 8. 경기 기록: 앉아 있는 동안 가져온 칩과 돌려받은 칩으로 결과를 낸다
@@ -353,24 +387,46 @@ const deckFor = (pops) => C(pops).reverse();
   }
   const total = Object.values(sets).reduce((a, b) => a + b, 0);
   assert.ok(sets.classic / total > 0.7 && sets.classic / total < 0.9, '브론즈의 AI 는 다섯에 하나쯤 세트를 낀다: ' + JSON.stringify(sets));
-  assert.ok(Object.keys(sets).every((id) => ['classic', 'crane', 'frost'].includes(id)), '브론즈에서는 종이학·눈꽃만: ' + JSON.stringify(sets));
+  assert.ok(Object.keys(sets).every((id) => ['classic', 'crane', 'frost', 'cherry', 'lg_bronze'].includes(id)), '브론즈에서는 종이학·눈꽃·체리와 브론즈 세트만: ' + JSON.stringify(sets));
   // 리그가 높을수록 자주 끼고, 그 리그에서 살 만한 세트만 낀다. 막 손이 닿은 가장 비싼 세트는 드물다.
-  const cap = ['frost', 'firefly', 'bolt', 'gear', 'najeon', 'hole', 'hole', 'hole'];
+  // 리그 세트는 그 리그(가끔 한 칸 아래)의 것만 낀다.
+  const cap = ['cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'skull', 'hole'];
   let prev = 0;
-  for (let lg = 0; lg < LEAGUES.length; lg++) {
+  for (let lg = 0; lg < RANKS; lg++) {
     const cnt = {}, N = 4000;
     for (let i = 0; i < N; i++) { const id = R.botSet(lg, rng); cnt[id] = (cnt[id] || 0) + 1; }
-    const worn = 1 - (cnt.classic || 0) / N, top = DECKS.findIndex((d) => d.id === cap[lg]);
+    const worn = 1 - (cnt.classic || 0) / N, top = SHOP_DECKS.indexOf(cap[lg]);
+    const okId = (id) => { if (id === 'classic') return true; const d = DECKS.find((x) => x.id === id); return d.league != null ? d.league === lg || d.league === lg - 1 : SHOP_DECKS.indexOf(id) <= top; };
     assert.ok(worn > prev + 0.05, LEAGUES[lg].name + ': 높은 리그일수록 자주 낀다 ' + worn);
-    assert.ok(Object.keys(cnt).every((id) => id === 'classic' || DECKS.findIndex((d) => d.id === id) <= top), LEAGUES[lg].name + ': 살 만한 세트만 ' + JSON.stringify(cnt));
+    assert.ok(Object.keys(cnt).every(okId), LEAGUES[lg].name + ': 살 만한 세트만 ' + JSON.stringify(cnt));
     assert.ok(cnt[cap[lg]] > 0 && cnt[cap[lg]] < (N * worn) / 2.5, LEAGUES[lg].name + ': 가장 비싼 세트는 드물다 ' + JSON.stringify(cnt));
+    const own = cnt['lg_' + LEAGUES[lg].id] || 0;
+    assert.ok(own > N * worn * 0.15 && own < N * worn * 0.35, LEAGUES[lg].name + ': 리그 세트를 끼는 AI 가 알맞게 있다 ' + JSON.stringify(cnt));
     prev = worn;
   }
+  // 자수정 리그의 AI: 거의 다 세트를 끼고, 리그 세트는 다이아 이상의 것만, 비싼 세트가 흔하다
+  for (let lg = GEM0; lg < LEAGUES.length; lg++) {
+    const cnt = {}, N = 4000;
+    for (let i = 0; i < N; i++) { const id = R.botSet(lg, rng); cnt[id] = (cnt[id] || 0) + 1; }
+    assert.ok((cnt.classic || 0) / N < 0.12, LEAGUES[lg].name + ': 거의 다 세트를 낀다 ' + JSON.stringify(cnt));
+    assert.ok(Object.keys(cnt).every((id) => { const d = DECKS.find((x) => x.id === id); return d && !d.top && (d.league == null || d.league >= 4); }), LEAGUES[lg].name + ': ' + JSON.stringify(cnt));
+    assert.ok((cnt.hole || 0) + (cnt.skull || 0) > (cnt.crane || 0) + (cnt.frost || 0), LEAGUES[lg].name + ': 비싼 세트가 흔하다 ' + JSON.stringify(cnt));
+  }
   assert.equal(new Set(DECKS.map((d) => d.id)).size, DECKS.length);
-  const sale = DECKS.filter((d) => !d.top);
+  // 순서: 기본 → 리그 세트(리그 순서) → 상점 세트(값 순서) → 왕관
+  assert.equal(DECKS[0].id, 'classic');
+  assert.deepEqual(DECKS.slice(1, 9).map((d) => d.id), GOLDL.map((l) => 'lg_' + l.id), '리그 세트가 기본 다음에 리그 순서대로');
+  assert.deepEqual(DECKS.slice(1, 9).map((d) => d.league), GOLDL.map((l, i) => i));
+  assert.deepEqual(SHOP_DECKS, ['crane', 'frost', 'cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'skull', 'hole'], '상점 세트 (자수정 값 순서)');
+  const sale = DECKS.filter(forSale).slice(1);
+  assert.deepEqual(sale.map((d) => d.id), SHOP_DECKS, '파는 세트는 상점 세트뿐');
   assert.ok(sale.every((d, i) => !i || d.price > sale[i - 1].price), '파는 세트는 값 순서대로');
-  assert.deepEqual(DECKS.filter((d) => d.top).map((d) => d.id), ['crown'], '팔지 않는 세트는 왕관 하나');
-  ok('세트: 자리·입장·현재 상태에 실린다 / AI 의 세트');
+  assert.deepEqual(DECKS.filter((d) => d.top).map((d) => d.id), ['crown'], '1등 전용 세트는 왕관 하나');
+  // 가진 세트: 산 세트 + 오른 리그까지의 리그 세트. 왕관은 따로 받을 때만. 순서는 늘 DECKS 순서.
+  assert.deepEqual(ownedDecks(['crown', 'hole', 'lg_master', 'nope'], 2), ['classic', 'lg_bronze', 'lg_silver', 'lg_gold', 'hole'], '산 목록에 끼어든 리그 세트·왕관은 무시');
+  assert.deepEqual(ownedDecks(null, 0, ['crown']), ['classic', 'lg_bronze', 'crown']);
+  assert.ok(canWearDeck('lg_gold', 2) && !canWearDeck('lg_gold', 1) && canWearDeck('crane', 0) && !canWearDeck('nope', 7));
+  ok('세트: 자리·입장·현재 상태에 실린다 / AI 의 세트 / 리그 세트');
 }
 // 15. AI 뻥카: 사람처럼 이야기가 되는 자리에서만, 너무 자주는 아니게. 거는 크기로 들키지 않는다.
 {

@@ -2,8 +2,8 @@
 // room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
 import * as E from './engine.js';
 import { decide, STYLES, preflopPct } from './bots.js';
-import { SKINS, skinOf, DECKS, CROWN } from './skins.js';
-import { LEAGUES, leagueAt } from './leagues.js';
+import { SKINS, CROWN, SHOP_DECKS, leagueDeck, luckOf } from './skins.js';
+import { LEAGUES, leagueAt, isGem } from './leagues.js';
 
 const L0 = LEAGUES[0];
 // 기본값은 브론즈 리그. 가장 작은 칩 100, 블라인드 100/200.
@@ -70,23 +70,30 @@ export function addBot(room, name, style, stack, skin, set) {
   return seat < 0 ? [] : sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
 }
 // AI 의 세트: 높은 리그일수록 자주 끼고(브론즈 다섯에 하나 … 마스터 열에 일곱), 그 리그에서 살 만한 세트만 낀다.
-// 그 리그에서 막 손이 닿기 시작한 비싼 세트는 드물다. w 는 DECKS 순서(종이학, 눈꽃, 반딧불, 번개, 톱니바퀴, 자개, 블랙홀)대로의 비중.
+// 그 리그에서 막 손이 닿기 시작한 비싼 세트는 드물다. w 는 상점 세트 순서(SHOP_DECKS: 종이학, 눈꽃, 체리, 반딧불, 번개, 톱니바퀴, 판화, 자개,
+// 수정 해골, 블랙홀)대로의 비중이다. 세트를 끼는 AI 열에 셋은 리그 세트를 낀다: 골드 리그에서는 그 리그(가끔 한 칸 아래)의 것,
+// 자수정 리그에서는 다이아 이상 리그의 것 (그 리그에 오른 사람처럼 보이게). 자수정 리그의 AI 는 거의 다 세트를 끼고, 비싼 세트가 흔하다.
 const BOT_SETS = [
-  { p: 0.2, w: [6, 3] },
-  { p: 0.3, w: [5, 4, 2] },
-  { p: 0.4, w: [3, 4, 3, 1.5] },
-  { p: 0.5, w: [2, 3, 4, 3, 1.2] },
-  { p: 0.6, w: [1, 2, 3, 4, 3, 1] },
-  { p: 0.7, w: [1, 1, 2, 3, 4, 3, 1.2] },
-  { p: 0.8, w: [0.5, 1, 1, 2, 3, 4, 2.5] },
-  { p: 0.9, w: [0.3, 0.6, 1, 1.5, 2.5, 4, 3.5] },
+  { p: 0.2, w: [6, 3, 1.5] }, //                                   브론즈
+  { p: 0.3, w: [5, 4, 2.5, 2] }, //                                실버
+  { p: 0.4, w: [3, 4, 3, 3, 1.5] }, //                             골드
+  { p: 0.5, w: [2, 3, 3, 4, 3, 1.2] }, //                          플래티넘
+  { p: 0.6, w: [1, 2, 2, 3, 4, 3, 1] }, //                         다이아
+  { p: 0.7, w: [1, 1, 1.5, 2, 3, 4, 3, 1.2] }, //                  마스터
+  { p: 0.8, w: [0.5, 1, 1, 1, 2, 3, 3, 4, 2] }, //                 그랜드마스터
+  { p: 0.9, w: [0.3, 0.6, 0.8, 1, 1.5, 2.5, 3, 4, 3, 3] }, //      챌린저
+  { p: 0.9, w: [0.5, 0.8, 1, 1, 1.5, 2, 2.5, 2.5, 2, 1.5] }, //    Geode
+  { p: 0.95, w: [0.3, 0.5, 0.8, 1, 1.2, 2, 3, 3, 3, 2.5] }, //     Cathedral
+  { p: 0.97, w: [0.2, 0.3, 0.5, 0.8, 1, 1.5, 3, 3.5, 4, 4] }, //   Empyrean
 ];
+const HIGH = [4, 5, 5, 6, 6, 6, 7, 7, 7, 7]; // 자수정 리그의 AI 가 끼는 리그 세트 (다이아~챌린저, 높을수록 흔하게)
 export function botSet(league, rng) {
-  const b = BOT_SETS[Math.max(0, Math.min(BOT_SETS.length - 1, Number(league) | 0))];
+  const lg = Math.max(0, Math.min(BOT_SETS.length - 1, Number(league) | 0)), b = BOT_SETS[lg];
   if (rng() >= b.p) return 'classic';
+  if (rng() < 0.3) return leagueDeck(isGem(lg) ? HIGH[Math.floor(rng() * HIGH.length)] : lg > 0 && rng() < 0.3 ? lg - 1 : lg).id;
   let t = rng() * b.w.reduce((a, x) => a + x, 0), i = 0;
   while (i < b.w.length - 1 && (t -= b.w[i]) >= 0) i++;
-  return DECKS[1 + i].id;
+  return SHOP_DECKS[i];
 }
 
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
@@ -167,13 +174,13 @@ export function begin(room, rng, deck) {
   return after(room, r.events);
 }
 
-// 캐릭터의 카드 운: 운이 든 판에는 시작 패를 한 벌 더 받아 좋은 쪽을 갖고, 나머지 두 장은 덱 아무 데나 다시 넣는다.
-// 사람에게만 적용하고, 가장 비싼 캐릭터도 열 판에 한 판꼴이다.
+// 카드 운(캐릭터 + 세트): 운이 든 판에는 시작 패를 한 벌 더 받아 좋은 쪽을 갖고, 나머지 두 장은 덱 아무 데나 다시 넣는다.
+// 사람에게만 적용하고, 가장 비싼 캐릭터에 가장 화려한 세트를 껴도 여덟 판에 한 판꼴이다.
 function applyLuck(room, hand, ev, rng) {
   const deal = ev.find((e) => e.t === 'deal');
   if (!deal) return;
   for (const seat of deal.order) {
-    const s = room.seats[seat], luck = s && !s.bot ? skinOf(s.skin).luck : 0;
+    const s = room.seats[seat], luck = s && !s.bot ? luckOf(s.skin, s.set) : 0;
     if (!(luck > 0) || rng() >= luck || hand.deck.length < 12) continue;
     const p = hand.players[seat], d = hand.deck, alt = [d.pop(), d.pop()];
     const better = preflopPct(alt) > preflopPct(p.hole), back = better ? p.hole : alt;

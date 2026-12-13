@@ -15,7 +15,7 @@ const storedUid = () => { try { const s = JSON.parse(store.getItem(AUTH_KEY) || 
 
 export function createOnline(cfg, opt) {
   const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY } });
-  const me = { name: '', gold: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
+  const me = { name: '', gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
   const subs = [];
   const buf = new Map();
   let roomId = null, seq = 0, chan = null, timer = 0, lastRow = 0, nextTick = 0, draining = false, queued = false, handNo = 0, mailOf = '', mailFor = '';
@@ -40,7 +40,8 @@ export function createOnline(cfg, opt) {
     } finally { if (cut) clearTimeout(cut); }
   }
   const setMe = (p) => {
-    me.name = p.name; me.gold = p.gold; me.league = p.league || 0; me.role = p.role || 'player';
+    me.name = p.name; me.gold = p.gold; me.gems = Number(p.gems) || 0; me.league = p.league || 0; me.role = p.role || 'player';
+    if (Number(p.gemGot) > 0) me.gemGot = (me.gemGot || 0) + Number(p.gemGot); // 리그에 올라 막 받은 자수정 (홈이 한 번 알리고 지운다)
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
     me.free = Number.isFinite(p.free) ? p.free : 3; // 오늘 남은 무료 골드
@@ -150,7 +151,7 @@ export function createOnline(cfg, opt) {
         }
         if (!r.profile) throw new Error('no_data');
         fresh(r.profile);
-        me.pending = Number(r.pending) || 0; // 지난 판에 걸려 있어 아직 안 돌아온 칩
+        me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; // 지난 판에 걸려 있어 아직 안 돌아온 칩 (골드 · 자수정)
         return true;
       } catch (e) { if (e.code === 'auth' || e.code === 'no_profile') { forget(); await sb.auth.signOut(); return false; } throw e; }
     },
@@ -167,7 +168,7 @@ export function createOnline(cfg, opt) {
     },
     // 로그아웃하면 이 기기에 남겨 둔 내 정보와 기록도 지운다
     async logout() { stop(); roomId = null; mailOf = ''; mailFor = ''; forget(); await sb.auth.signOut(); },
-    async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; },
+    async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; },
     // target: { league } 그 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로, { friend } 친구가 있는 방으로
     async match(buyIn, target) {
       const body = { buyIn, league: Number(target && target.league) || 0 };
@@ -175,7 +176,8 @@ export function createOnline(cfg, opt) {
       else if (target && target.code) { body.mode = 'code'; body.code = target.code; }
       else if (target && target.friend) { body.mode = 'friend'; body.username = target.friend; }
       const r = await call('match', body);
-      roomId = r.roomId; seq = r.seq; queued = r.queued; me.gold = r.gold; handNo = 0; buf.clear();
+      roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; buf.clear();
+      if (r.gold != null) me.gold = r.gold; if (r.gems != null) me.gems = r.gems; // 골드 리그는 골드를, 자수정 리그는 자수정을 칩으로 바꿨다
       watch();
       return { view: r.view, queued: r.queued, code: r.code };
     },
@@ -183,11 +185,11 @@ export function createOnline(cfg, opt) {
     ready() {},
     act(a) { call('act', { roomId, action: a }).catch((e) => { if (e.code === 'not_turn' || e.code === 'busy') resync().catch(() => {}); }); },
     async sitOut(on) { if (roomId) await call('sitout', { roomId, on }).catch(() => {}); },
-    async exchange(target) { const r = await call('exchange', { roomId, target }); me.gold = r.gold; return r; },
+    async exchange(target) { const r = await call('exchange', { roomId, target }); me.gold = r.gold; if (r.gems != null) me.gems = r.gems; return r; },
     async leave() {
       const id = roomId;
       stop(); roomId = null; buf.clear();
-      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; me.pending = Number(r.pending) || 0; } // pending: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
+      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; } // pending: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
       return { gold: me.gold };
     },
     async free() {
@@ -209,7 +211,7 @@ export function createOnline(cfg, opt) {
     async rename(username) { await profiled('rename', { username }); },
     async reset() { await profiled('reset'); if (uid) drop(keyHist(uid)); },
     async adminFind(username) { return call('admin_find', { username }); },
-    async adminGold(username, mode, amount) { return call('admin_gold', { username, mode, amount }); },
+    async adminGold(username, mode, amount, cur) { return call('admin_gold', { username, mode, amount, cur: cur || 'gold' }); },
     saveSettings() { call('settings', { settings: me.settings }).catch(() => {}); },
     async sync() { await resync(); return null; },
     resync,

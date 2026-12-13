@@ -18,8 +18,46 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D0D0F;--surface:#18181B;--ink:#F4F4F1;--ink-sub:#9A9AA3;--line:#2A2A2E;--rail:#34343A;--err:#FF7A6B;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0D0D0F;--surface:#18181B;--ink:#F4F4F1;--ink-sub:#9A9AA3;--line:#2A2A2E;--rail:#34343A;--err:#FF7A6B;color-scheme:dark}
+/* 리그 테마 (사용자: "너무 하얀색만 간단하게 있는 것 같다", "인게임 화면에서도 테이블 말고 다른 것도 리그 등급에 따라 일관성 있게"):
+   고른 리그(홈) · 앉은 테이블의 리그(게임)에 따라 바탕(--bg)·면(--surface)·선·글자색이 그 리그의 색을 조금 띠고, 바탕에 은은한 무늬(--deco)가 깔린다.
+   위 리그일수록 무늬가 짙어진다. 자수정 리그는 밝은 화면에서도 늘 어두운 보랏빛 수정 화면이다. 값은 themes.js 가 html[data-league] 로 고른다. */
+:root{--deco:none}
+html[data-league=bronze]{--bg:#F3EEE6;--surface:#FFFCF7;--line:#E4D9C8;--ink:#1C1610;--ink-sub:#6B5D4C;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.26),transparent 70%)}
+html[data-league=silver]{--bg:#ECF0F3;--surface:#FFFFFF;--line:#D8DFE5;--ink:#111820;--ink-sub:#59646F;--deco:radial-gradient(130% 46% at 50% -6%,rgba(31,122,156,.17),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.55) 0 1px,transparent 1px 16px)}
+html[data-league=gold]{--bg:#F6F0E1;--surface:#FFFDF5;--line:#E6DABD;--ink:#1E160A;--ink-sub:#6C5D3F;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.3),transparent 70%),repeating-linear-gradient(60deg,rgba(163,40,59,.035) 0 1px,transparent 1px 26px),repeating-linear-gradient(-60deg,rgba(163,40,59,.035) 0 1px,transparent 1px 26px)}
+html[data-league=platinum]{--bg:#EBEEF5;--surface:#FDFDFF;--line:#D6DCEA;--ink:#0F1428;--ink-sub:#565E78;--deco:radial-gradient(130% 46% at 50% -6%,rgba(43,74,155,.18),transparent 70%),linear-gradient(118deg,transparent 30%,rgba(255,255,255,.55) 46%,transparent 62%),repeating-linear-gradient(0deg,rgba(43,74,155,.025) 0 1px,transparent 1px 7px)}
+html[data-league=diamond]{--bg:#EFECFA;--surface:#FDFCFF;--line:#DCD5F1;--ink:#15102A;--ink-sub:#5F577E;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.3),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(90,63,176,.2),transparent 70%),conic-gradient(from 22.5deg at 50% 8%,rgba(255,255,255,.4) 0 12.5%,transparent 0 25%,rgba(255,255,255,.4) 0 37.5%,transparent 0 50%,rgba(255,255,255,.4) 0 62.5%,transparent 0 75%,rgba(255,255,255,.4) 0 87.5%,transparent 0)}
+html[data-league=master]{--bg:#EFEBE0;--surface:#FFFDF6;--line:#DFD5BC;--ink:#121110;--ink-sub:#645B44;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.34),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.13) 0 2.5deg,transparent 2.5deg 10deg)}
+html[data-league=grandmaster]{--bg:#F4EAEA;--surface:#FFFAF9;--line:#E8D3D0;--ink:#22080E;--ink-sub:#735659;--deco:radial-gradient(120% 50% at 50% -8%,rgba(201,139,123,.34),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(142,18,48,.05) 0 1px,transparent 1px 22px)}
+html[data-league=challenger]{--bg:#EAECF8;--surface:#FBFBFF;--line:#D5D9F0;--ink:#0A0F2C;--ink-sub:#575C85;--deco:linear-gradient(162deg,rgba(124,242,255,.24),rgba(185,166,255,.2) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(106,92,255,.5) 0 1.3px,transparent 2.4px),radial-gradient(circle at 72% 8%,rgba(106,92,255,.45) 0 1.1px,transparent 2.2px),radial-gradient(circle at 86% 22%,rgba(60,200,230,.5) 0 1.2px,transparent 2.3px),radial-gradient(circle at 40% 4%,rgba(106,92,255,.4) 0 1px,transparent 2px)}
+@media (prefers-color-scheme:dark){
+  html[data-league=bronze]:not([data-theme="light"]){--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.18),transparent 70%)}
+  html[data-league=silver]:not([data-theme="light"]){--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(88,190,224,.16),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.025) 0 1px,transparent 1px 16px)}
+  html[data-league=gold]:not([data-theme="light"]){--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.2),transparent 70%)}
+  html[data-league=platinum]:not([data-theme="light"]){--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(169,192,245,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px)}
+  html[data-league=diamond]:not([data-theme="light"]){--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.18),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(140,107,255,.2),transparent 70%)}
+  html[data-league=master]:not([data-theme="light"]){--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.2),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.07) 0 2.5deg,transparent 2.5deg 10deg)}
+  html[data-league=grandmaster]:not([data-theme="light"]){--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1;--deco:radial-gradient(120% 50% at 50% -8%,rgba(255,120,150,.17),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(255,180,190,.035) 0 1px,transparent 1px 22px)}
+  html[data-league=challenger]:not([data-theme="light"]){--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6;--deco:linear-gradient(162deg,rgba(80,255,210,.1),rgba(150,110,255,.14) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.2px,transparent 2.2px),radial-gradient(circle at 72% 8%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 86% 22%,rgba(124,242,255,.7) 0 1.1px,transparent 2.1px),radial-gradient(circle at 40% 4%,rgba(255,255,255,.5) 0 1px,transparent 2px)}
+}
+html[data-league=bronze][data-theme="dark"]{--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A}
+html[data-league=silver][data-theme="dark"]{--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0}
+html[data-league=gold][data-theme="dark"]{--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84}
+html[data-league=platinum][data-theme="dark"]{--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0}
+html[data-league=diamond][data-theme="dark"]{--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7}
+html[data-league=master][data-theme="dark"]{--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786}
+html[data-league=grandmaster][data-theme="dark"]{--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1}
+html[data-league=challenger][data-theme="dark"]{--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6}
+/* 자수정 리그: 밝은 화면에서도 늘 어두운 보랏빛 수정 화면 (골드 리그와 확실히 다르게). 위에서 수정 빛이 내리고 결정 조각이 반짝인다. */
+html[data-gem][data-league=geode]{--bg:#120821;--surface:#1D0F33;--line:#3A2160;--ink:#F6EEFF;--ink-sub:#B9A2DC;--err:#FF8FA3;color-scheme:dark;
+  --deco:radial-gradient(110% 48% at 50% -8%,rgba(176,97,255,.32),transparent 70%),conic-gradient(from 200deg at 12% 0%,transparent 0 8deg,rgba(201,163,255,.09) 8deg 12deg,transparent 12deg 30deg,rgba(201,163,255,.07) 30deg 33deg,transparent 33deg),conic-gradient(from 130deg at 92% 2%,transparent 0 10deg,rgba(201,163,255,.08) 10deg 14deg,transparent 14deg)}
+html[data-gem][data-league=cathedral]{--bg:#0F061F;--surface:#1B0C34;--line:#3D1F6B;--ink:#F7F0FF;--ink-sub:#BCA5E2;--err:#FF8FA3;color-scheme:dark;
+  --deco:radial-gradient(110% 50% at 50% -8%,rgba(176,97,255,.34),transparent 70%),linear-gradient(180deg,rgba(255,206,130,.08),transparent 40%),repeating-linear-gradient(90deg,rgba(201,163,255,.05) 0 2px,transparent 2px 22px,rgba(255,206,130,.035) 22px 24px,transparent 24px 48px)}
+html[data-gem][data-league=empyrean]{--bg:#0C0620;--surface:#190E36;--line:#3B2A70;--ink:#FFF8FF;--ink-sub:#C4B3EA;--err:#FF8FA3;color-scheme:dark;
+  --deco:radial-gradient(80% 42% at 50% -10%,rgba(255,226,150,.28),rgba(176,97,255,.18) 45%,transparent 75%),repeating-conic-gradient(from 150deg at 50% -14%,rgba(255,232,180,.07) 0 2deg,transparent 2deg 9deg),radial-gradient(circle at 16% 14%,rgba(255,255,255,.75) 0 1.2px,transparent 2.2px),radial-gradient(circle at 78% 10%,rgba(255,236,190,.8) 0 1.3px,transparent 2.3px),radial-gradient(circle at 62% 26%,rgba(255,255,255,.55) 0 1px,transparent 2px),radial-gradient(circle at 30% 30%,rgba(226,200,255,.6) 0 1px,transparent 2px)}
+
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:400 17px/24px var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+body{background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);font:400 17px/24px var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 button{font-family:inherit;touch-action:manipulation}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid currentColor;outline-offset:3px}
@@ -44,6 +82,7 @@ button{font-family:inherit;touch-action:manipulation}
     var c = JSON.parse(ls.getItem('holdem-han-pan:me:' + uid) || 'null'), p = c && c.v === 1 && c.paint;
     if (!p) return;
     for (var k in p) if (/^--[a-z-]+$/.test(k) && typeof p[k] === 'string') d.style.setProperty(k, p[k]);
+    if (typeof p.league === 'string' && /^[a-z]+$/.test(p.league)) { d.setAttribute('data-league', p.league); if (/^(geode|cathedral|empyrean)$/.test(p.league)) d.setAttribute('data-gem', ''); } // 화면 전체의 리그 테마
     d.setAttribute('data-paint', '');
   } catch (e) { /* 저장 공간을 못 쓰면 기본 화면으로 시작한다 */ }
 })();
@@ -91,8 +130,9 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <h1 class="sentence" id="homeSay"></h1>
   <ul class="list">
     <li><span class="lk">골드</span><span class="lv" id="hGold"></span></li>
+    <li><span class="lk">자수정</span><span class="lv gemn" id="hGems"></span></li>
     <li><span class="lk">리그</span><button class="lv lbtn press" id="hLeague" aria-label="리그를 골라요"></button></li>
-    <li><span class="lk">내 캐릭터</span><span class="lv" id="hSkin"></span></li>
+    <li><span class="lk">내 캐릭터</span><button class="lv lbtn press" id="hSkin" aria-label="가진 캐릭터와 세트를 보고 바꿔요"></button></li>
     <li><span class="lk">랭킹</span><button class="lv lbtn press" id="hRank" aria-label="골드 랭킹을 봐요"><small>보기</small></button></li>
   </ul>
   <button class="txt press" id="btnFree" hidden>무료 골드 받기</button>
@@ -131,7 +171,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 
 <style>
 /* 테이블 화면: 바탕은 무채색, 초록은 테이블 위에만. 아래 패널에 내 카드·칩·버튼. */
-#table{position:absolute;inset:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;z-index:6}
+#table{position:absolute;inset:0;background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);display:flex;flex-direction:column;z-index:6}
 .t-head{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 0;min-height:44px}
 .t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .t-meta:disabled{cursor:default;color:var(--ink-sub);opacity:1}
@@ -367,6 +407,14 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .t2{--c:#55555C;--m:#F4F4F1;--d:#35353A;--o:rgba(17,17,20,.7);--r:rgba(244,244,241,.5);--t:#F4F4F1}
 .t3{--c:#111114;--m:#F4F4F1;--d:#000;--o:rgba(244,244,241,.34);--r:rgba(244,244,241,.55);--t:#F4F4F1}
 .t4{--c:#111114;--m:var(--chip-hi);--d:#000;--o:rgba(244,244,241,.34);--r:var(--chip-hi);--t:#F4F4F1;--p:45deg;--a:-9deg}
+/* 자수정 리그의 기본 칩: 자수정빛으로 바뀌고 가운데에 보석이 박힌다 (골드 리그와 한눈에 달라 보이게). 세트 칩(ck-)은 그대로 둔다. */
+html[data-gem] .chip:not([class*="ck-"]).t0{--c:#F3ECFF;--m:#6B2BD9;--d:#C9B8EA;--o:rgba(30,10,60,.55);--r:rgba(107,43,217,.32);--t:#1E0A3C}
+html[data-gem] .chip:not([class*="ck-"]).t1{--c:#C9A9FF;--m:#FFFFFF;--d:#8E6BCB;--o:rgba(30,10,60,.55);--r:rgba(255,255,255,.7);--t:#1E0A3C}
+html[data-gem] .chip:not([class*="ck-"]).t2{--c:#7A3FD9;--m:#F3ECFF;--d:#4A1F96;--o:rgba(20,6,40,.7);--r:rgba(243,236,255,.55);--t:#FFFFFF}
+html[data-gem] .chip:not([class*="ck-"]).t3{--c:#2A0E52;--m:#D8C2FF;--d:#12052A;--o:rgba(216,194,255,.35);--r:rgba(216,194,255,.6);--t:#F3ECFF}
+html[data-gem] .chip:not([class*="ck-"]).t4{--c:#12052A;--m:#E9D8FF;--d:#000;--o:rgba(216,194,255,.45);--r:#C9A3FF;--t:#F3ECFF;box-shadow:0 0 0 1px var(--o),0 6px 0 0 var(--d),0 6px 0 1px var(--o),0 0 10px 1px rgba(185,140,255,.45)}
+html[data-gem] .chip:not([class*="ck-"])::before{content:"";position:absolute;inset:0;margin:auto;width:15px;height:15px;background:linear-gradient(135deg,#FFFFFF,#D8C2FF 45%,#8E5BEA);clip-path:polygon(28% 8%,72% 8%,100% 38%,50% 100%,0 38%)}
+html[data-gem] .chip:not([class*="ck-"]).n::before{opacity:.28}
 /* 칩 스킨 (세트): 그 사람이 낀 세트의 칩은 테이블의 모든 사람에게 그 모양으로 보인다. 금액 단계(t0~t4)마다 명암이 다르다. */
 .chip[class*="ck-"]::before{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;background:var(--m);opacity:.42}
 .ck-crane.t0{--c:#F8F1E1;--m:#C8372D;--d:#D9CBB0;--o:rgba(43,38,34,.5);--r:rgba(200,55,45,.45);--t:#2B2622}
@@ -481,10 +529,10 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
     <div class="spot" id="aPot"></div>
   </div>
   <div id="xpanel" hidden>
-    <div class="x-row"><span>남는 골드</span><b id="xGold">0</b></div>
+    <div class="x-row"><span id="xCur">남는 골드</span><b id="xGold">0</b></div>
     <div class="rack" id="rack"></div>
     <div class="x-pre" id="xPre"><button class="press"></button><button class="press"></button><button class="press"></button><button class="press" data-a="0">비우기</button></div>
-    <p class="x-fine">칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.</p>
+    <p class="x-fine" id="xFine">칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.</p>
   </div>
   <div id="panel">
     <div id="rail">
@@ -504,6 +552,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .sheet p{font:400 15px/22px var(--font);color:var(--ink-sub);margin:0}
 .sheet .pill{align-self:stretch;flex:none}
 .sheet .row2{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.sheet .tx2{display:flex;justify-content:center;gap:4px}
 /* 긴 시트에서도 주요 버튼은 늘 아래에 보인다 */
 .sheet .stick{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));padding:8px 0 calc(20px + env(safe-area-inset-bottom));margin:-8px 0 calc(-20px - env(safe-area-inset-bottom));background:var(--surface)}
 .ranks,.flist{list-style:none;margin:0;padding:0}
@@ -558,6 +607,14 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 .flist .sw{width:22px;height:22px;margin:0 7px}
 .tier .sw,.flist .tier .sw{width:9px;height:9px;margin:0 7px 0 10px;vertical-align:1px}
 .flist .res{font:700 15px/20px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 자수정 (보석 아이콘): 홈의 자수정 줄, 리그 목록의 자수정 리그, 상점의 세트 값, 기록의 자수정 리그 경기 */
+svg.gm{display:inline-block;width:1.05em;height:1.05em;vertical-align:-.17em;margin-right:.2em;border-radius:0;flex:none;fill:initial}
+.list .lv svg.gm,.flist svg.gm{width:17px;height:17px;border-radius:0;margin:0 4px 0 0}
+.flist li.sec{min-height:44px;margin-top:12px;gap:6px;font:700 15px/20px var(--font);color:var(--ink)}
+.flist li.sec small{display:inline;margin-left:4px}
+.flist li.gemr b{display:flex;align-items:center}
+.flist .res.gemv{display:flex;align-items:center}
+.sk span svg.gm{width:12px;height:12px;margin-right:2px;vertical-align:-1px}
 /* 랭킹: 순위 숫자, 1등은 금관. 내 줄은 면 색으로 */
 .rlist .no{width:26px;flex:none;text-align:center;font:700 15px/20px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub)}
 .rlist .no svg{width:24px;height:22px;border-radius:0;display:block;margin:0 auto}
@@ -591,7 +648,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <p id="shopSub"></p>
   <button class="dstage" id="deckStage" hidden aria-label="카드가 움직이는 모습을 다시 봐요"><span></span><span></span></button>
   <div class="shop" id="shop"></div>
-  <div class="row2 stick"><button class="pill press" id="shopGo">사용 중이에요</button><button class="txt press" data-close>닫기</button></div>
+  <div class="row2 stick"><button class="pill press" id="shopGo">사용 중이에요</button><span class="tx2"><button class="txt press" id="shopMore" hidden>상점에서 더 보기</button><button class="txt press" data-close>닫기</button></span></div>
 </div>
 <div class="sheet" id="shFriends" hidden role="dialog" aria-label="친구">
   <h2>누구와 같이 할까요?</h2>
@@ -631,7 +688,7 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 </div>
 <div class="sheet" id="shLeague" hidden role="dialog" aria-label="리그">
   <h2>어느 리그에서 할까요?</h2>
-  <p>골드가 모이면 다음 리그가 열려요. 올라갈수록 칩이 조금씩 비싸지고, 한 번에 가져갈 수 있는 칩도 늘어요. 한 번 열린 리그는 닫히지 않아요.</p>
+  <p>골드가 모이면 다음 리그가 열리고, 처음 오를 때마다 자수정을 받아요. 한 번 열린 리그는 닫히지 않아요. 자수정 리그는 자수정을 칩으로 바꿔서 해요.</p>
   <ul class="flist" id="lgList"></ul>
   <button class="pill press" data-close>닫기</button>
 </div>
@@ -660,8 +717,9 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <p class="err" id="resetErr" role="alert"></p>
   <div class="row2"><button class="pill danger press" id="resetGo">모두 지우고 다시 시작</button><button class="txt press" id="resetBack">그만두기</button></div>
 </div>
-<div class="sheet" id="shAdmin" hidden role="dialog" aria-label="플레이어 골드 조절">
-  <h2>누구의 골드를 바꿀까요?</h2>
+<div class="sheet" id="shAdmin" hidden role="dialog" aria-label="플레이어 골드·자수정 조절">
+  <h2 id="admSay">누구의 골드를 바꿀까요?</h2>
+  <div class="seg" id="admCur"><button data-v="gold" aria-pressed="true">골드</button><button data-v="gem" aria-pressed="false">자수정</button></div>
   <form class="frow" id="admFind"><input id="admId" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="플레이어 아이디" aria-label="플레이어 아이디"><button class="txt press">찾기</button></form>
   <p id="admWho">아이디를 적고 찾기를 눌러 주세요.</p>
   <div class="seg" id="admMode"><button data-v="add" aria-pressed="true">더하기</button><button data-v="sub" aria-pressed="false">빼기</button><button data-v="set" aria-pressed="false">이 값으로</button></div>
@@ -683,11 +741,19 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
     <linearGradient id="gFly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4FFF7"/><stop offset=".5" stop-color="#5CF0C4"/><stop offset="1" stop-color="#14B892"/></linearGradient>
     <linearGradient id="gHole" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4FD8"/><stop offset=".5" stop-color="#7A5CFF"/><stop offset="1" stop-color="#4FE3FF"/></linearGradient>
     <linearGradient id="gGold" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#FFF6CF"/><stop offset=".35" stop-color="#F7CF52"/><stop offset=".7" stop-color="#E0A526"/><stop offset="1" stop-color="#9A6A08"/></linearGradient>
+    <!-- 리그 세트: 장밋빛 금(그랜드마스터) · 무지갯빛(다이아) · 오로라(챌린저) / 새 세트: 은판(판화) · 수정(수정 해골) -->
+    <linearGradient id="gRose" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#FFE6DC"/><stop offset=".35" stop-color="#F2B8A6"/><stop offset=".7" stop-color="#C98B7B"/><stop offset="1" stop-color="#8A4A3E"/></linearGradient>
+    <linearGradient id="gPrism" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A6ECFF"/><stop offset=".25" stop-color="#D8C8FF"/><stop offset=".5" stop-color="#FFC2E2"/><stop offset=".75" stop-color="#FFF4B8"/><stop offset="1" stop-color="#A6FFE0"/></linearGradient>
+    <linearGradient id="gAur" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7CF2FF"/><stop offset=".4" stop-color="#B9A6FF"/><stop offset=".7" stop-color="#7CFFD4"/><stop offset="1" stop-color="#7CF2FF"/></linearGradient>
+    <linearGradient id="gSilv" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".4" stop-color="#D9DDE2"/><stop offset=".75" stop-color="#9EA5AE"/><stop offset="1" stop-color="#6B727C"/></linearGradient>
+    <linearGradient id="gSkull" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9ED8"/><stop offset=".45" stop-color="#A66BFF"/><stop offset="1" stop-color="#5EC8FF"/></linearGradient>
   </defs>
   <symbol id="s0" viewBox="0 0 24 24"><path d="M12 2.200C9.600 5.600 3.600 9 3.600 13.600c0 2.600 2 4.400 4.300 4.400 1.300 0 2.400-.500 3.200-1.400-.200 1.900-.900 3.500-2.200 4.900h6.200c-1.300-1.400-2-3-2.200-4.900.800.900 1.900 1.400 3.200 1.400 2.300 0 4.300-1.800 4.300-4.400C20.400 9 14.400 5.600 12 2.200z"/></symbol>
   <symbol id="s1" viewBox="0 0 24 24"><path d="M12 21.400C9 18.300 2.800 14.300 2.800 8.900c0-2.900 2.200-5 4.800-5 1.800 0 3.400 1 4.400 2.600 1-1.600 2.600-2.600 4.400-2.600 2.600 0 4.800 2.100 4.800 5 0 5.400-6.200 9.400-9.200 12.500z"/></symbol>
   <symbol id="s2" viewBox="0 0 24 24"><path d="M12 2l7.600 10L12 22 4.400 12z"/></symbol>
   <symbol id="s3" viewBox="0 0 24 24"><path d="M12 2.600a4.500 4.500 0 00-3.800 6.900A4.500 4.500 0 1011 15.200c-.2 2.300-.9 4.300-2.300 6.200h6.600c-1.400-1.900-2.100-3.900-2.300-6.200a4.500 4.500 0 102.800-5.700A4.500 4.500 0 0012 2.600z"/></symbol>
+  <!-- 자수정: 위가 넓은 보석, 면이 셋 -->
+  <symbol id="gem" viewBox="0 0 24 24"><path d="M7.200 3.500h9.600L21 9.200 12 21 3 9.200z" fill="#B061FF"/><path d="M3 9.200h18L12 21z" fill="#7A2FD6"/><path d="M7.200 3.500L9.600 9.200 12 3.500zM16.800 3.500L14.400 9.200 12 3.500z" fill="#E2C2FF"/><path d="M9.600 9.200h4.800L12 21z" fill="#9A47F0"/><path d="M7.200 3.500h9.600L21 9.200 12 21 3 9.200z" fill="none" stroke="#4B148F" stroke-width="1.100" stroke-linejoin="round"/></symbol>
 </svg>
 <script>/*BUNDLE*/</script>
 </body>
