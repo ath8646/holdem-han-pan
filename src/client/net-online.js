@@ -5,7 +5,7 @@
 import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 const AUTH_KEY = 'holdem-auth'; // <head> 의 스크립트도 이 이름과 아래 'holdem-han-pan:me:' 를 읽는다
-const keyMe = (u) => 'holdem-han-pan:me:' + u, keyHist = (u) => 'holdem-han-pan:hist:' + u;
+const keyMe = (u) => 'holdem-han-pan:me:' + u, keyHist = (u) => 'holdem-han-pan:hist:' + u, keyRank = (u) => 'holdem-han-pan:rank:' + u;
 const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
 const load = (k) => { try { const v = JSON.parse(store.getItem(k) || 'null'); return v && v.v === 1 ? v : null; } catch (e) { return null; } };
 const save = (k, v) => { try { store.setItem(k, JSON.stringify({ v: 1, at: Date.now(), ...v })); } catch (e) { /* 남겨 두지 못하면 다음에도 서버에서 받는다 */ } };
@@ -46,7 +46,7 @@ export function createOnline(cfg, opt) {
   };
   const persist = () => { if (uid) save(keyMe(uid), { me, paint }); };
   const fresh = (p) => { setMe(p); persist(); }; // 서버에서 막 받은 내 정보
-  const forget = () => { if (uid) { drop(keyMe(uid)); drop(keyHist(uid)); } uid = null; paint = null; };
+  const forget = () => { if (uid) { drop(keyMe(uid)); drop(keyHist(uid)); drop(keyRank(uid)); } uid = null; paint = null; };
 
   async function resync() {
     if (!roomId) return;
@@ -199,6 +199,9 @@ export function createOnline(cfg, opt) {
     async gift(username, amount) { const r = await call('gift', { username, amount }); me.gold = r.gold; return r; },
     async history() { const r = await call('history'); if (uid) save(keyHist(uid), { list: r.list || [] }); return r; },
     histCached() { return uid ? load(keyHist(uid)) : null; }, // { at, list } 또는 null
+    // 랭킹 50위까지와 내 순위 (관리자 제외). 이 기기에 남겨 두었다가 시트를 열면 먼저 보여 준다.
+    async ranking() { const r = await call('ranking'); if (uid) save(keyRank(uid), { top: r.top || [], me: r.me || null }); return r; },
+    rankCached() { return uid ? load(keyRank(uid)) : null; },
     async rename(username) { await profiled('rename', { username }); },
     async reset() { await profiled('reset'); if (uid) drop(keyHist(uid)); },
     async adminFind(username) { return call('admin_find', { username }); },

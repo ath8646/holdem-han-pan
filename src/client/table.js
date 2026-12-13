@@ -33,7 +33,7 @@ const LAY = {
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 100, bb: 200, unit: 100, minBuy: 8000, maxBuy: 20000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', skin: 'potato', deck: 'classic', timed: false,
-  ask: null, send: null, onEnd: null, onKick: null, onGold: null,
+  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null,
 };
 export const P = { stack: [], bet: [], pot: null }; // stack 은 내 것(0번)만 있다
 export const el = {};
@@ -180,12 +180,13 @@ function snap() {
 
 /* ───────── 카드 ───────── */
 
-// 카드 스킨: 내 화면의 카드 그림과 움직임만 바꾼다 (그림·움직임·이펙트는 decks.js)
+// 카드 스킨: 그림·움직임·이펙트는 decks.js. 사람이 든 패는 그 사람의 세트로 모두에게 보이고,
+// 테이블 가운데 카드(덱·보드)는 보는 사람 각자의 세트로 보인다.
 const fxc = (o) => ({ layer: el.Lfx, ...o });
-// 세트를 바꾼다: 내 화면의 카드 그림과 내 칩(다른 사람에게도 보인다)
+// 세트를 바꾼다: 내 패와 테이블 가운데 카드, 내 칩 (다른 사람의 패는 그대로)
 export function setDeck(id) {
   T.deck = id || 'classic';
-  for (const c of el.Lcards.children) D.redress(c, T.deck);
+  for (const c of el.Lcards.children) if (c.dataset.mine) D.redress(c, T.deck);
   C.setSkin(P.stack[0], T.deck); C.setSkin(P.bet[0], T.deck);
   labelChips();
 }
@@ -201,8 +202,10 @@ export function actFx(seat, kind, allIn) {
 }
 
 function paint(card, c) { card.c = c; D.paintFace(card.el, c); }
-function mkCard(c, z) {
-  const node = D.cardNode(T.deck);
+// seat: 이 카드를 든 사람. 다른 사람의 패는 그 사람의 세트로 그린다. 없으면(덱·보드) 또는 내 패면 내 세트.
+function mkCard(c, z, seat) {
+  const other = seat != null && seat !== T.me, node = D.cardNode(other ? setOf(seat) : T.deck);
+  if (!other) node.dataset.mine = '1'; // 내 세트를 바꾸면 같이 바뀐다
   node.style.zIndex = z || 1;
   el.Lcards.appendChild(node);
   A.st(node).flip = true;
@@ -257,28 +260,22 @@ function gripEnd(e, lost) {
   G.over = false;
   const hs = T.hole[T.me];
   if (!hs) return;
-  if (thrown) { G.hand = T.handNo; muckMine(); Snd.fold(); Snd.buzz(14); if (T.onThrow) T.onThrow(); return; }
+  if (thrown) { G.hand = T.handNo; muckMine(); Snd.buzz(14); if (T.onThrow) T.onThrow(); return; }
   hs.forEach((c, j) => { if (!c.gone) A.to(c.el, holePos(T.me, j), A.BOUNCY); });
   if (!G.on && G.dy < -10 * T.k && myLive()) say('내 차례가 오면 카드를 던져서 접을 수 있어요');
 }
-// 내 패를 버린다 (던졌을 때도, 폴드 버튼을 눌렀을 때도): 지금 자리에서 가운데(덱) 쪽으로 날아가며 엎어지고 사라진다.
-// 날아가는 동안은 불투명하게 둔다 (반투명이면 브라우저가 3D 뒤집기를 평면으로 그려 뒷면이 갑자기 튀어나온다).
+// 내 패를 버린다 (던졌을 때도, 폴드 버튼을 눌렀을 때도). 내 세트대로 접힌다: 기본은 덱 쪽으로 날아가며 엎어지고,
+// 종이학은 접혀 날아가고, 눈꽃은 부서지고 … (sets.js). 모두에게 같은 세트 효과가 보인다.
 function muckMine() {
-  const hs = T.hole[T.me];
-  if (!hs) return;
-  const d = deckPos();
-  hs.forEach((c, j) => {
-    if (c.gone) return;
-    c.gone = true; c.el.style.zIndex = 60 + j;
-    A.fly(c.el, { x: d.x + (j ? 10 : -10) * T.k, y: d.y, s: d.s * 0.9, r: (j ? 1 : -1) * 24 }, { lift: 0.14, bounce: 0 });
-    A.to(c.el, { ry: 0 }, A.FLAT); // 엎어진다 (뒷면이 위로)
-    later(260, () => A.fade(c.el, 0, 160)).then(() => rmCard(c));
-  });
-  S.fold(setOf(T.me), fxAt(T.me), [], d);
+  const live = (T.hole[T.me] || []).filter((c) => !c.gone);
+  if (!live.length) return;
+  live.forEach((c, j) => { c.gone = true; c.el.style.zIndex = 60 + j; });
+  const ms = S.fold(setOf(T.me), fxAt(T.me), live.map((c) => c.el), { ...deckPos(), w: cw() }, { mine: true });
+  live.forEach((c) => later(ms + 40, () => rmCard(c)));
 }
 function flip(card, c, delay, o) {
   if (c != null && c >= 0) paint(card, c);
-  return later(delay || 0, () => D.flip(T.deck, card.el, fxc(o)));
+  return later(delay || 0, () => D.flip(card.el.dataset.dk, card.el, fxc(o))); // 카드마다 제 세트의 움직임으로 뒤집힌다
 }
 function showDeck(on) {
   if (on && !deck) { deck = mkCard(null, 2); deck.el.classList.add('deck'); A.set(deck.el, { ...deckPos(), o: 0 }); A.fade(deck.el, 1); }
@@ -335,7 +332,7 @@ export function active(seat, ms) {
 }
 function dim(seat, on) {
   seatEl[vi(seat)].root.classList.toggle('out', on);
-  (T.hole[seat] || []).forEach((c) => { if (!c.gone) A.fade(c.el, on ? 0.38 : 1); });
+  (T.hole[seat] || []).forEach((c) => { if (!c.gone) D.faceFade(c.el, on ? 0.38 : 1); });
 }
 function floater(seat, amount) {
   const f = document.createElement('div');
@@ -376,12 +373,22 @@ export function chipsToBet(seat, target, heavy) {
   C.place(bet);
   return Promise.resolve();
 }
-// 팟에서 amount 만큼을 이 자리로 보낸다
+// 팟에서 amount 만큼을 이 자리로 보낸다. 칩이 날아가는 모습은 이긴 사람의 세트대로 (종이학은 둥실, 번개는 번쩍 …)
 function pay(seat, amount, delay) {
-  if (vi(seat) === 0) return C.move(P.pot, P.stack[0], amount, { delay, stagger: 24, vel: 0.75 });
+  const f = S.flight(setOf(seat), fxAt(seat)), o = { delay, stagger: f.stagger ?? 24, lift: f.lift, cfg: f.cfg, each: f.each };
+  if (vi(seat) === 0) return C.move(P.pot, P.stack[0], amount, { ...o, vel: 0.75 });
   const cs = C.take(P.pot, amount), g = ghost(seat);
   C.place(P.pot);
-  C.discard(cs, () => g, { delay, stagger: 24 });
+  C.discard(cs, () => g, o);
+}
+// 펠트의 자리 (눈송이·별이 내리는 곳)
+function feltBox() { const r = el.felt.getBoundingClientRect(), a = el.table.getBoundingClientRect(); return { x0: r.left - a.left, y0: r.top - a.top, x1: r.right - a.left, y1: r.bottom - a.top }; }
+// 이긴 사람의 효과: 그 사람의 세트대로 모두에게 보인다 (내가 이기면 크게). 내가 이기면 이긴 카드들이 내 카드 스킨대로 기뻐한다.
+export function winFx(seat, big, cards) {
+  const c = { ...fxAt(seat), pot: pt(el.aPot), area: feltBox(), mine: vi(seat) === 0, big: !!big };
+  if (c.mine) c.at = { x: c.at.x, y: c.at.y - 24 * T.k }; // 내 자리는 테이블 끝이라 조금 위(펠트 쪽)에서 터뜨린다
+  S.win(setOf(seat), c);
+  if (vi(seat) === 0 && cards && cards.length) D.cheer(T.deck, cards.map((c) => c.el), fxc({}));
 }
 
 /* ───────── 한 판의 동작들 ───────── */
@@ -414,10 +421,10 @@ async function dealHoles(order) {
   let z = 10;
   for (let r = 0; r < 2; r++) {
     for (const seat of order) {
-      const card = mkCard(null, z++);
+      const card = mkCard(null, z++, seat); // 그 사람의 세트로 날아간다
       (T.hole[seat] = T.hole[seat] || []).push(card);
       A.set(card.el, { x: d.x, y: d.y, s: d.s, r: 0, ry: 0 });
-      D.deal(T.deck, card.el, holePos(seat, r, false), fxc({ dir: vi(seat) > 2 ? 1 : -1, small: vi(seat) !== 0 }));
+      D.deal(card.el.dataset.dk, card.el, holePos(seat, r, false), fxc({ dir: vi(seat) > 2 ? 1 : -1, small: vi(seat) !== 0 }));
       await W(80);
     }
   }
@@ -468,8 +475,9 @@ export function foldCards(seat) {
   if (!hs) return;
   if (vi(seat) === 0) return muckMine(); // 내 패: 가운데로 날아가 엎어진다 (카드를 던졌을 때와 같은 모습)
   const live = hs.filter((c) => !c.gone);
-  live.forEach((c) => { c.gone = true; later(520, () => rmCard(c)); });
-  S.fold(setOf(seat), fxAt(seat), live.map((c) => c.el), { ...deckPos(), w: cw() });
+  live.forEach((c) => { c.gone = true; });
+  const ms = S.fold(setOf(seat), fxAt(seat), live.map((c) => c.el), { ...deckPos(), w: cw() });
+  live.forEach((c) => later(ms + 40, () => rmCard(c)));
 }
 
 export function knock(seat) {
@@ -504,7 +512,7 @@ function lift(cards, on) {
     if (c.baseY === undefined) c.baseY = st.t.y ?? st.y;
     const up = on && cards.includes(c.c);
     A.to(c.el, { y: c.baseY - (up ? 140 * st.s * 0.14 : 0) }, A.BOUNCY);
-    A.fade(c.el, !on || up ? 1 : 0.36);
+    D.faceFade(c.el, !on || up ? 1 : 0.36); // 카드(.card)를 흐리게 하면 앞면 대신 뒷면이 보인다
   }
 }
 
@@ -514,7 +522,7 @@ async function collectCards() {
   if (all.length) Snd.fold();
   all.forEach((c, i) => {
     c.gone = true;
-    later(i * 14, () => { A.to(c.el, { x: d.x, y: d.y, s: d.s, r: 0, ry: 0 }); A.fade(c.el, 0, 300).then(() => rmCard(c)); });
+    later(i * 14, () => { A.to(c.el, { x: d.x, y: d.y, s: d.s, r: 0, ry: 0 }); D.faceFade(c.el, 0, 300).then(() => rmCard(c)); });
   });
   T.board = []; T.hole = [];
   await W(360);
@@ -569,7 +577,7 @@ const H = {
     if (!s) return;
     if (e.kind === 'fold') {
       s.folded = true;
-      if (!echo) { foldCards(seat); Snd.fold(); }
+      if (!echo) foldCards(seat);
       label(seat, '폴드'); dim(seat, true);
       if (seat === T.me) { say('이번 판은 지켜봐요'); el.hint.classList.remove('show'); }
     } else if (e.kind === 'check') {
@@ -578,7 +586,7 @@ const H = {
       // 던졌는데 접기가 아니라 체크로 처리됐으면 (옛 서버 등) 내 카드를 다시 손에 쥐여 준다
       if (seat === T.me && G.hand === T.handNo && T.mine) {
         G.hand = -1;
-        T.hole[T.me] = [0, 1].map((j) => { const c = mkCard(T.mine[j], 30 + j); A.set(c.el, { ...holePos(T.me, j), ry: 180, o: 0 }); A.fade(c.el, 1, 180); return c; });
+        T.hole[T.me] = [0, 1].map((j) => { const c = mkCard(T.mine[j], 30 + j); A.set(c.el, { ...holePos(T.me, j), ry: 180 }); D.faceFade(c.el, 0, 0); D.faceFade(c.el, 1, 180); return c; });
       }
     } else {
       s.stack = e.stack; s.bet = e.bet; s.allIn = e.allIn;
@@ -638,15 +646,20 @@ const H = {
       say(seats.length > 1 ? (mine ? '팟을 나눠 가졌어요' : '팟이 나뉘었어요')
         : e.showdown ? who(seats[0]) + pot.name + '로 ' + amt + (mine ? '땄어요' : '가져갔어요')
           : mine ? '모두 접어서 ' + amt + '땄어요' : who(seats[0]) + amt + '가져갔어요');
+      const big = pot.amount >= T.rules.bb * 40;
+      // 내가 이겼으면 이긴 카드: 쇼다운이면 내 족보의 다섯 장 (왼쪽부터), 아니면 내 패 두 장
+      const best = e.showdown && T.sd[T.me] ? T.sd[T.me].best : null;
+      const won = !mine ? [] : (best ? T.board.concat(T.hole[T.me] || []).filter((c) => best.includes(c.c)) : T.hole[T.me] || []).filter((c) => !c.gone).sort((a, b) => A.st(a.el).x - A.st(b.el).x);
       pot.winners.forEach((w, j) => {
         pay(w.seat, w.amount, j * 120);
+        later(j * 120, () => winFx(w.seat, big, w.seat === T.me ? won : null));
         const s = T.seats[w.seat];
         if (s) { s.stack += w.amount; stackText(w.seat, 500); }
         seatEl[vi(w.seat)].root.classList.add('win');
         floater(w.seat, w.amount);
       });
       T.potAmt = Math.max(0, T.potAmt - pot.amount); potText(300);
-      if (mine) { Snd.win(pot.amount >= T.rules.bb * 40); Snd.buzz([15, 30, 15, 30, 40]); }
+      if (mine) { Snd.win(big); Snd.buzz([15, 30, 15, 30, 40]); }
       await W(1350);
       if (i < e.pots.length - 1) { lift([], false); for (const s of seats) seatEl[vi(s)].root.classList.remove('win'); }
     }
@@ -685,6 +698,13 @@ const H = {
     C.clear(betOf(e.seat));
     plate(e.seat); label(e.seat, '');
     await W(80);
+  },
+  // 왕관(랭킹 1등 전용 세트)이 판 사이에 옮겨 갔다: 그 자리의 칩·패·효과가 바뀐 세트로 (내 자리면 내 세트도)
+  async set(e) {
+    const s = T.seats[e.seat];
+    if (!s) return;
+    s.set = e.set || 'classic';
+    if (e.seat === T.me) { if (T.onDeck) T.onDeck(s.set); else setDeck(s.set); } else plate(e.seat);
   },
   async rebuy(e) {
     const s = T.seats[e.seat];
@@ -777,7 +797,7 @@ export function applyView(view) {
       if (shown) T.shown.add(seat);
       T.hole[seat] = [0, 1].map((j) => {
         const fc = mine ? h.mine[j] : shown ? shown.cards[j] : null;
-        const card = mkCard(fc, 10 + j);
+        const card = mkCard(fc, 10 + j, seat);
         A.set(card.el, { ...holePos(seat, j, !!shown && seat !== T.me), ry: fc != null ? 180 : 0, o: 1 });
         return card;
       });

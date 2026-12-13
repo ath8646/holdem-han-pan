@@ -349,10 +349,45 @@ const deckFor = (pops) => C(pops).reverse();
     for (const x of v.seats.slice(1)) { assert.ok(DECKS.some((d) => d.id === x.set)); sets[x.set] = (sets[x.set] || 0) + 1; }
   }
   const total = Object.values(sets).reduce((a, b) => a + b, 0);
-  assert.ok(sets.classic / total > 0.45 && sets.classic / total < 0.75, 'AI 는 열에 넷쯤 세트를 낀다: ' + JSON.stringify(sets));
-  assert.ok((sets.crane || 0) >= (sets.hole || 0), '싼 세트가 더 흔하다');
+  assert.ok(sets.classic / total > 0.7 && sets.classic / total < 0.9, '브론즈의 AI 는 다섯에 하나쯤 세트를 낀다: ' + JSON.stringify(sets));
+  assert.ok(Object.keys(sets).every((id) => ['classic', 'crane', 'frost'].includes(id)), '브론즈에서는 종이학·눈꽃만: ' + JSON.stringify(sets));
+  // 리그가 높을수록 자주 끼고, 그 리그에서 살 만한 세트만 낀다. 막 손이 닿은 가장 비싼 세트는 드물다.
+  const cap = ['frost', 'firefly', 'bolt', 'gear', 'najeon', 'hole'];
+  let prev = 0;
+  for (let lg = 0; lg < LEAGUES.length; lg++) {
+    const cnt = {}, N = 4000;
+    for (let i = 0; i < N; i++) { const id = R.botSet(lg, rng); cnt[id] = (cnt[id] || 0) + 1; }
+    const worn = 1 - (cnt.classic || 0) / N, top = DECKS.findIndex((d) => d.id === cap[lg]);
+    assert.ok(worn > prev + 0.05, LEAGUES[lg].name + ': 높은 리그일수록 자주 낀다 ' + worn);
+    assert.ok(Object.keys(cnt).every((id) => id === 'classic' || DECKS.findIndex((d) => d.id === id) <= top), LEAGUES[lg].name + ': 살 만한 세트만 ' + JSON.stringify(cnt));
+    assert.ok(cnt[cap[lg]] > 0 && cnt[cap[lg]] < (N * worn) / 2.5, LEAGUES[lg].name + ': 가장 비싼 세트는 드물다 ' + JSON.stringify(cnt));
+    prev = worn;
+  }
   assert.equal(new Set(DECKS.map((d) => d.id)).size, DECKS.length);
-  assert.ok(DECKS.every((d, i) => !i || d.price > DECKS[i - 1].price), '세트는 값 순서대로');
+  const sale = DECKS.filter((d) => !d.top);
+  assert.ok(sale.every((d, i) => !i || d.price > sale[i - 1].price), '파는 세트는 값 순서대로');
+  assert.deepEqual(DECKS.filter((d) => d.top).map((d) => d.id), ['crown'], '팔지 않는 세트는 왕관 하나');
   ok('세트: 자리·입장·현재 상태에 실린다 / AI 의 세트');
+}
+// 14. 왕관(랭킹 1등 전용 세트): 판 사이에 지금 1등에게 옮겨 간다. 1등이 왕관을 꺼 두었으면 원래 세트, 관리자와 AI 는 그대로.
+{
+  const room = R.createRoom('crown');
+  R.join(room, { uid: 'a', name: 'a', set: 'crown', base: 'frost', crown: true, stack: 10000 });
+  R.join(room, { uid: 'b', name: 'b', set: 'hole', base: 'hole', crown: true, stack: 10000 });
+  R.join(room, { uid: 'c', name: 'c', set: 'gear', base: 'gear', crown: false, stack: 10000 });
+  R.join(room, { uid: 'x', name: 'x', set: 'crown', base: 'crown', free: true, stack: 10000 });
+  R.addBot(room, 'bot', 1, 10000, 'cat', 'bolt');
+  const sets = () => R.view(room, 0).seats.map((s) => s && s.set);
+  assert.deepEqual(R.crownTo(room, 'a'), [], '이미 1등이 왕관을 끼고 있으면 그대로');
+  assert.deepEqual(R.crownTo(room, 'b').map((e) => [e.t, e.seat, e.set]), [['set', 0, 'frost'], ['set', 1, 'crown']], '1등이 바뀌면 옮겨 간다');
+  assert.deepEqual(sets().slice(0, 5), ['frost', 'crown', 'gear', 'crown', 'bolt']);
+  assert.deepEqual(R.crownTo(room, 'c'), [{ t: 'set', seat: 1, set: 'hole' }], '왕관을 꺼 둔 1등은 원래 세트');
+  assert.deepEqual(R.crownTo(room, null), [], '1등이 없으면 아무도 끼지 않는다');
+  assert.equal(sets()[3], 'crown', '관리자는 고른 세트 그대로');
+  assert.equal(sets()[4], 'bolt', 'AI 는 그대로');
+  const q = R.createRoom('crown2');
+  R.join(q, { uid: 'p', name: 'p', set: 'crown', base: 'crane', crown: true, stack: 10000 });
+  assert.deepEqual(R.crownTo(q, 'zz'), [{ t: 'set', seat: 0, set: 'crane' }], '1등이 아니게 되면 벗는다');
+  ok('왕관: 판 사이에 1등에게 옮겨 간다');
 }
 console.log(n + ' groups passed');

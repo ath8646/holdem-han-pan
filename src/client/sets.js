@@ -1,36 +1,42 @@
-// 세트(카드 + 칩 + 효과)의 행동 효과: 체크 · 콜/베팅/레이즈 · 폴드 · 올인.
+// 세트(카드 + 칩 + 효과)의 효과: 체크 · 콜/베팅/레이즈 · 올인 · 폴드 · 이겼을 때(팟을 가져갈 때와 칩이 날아가는 모습).
 // 칩과 이 효과들은 테이블의 모든 사람에게 보이고, 그 사람의 자리에서만 난다. 카드 그림은 decks.js (내 화면에서만).
 // c = { layer: 효과를 올릴 곳, at: 캐릭터 자리 {x,y}, bet: 칩을 내는 자리 {x,y}, k: 화면 배율, hi: 리그 강조색, small: 작은 화면(미리보기) }
+//     이겼을 때는 더해서 { pot: 팟 자리, area: 펠트 {x0,y0,x1,y1}, mine: 나, big: 큰 팟, M: 크기 배율, lag: 칩이 도착할 때까지(ms) }
 import * as A from './anim.js';
 import { Snd } from './sound.js';
-import { part, ring, burst, gearSvg, PEARL } from './decks.js';
+import { part, ring, burst, gearSvg, PEARL, faceFade, flash, sheen, wind, again, CROWN_G } from './decks.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const P2 = Math.PI * 2, UP = -Math.PI / 2;
 const sz = (c, w) => ({ layer: c.layer, w: w * c.k });
+const later = (ms, fn) => A.wait(ms).then(fn);
 // 종이학 한 마리 (카드 뒷면의 종이학과 같은 그림)
 const CRANE = (a, b, c) => '<svg viewBox="-36 -36 72 62"><path d="M0-6L-34-20-9 7z" fill="' + a + '"/><path d="M0-6L34-20 9 7z" fill="' + b + '"/><path d="M-9 7L0-6 9 7 0 24z" fill="' + a + '"/><path d="M0-6L9 7 0 24z" fill="' + c + '"/><path d="M-3.5-5L0-34 3.5-5z" fill="' + a + '"/><path d="M0-34l9 4-8 3z" fill="' + b + '"/></svg>';
 const CRANES = [CRANE('#FFFFFF', '#F1DFD0', '#E7D2C0'), CRANE('#E0483B', '#B02A20', '#8E2219'), CRANE('#FBF3EA', '#EAD9C6', '#D9C2A8')];
-// 종이학 떼가 부채꼴로 날아오른다
-function flock(c, x, y, n, w) {
+// 종이학 한 마리가 날갯짓하며 a 방향으로 날아간다
+function crane1(c, x, y, a, d, sc, i, hold) {
+  const el = part(sz(c, 40), 'crane', null, { x, y, s: sc * 0.45, r: (a - UP) * 40, o: 0 }, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, s: sc, r: (a - UP) * 25 }, { html: CRANES[i % 3], cfg: { k: 24, c: 7.2 }, ms: 420, hold });
+  if (el) { A.fade(el, 1, 110); for (let f = 1; f <= 4; f++) later(f * 130 + (i % 4) * 18, () => { if (el.isConnected) A.kick(el, { s: -1.25 * sc }); }); } // 날갯짓
+}
+// 종이학 떼가 부채꼴로 날아오른다 (size: 종이학 크기 배율)
+function flock(c, x, y, n, w, size) {
   const cw = w * c.k;
   for (let i = 0; i < n; i++) {
-    const a = UP + (i - (n - 1) / 2) * (2.3 / n) + rnd(-0.12, 0.12), d = cw * rnd(1, 1.9), sc = c.k * rnd(0.75, 1.05);
-    const el = part(sz(c, w), 'crane', null, { x, y, s: sc * 0.5, r: (a - UP) * 40, o: 0 }, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, s: sc, r: (a - UP) * 25 }, { html: CRANES[i % 3], cfg: { k: 26, c: 7.5 }, ms: 420, hold: 420 + i * 25 });
-    if (el) { A.fade(el, 1, 120); for (let f = 1; f <= 3; f++) later(f * 130 + i * 20, () => { if (el.isConnected) A.kick(el, { s: -1.2 * sc }); }); } // 날갯짓
+    const a = UP + (i - (n - 1) / 2) * (2.3 / n) + rnd(-0.12, 0.12);
+    crane1(c, x, y, a, cw * rnd(1, 1.9), c.k * (size || 1) * rnd(0.75, 1.05), i, 420 + i * 25);
   }
 }
-const later = (ms, fn) => A.wait(ms).then(fn);
 
 // 위로 날아오르는 조각들 (부채꼴)
-const rise = (c, w, x, y, n, kind, colors, o) => burst(sz(c, w), x, y, n, kind, colors, { from: UP - (o.arc || 1.2) / 2, arc: o.arc || 1.2, d0: o.d0 ?? 0.6, d1: o.d1 ?? 1.2, ms: o.ms || 560, hold: o.hold ?? 90, cfg: o.cfg || { k: 30, c: 8 }, size: o.size, rot: o.rot, fall: o.fall });
-// 톱니바퀴 하나가 똑딱이며 돈다
-function gear(c, x, y, w, teeth, steps, dir, o) {
-  const n = part(sz(c, w), 'gear', null, { x, y, s: (w * c.k) / 40, r: 0, o: 0 }, null, { html: gearSvg('', teeth), hold: (steps + 1) * 80 + (o?.hold || 0), ms: 220 });
+const rise = (c, w, x, y, n, kind, colors, o) => burst(sz(c, w), x, y, n, kind, colors, { from: UP - (o.arc || 1.2) / 2, arc: o.arc || 1.2, d0: o.d0 ?? 0.6, d1: o.d1 ?? 1.2, ms: o.ms || 560, hold: o.hold ?? 90, cfg: o.cfg || { k: 30, c: 8 }, size: o.size, rot: o.rot, fall: o.fall, delay: o.delay });
+// 톱니바퀴 하나가 똑딱이며 돈다 (px: 지름)
+function gearPx(c, x, y, px, teeth, steps, dir, o) {
+  const n = part({ layer: c.layer, w: px }, 'gear', null, { x, y, s: px / 40, r: 0, o: 0 }, null, { html: gearSvg('', teeth), hold: (steps + 1) * 80 + (o?.hold || 0), ms: 220 });
   if (!n) return;
   A.fade(n, 1, 120);
   for (let i = 1; i <= steps; i++) later(i * 80, () => { if (n.isConnected) A.to(n, { r: dir * (360 / teeth) * i * 2 }, { k: 900, c: 42 }); });
 }
+const gear = (c, x, y, w, teeth, steps, dir, o) => gearPx(c, x, y, w * c.k, teeth, steps, dir, o);
 // 꽃잎이 돌며 피어난다
 function bloom(c, x, y, w, n, colors, o) {
   const base = rnd(0, P2), cw = w * c.k;
@@ -49,35 +55,145 @@ function suck(c, x, y, w, n, colors) {
     if (n) A.fade(n, 1, 160);
   }
 }
+// 펠트 위쪽 여기저기에서 생겨 천천히 내려온다 (눈송이, 별)
+function rain(c, n, kind, colors, o) {
+  const R = c.area;
+  if (!R) return;
+  const W = R.x1 - R.x0, H = R.y1 - R.y0;
+  for (let i = 0; i < n; i++) later(i * (o.gap ?? 42), () => {
+    const x = R.x0 + W * rnd(0.06, 0.94), y = R.y0 + H * rnd(0.02, 0.5), sc = c.k * (o.size || 1) * rnd(0.6, 1.1);
+    const p = part(sz(c, 40), kind, colors[i % colors.length], { x, y, s: sc, r: rnd(0, 360), o: 0 }, { x: x + rnd(-24, 24) * c.k, y: y + H * rnd(0.2, 0.42), r: rnd(-220, 220) }, { cfg: { k: 6, c: 4 }, ms: o.ms || 700, hold: o.hold ?? 520 });
+    if (p) A.fade(p, 1, 200);
+  });
+}
+// 블랙홀 하나가 열렸다가 hold 뒤에 닫힌다 (px: 지름)
+function orb(c, x, y, px, hold) {
+  const n = part({ layer: c.layer, w: px }, 'orb', null, { x, y, s: (0.1 * px) / 60, o: 1 }, { s: px / 60 }, { cfg: { k: 140, c: 18 }, ms: 160, hold: hold + 120 });
+  if (n) later(hold, () => { if (n.isConnected) A.to(n, { s: (0.04 * px) / 60 }, { k: 260, c: 24 }); });
+}
+// 번개가 x,y 에 내리꽂힌다
+function strike(c, x, y, m) {
+  part(sz(c, 80), 'zap', '#FFD83D', { x, y: y - 6 * c.k, s: 1.3 * c.k * m, o: 1 }, { s: 1.38 * c.k * m }, { cfg: { k: 300, c: 24 }, ms: 240, hold: 110 });
+  part(sz(c, 80), 'flash', '#FFF6C2', { x, y, s: 0.5 * c.k * m, o: 0.95 }, { s: 2.2 * c.k * m }, { cfg: { k: 160, c: 22 }, ms: 260, hold: 40 });
+  ring(sz(c, 70 * m), x, y, '#FFD83D', { s0: 0.3, s1: 2.3, w: 3, cfg: { k: 110, c: 20 } });
+  burst(sz(c, 70 * m), x, y, 9, 'spark', ['#FFD83D', '#FFF3B0', '#FFFFFF'], { d0: 0.8, d1: 1.6, ms: 220, hold: 60, cfg: { k: 300, c: 26 } });
+}
+// 왕관 세트: 금관 그림, 색종이 색, 불꽃 하나 (x,y 에서 별이 사방으로 터지고 아래로 처진다)
+const CROWN_HTML = '<svg viewBox="22 34 56 54">' + CROWN_G + '</svg>';
+const CONF = ['#F7CF52', '#FFFFFF', '#E0303F', '#6B2BA8', '#3A7BFF', '#FFE9A8'];
+function firework(c, x, y, m, colors) {
+  part(sz(c, 60 * m), 'flash', colors[0], { x, y, s: 0.2 * c.k * m, o: 0.9 }, { s: 0.9 * c.k * m }, { cfg: { k: 160, c: 20 }, ms: 260, hold: 30 });
+  burst(sz(c, 60 * m), x, y, 10, 'star', colors, { d0: 0.8, d1: 1.25, fall: 0.35, rot: 1, ms: 640, hold: 200, cfg: { k: 34, c: 7.5 }, size: 0.75 });
+}
+// 카드 하나의 지금 모습 (w: 너비 px)
+const now = (el) => { const s = A.st(el); return { x: s.x, y: s.y, s: s.s, r: s.r, w: 100 * s.s }; };
+const toward = (p, d, f) => ({ x: p.x + (d.x - p.x) * f, y: p.y + (d.y - p.y) * f });
+const hide = (el) => { if (el.isConnected) A.set(el, { o: 0 }); }; // 접혀서 선이 됐거나 산산조각 난 카드는 그 자리에서 없앤다
+
+/* 폴드: fold(c, els, d, o) — els 는 접는 카드들, d 는 덱 자리 {x,y,s,w}, o.mine 이면 내 카드(앞면, 크다)
+   돌려주는 값: 카드를 지워도 되는 때(ms). 그때까지 카드가 보이지 않게 만든다.
+   앞면이 보이는 카드는 .card 에 opacity 를 주지 않는다 (3D 가 평면이 되어 뒷면이 보인다): 선이 되게 접거나, 작게 줄이거나, faceFade 를 쓴다. */
+/* 이겼을 때: win(c) — c.at 에 이긴 사람의 효과, 칩은 c.lag 쯤에 도착한다
+   팟에서 칩이 날아가는 모습: fly = { lift, cfg, stagger, land(c, 칩 자리, i) } */
 
 export const SETS = {
   classic: {
+    tint: null,
     check() {},
     bet() {},
-    fold() {},
+    // 기본: 덱 쪽으로 날아가며 엎어지고 사라진다 (상대는 테이블 옆으로 밀어 넣는다)
+    fold(c, els, d, o) {
+      if (o.mine) {
+        els.forEach((el, j) => {
+          A.fly(el, { x: d.x + (j ? 10 : -10) * c.k, y: d.y, s: d.s * 0.9, r: (j ? 1 : -1) * 24 }, { lift: 0.14, bounce: 0 });
+          A.to(el, { ry: 0 }, A.FLAT); // 엎어진다 (뒷면이 위로)
+          later(260, () => A.fade(el, 0, 160));
+        });
+        return 440;
+      }
+      els.forEach((el, j) => { A.to(el, { x: d.x - d.w * 0.9 + j * 6, y: d.y, r: -20 + j * 12, s: d.s }); A.fade(el, 0, 260); });
+      return 520;
+    },
     allin(c) {
       const b = c.bet, w = sz(c, 80);
       ring(w, b.x, b.y, c.hi || '#fff', { s0: 0.3, s1: 2.6, w: 3 });
       ring(w, b.x, b.y, 'rgba(255,255,255,.7)', { s0: 0.3, s1: 1.8, w: 2, delay: 110 });
     },
+    // 리그 색 고리 두 겹과 작은 빛 방울
+    win(c) {
+      const a = c.at, M = c.M, hi = c.hi || '#FFFFFF';
+      later(c.lag - 60, () => {
+        ring(sz(c, 70 * M), a.x, a.y, hi, { s0: 0.5, s1: 2.4, w: 3 });
+        ring(sz(c, 70 * M), a.x, a.y, '#FFFFFF', { s0: 0.5, s1: 1.8, w: 2, delay: 110, o: 0.8 });
+        burst(sz(c, 60 * M), a.x, a.y, c.mine ? 14 : 8, 'dot', [hi, '#FFFFFF'], { from: UP - 1.25, arc: 2.5, d0: 0.8, d1: 1.6, fall: 0.5, ms: 560, hold: 160, cfg: { k: 34, c: 8 }, size: 0.8 });
+        if (c.big) later(240, () => ring(sz(c, 70 * M), a.x, a.y, hi, { s0: 0.6, s1: 3, w: 2.5 }));
+      });
+    },
   },
   // 종이학: 종이 조각과 종이학이 날아오른다
   crane: {
+    tint: '#C8372D',
     check(c) { flock(c, c.at.x, c.at.y - 14 * c.k, 1, 34); burst(sz(c, 40), c.at.x, c.at.y - 10 * c.k, 2, 'tri', ['#F8F1E1', '#C8372D'], { rot: 1, d0: 0.5, d1: 0.9, fall: 0.3, ms: 420 }); },
     bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 5 : 3, 'tri', ['#F8F1E1', '#C8372D', '#FFFFFF'], { delay: 240, d0: 0.5, d1: 1, rot: 1, fall: 0.35, ms: 460, cfg: { k: 70, c: 12 } }); },
-    fold(c, els) { els.forEach((el, j) => { A.to(el, { y: A.st(el).y - 34 * c.k, r: (j ? 1 : -1) * rnd(70, 110), s: A.st(el).s * 0.8 }, { k: 70, c: 10 }); A.fade(el, 0, 420); }); burst(sz(c, 44), c.at.x, c.at.y, 3, 'tri', ['#F8F1E1', '#C8372D'], { d0: 0.6, d1: 1, rot: 1, fall: 0.3, ms: 460 }); },
+    // 카드가 반으로 접혀(옆에서 보면 선) 종이학이 되어 날아간다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1, t = big ? toward(p, d, 0.5) : { x: p.x + sg * 4 * c.k, y: p.y - 10 * c.k };
+        A.to(el, { x: t.x + sg * (big ? 20 : 0) * c.k, y: t.y, r: p.r + sg * 30, s: p.s * 0.85 }, { k: big ? 150 : 130, c: 18 });
+        A.to(el, { ry: 90 }, { k: big ? 120 : 170, c: big ? 17 : 20 });
+        later((big ? 250 : 210) + j * 40, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          crane1(c, q.x, q.y, UP + sg * rnd(0.25, 0.5), (big ? 210 : 70) * c.k * rnd(0.9, 1.1), c.k * (big ? 1.75 : 0.8), j, big ? 560 : 360);
+          burst({ layer: c.layer, w: q.w * 1.2 }, q.x, q.y, big ? 5 : 2, 'tri', ['#F8F1E1', '#C8372D', '#FFFFFF'], { d0: 0.5, d1: 1, rot: 1, fall: 0.5, ms: 460, cfg: { k: 50, c: 10 }, size: big ? 1 : 0.7 });
+        });
+      });
+      return o.mine ? 330 : 290;
+    },
     allin(c) {
       const b = c.bet;
       ring(sz(c, 80), b.x, b.y, '#C8372D', { s0: 0.3, s1: 2.2, w: 3 });
       flock(c, b.x, b.y - 6 * c.k, 7, 80);
       burst(sz(c, 70), b.x, b.y, 8, 'tri', ['#C8372D', '#F8F1E1'], { delay: 120, d0: 0.6, d1: 1.3, rot: 1, fall: 0.5, ms: 560, cfg: { k: 50, c: 10 } });
     },
+    // 종이학 떼가 날아오르고 종이 조각이 팔랑이며 떨어진다
+    win(c) {
+      const a = c.at, M = c.M;
+      later(c.lag - 80, () => {
+        ring(sz(c, 70 * M), a.x, a.y, '#C8372D', { s0: 0.4, s1: 2.2, w: 3 });
+        flock(c, a.x, a.y - 8 * c.k, c.mine ? 9 : 4, c.mine ? 140 : 70, c.mine ? 1.35 : 0.9);
+        burst(sz(c, 70 * M), a.x, a.y - 6 * c.k, c.mine ? 18 : 8, 'tri', ['#C8372D', '#F8F1E1', '#FFFFFF', '#E0483B'], { from: UP - 1.3, arc: 2.6, d0: 0.9, d1: 1.8, rot: 1, fall: 1, ms: 760, hold: 420, cfg: { k: 22, c: 6.5 }, size: 1.05 });
+        if (c.big) later(320, () => flock(c, a.x, a.y - 8 * c.k, c.mine ? 7 : 3, c.mine ? 180 : 90, c.mine ? 1.2 : 0.8));
+      });
+    },
+    fly: { lift: 0.36, cfg: { k: 120, c: 15 }, stagger: 34, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 1, 'tri', ['#F8F1E1', '#C8372D'], { d0: 0.6, d1: 1, rot: 1, fall: 0.6, ms: 380, cfg: { k: 60, c: 12 } }); } },
   },
   // 눈꽃: 서리 고리와 눈송이
   frost: {
+    tint: '#A9E6FF',
     check(c) { ring(sz(c, 44), c.at.x, c.at.y, '#A9E6FF', { s0: 0.9, s1: 1.9, w: 2 }); },
     bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 6 : 4, 'dot', ['#FFFFFF', '#CFF1FF'], { delay: 240, d0: 0.5, d1: 1, fall: 0.4, ms: 700, cfg: { k: 26, c: 9 }, size: 0.7 }); if (big) ring(sz(c, 44), c.bet.x, c.bet.y, '#A9E6FF', { s0: 0.5, s1: 1.6, w: 2, delay: 240 }); },
-    fold(c, els) { els.forEach((el) => A.fade(el, 0, 160)); els.forEach((el) => { const s = A.st(el); burst(sz(c, 40), s.x, s.y, 5, 'tri', ['#FFFFFF', '#A9E6FF', '#CFF1FF'], { d0: 0.5, d1: 1.2, rot: 1, fall: 0.5, ms: 420, cfg: { k: 60, c: 11 } }); }); },
+    // 하얗게 얼어붙었다가 얼음 조각으로 부서진다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1;
+        again(el, 'frz');
+        if (big) { const t = toward(p, d, 0.55); A.fly(el, { x: t.x + sg * 18 * c.k, y: t.y, s: p.s * 0.92 }, { cfg: { k: 150, c: 19 }, lift: 0.1, bounce: 0 }); }
+        A.to(el, { r: p.r + sg * 8 }, { k: 200, c: 20 });
+        later((big ? 300 : 200) + j * 30, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          burst({ layer: c.layer, w: q.w * 1.1 }, q.x, q.y, big ? 9 : 5, 'tri', ['#FFFFFF', '#CFF1FF', '#A9E6FF'], { d0: 0.35, d1: 0.9, rot: 1, fall: 0.7, ms: 520, hold: 120, cfg: { k: 40, c: 9 }, size: big ? 1.1 : 0.75 });
+          ring({ layer: c.layer, w: q.w }, q.x, q.y, '#DFF6FF', { s0: 0.6, s1: 1.7, w: 2 });
+          if (big) burst({ layer: c.layer, w: q.w }, q.x, q.y, 5, 'dot', ['#FFFFFF', '#A9E6FF'], { d0: 0.5, d1: 1.2, fall: 0.6, ms: 700, cfg: { k: 22, c: 8 }, size: 0.6 });
+        });
+      });
+      return o.mine ? 360 : 260;
+    },
     allin(c) {
       const b = c.bet;
       part(sz(c, 80), 'flash', '#DFF6FF', { x: b.x, y: b.y, s: 0.4 * c.k, o: 0.8 }, { s: 1.6 * c.k }, { cfg: { k: 90, c: 18 }, ms: 360, hold: 60 });
@@ -86,24 +202,91 @@ export const SETS = {
       burst(sz(c, 90), b.x, b.y, 6, 'flake', ['#FFFFFF', '#CFF1FF'], { d0: 0.8, d1: 1.4, rot: 1, ms: 640, hold: 200, cfg: { k: 34, c: 9 }, size: 1.2 });
       burst(sz(c, 70), b.x, b.y, 10, 'dot', ['#FFFFFF', '#A9E6FF'], { delay: 80, d0: 0.7, d1: 1.5, fall: 0.6, ms: 760, cfg: { k: 22, c: 8 }, size: 0.7 });
     },
+    // 서리가 번쩍이고 눈송이가 퍼진다. 내가 이기면 테이블에 눈이 내린다
+    win(c) {
+      const a = c.at, M = c.M;
+      later(c.lag - 60, () => {
+        part(sz(c, 90 * M), 'flash', '#DFF6FF', { x: a.x, y: a.y, s: 0.4 * c.k * M, o: 0.9 }, { s: 2 * c.k * M }, { cfg: { k: 80, c: 17 }, ms: 440, hold: 90 });
+        ring(sz(c, 80 * M), a.x, a.y, '#FFFFFF', { s0: 0.3, s1: 2.5, w: 3 });
+        ring(sz(c, 80 * M), a.x, a.y, '#A9E6FF', { s0: 0.3, s1: 1.9, w: 2, delay: 120 });
+        burst(sz(c, 80 * M), a.x, a.y, c.mine ? 10 : 6, 'flake', ['#FFFFFF', '#CFF1FF'], { from: UP - 1.4, arc: 2.8, d0: 0.9, d1: 1.6, rot: 1, ms: 760, hold: 360, cfg: { k: 26, c: 8 }, size: 1.15 });
+        burst(sz(c, 60 * M), a.x, a.y, c.mine ? 14 : 7, 'dot', ['#FFFFFF', '#A9E6FF'], { delay: 80, d0: 0.8, d1: 1.7, fall: 0.6, ms: 820, cfg: { k: 20, c: 7.5 }, size: 0.7 });
+        if (c.mine) rain(c, c.big ? 22 : 14, 'flake', ['#FFFFFF', '#E3F6FF', '#CFF1FF'], { size: 0.8, ms: 900 });
+      });
+    },
+    fly: { lift: 0.04, cfg: { k: 95, c: 15.5 }, stagger: 28, land(c, p, i) { if (i % 3 === 0) ring(sz(c, 24), p.x, p.y, '#CFF1FF', { s0: 0.6, s1: 1.7, w: 1.5 }); } },
   },
   // 반딧불: 불빛이 떠오른다
   firefly: {
+    tint: '#7CFFD4',
     check(c) { rise(c, 44, c.at.x, c.at.y - 8 * c.k, 3, 'glow', ['#7CFFD4', '#C9FFF0'], { arc: 1.4, size: 0.8 }); },
     bet(c, big) { rise(c, 44, c.bet.x, c.bet.y, big ? 5 : 3, 'glow', ['#7CFFD4', '#C9FFF0'], { arc: 1.6, size: 0.8, d1: big ? 1.5 : 1.1 }); },
-    fold(c, els) { els.forEach((el) => { const s = A.st(el); A.fade(el, 0, 300); rise(c, 40, s.x, s.y, 3, 'glow', ['#7CFFD4', '#C9FFF0'], { arc: 1.8, size: 0.7 }); }); },
+    // 둥실 떠오르며 반딧불로 흩어진다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1, t = big ? toward(p, d, 0.5) : { x: p.x, y: p.y - 16 * c.k };
+        flash(el);
+        A.to(el, { x: t.x + sg * (big ? 26 : 5) * c.k, y: t.y, r: p.r + sg * 10 }, { k: big ? 46 : 60, c: big ? 11 : 12 }); // 내 카드는 테이블 위로 둥실 떠올라 흩어진다
+        faceFade(el, 0, big ? 620 : 400);
+        const n = big ? 9 : 4;
+        for (let i = 0; i < n; i++) later(40 + i * (big ? 55 : 70), () => {
+          if (!el.isConnected) return;
+          const q = now(el), ox = (Math.random() - 0.5) * q.w * 0.8, oy = (Math.random() - 0.5) * q.w * 1.2;
+          part({ layer: c.layer, w: q.w }, 'glow', i % 3 ? '#7CFFD4' : '#F2FFFB', { x: q.x + ox, y: q.y + oy, s: (big ? 1.1 : 0.6) * c.k, o: 0.95 },
+            { x: q.x + ox * 1.6 + rnd(-12, 12) * c.k, y: q.y + oy - rnd(30, 70) * c.k * (big ? 1.4 : 0.6) }, { cfg: { k: 12, c: 5 }, ms: 520, hold: 260 });
+        });
+      });
+      return o.mine ? 640 : 480;
+    },
     allin(c) {
       const b = c.bet;
       part(sz(c, 80), 'flash', '#7CFFD4', { x: b.x, y: b.y, s: 0.5 * c.k, o: 0.55 }, { s: 1.8 * c.k }, { cfg: { k: 40, c: 12 }, ms: 520, hold: 120 });
       burst(sz(c, 90), b.x, b.y, 16, 'glow', ['#7CFFD4', '#C9FFF0', '#5CF0C4'], { d0: 0.7, d1: 1.9, ms: 900, hold: 260, cfg: { k: 16, c: 6.5 }, size: 0.9 });
       rise(c, 70, b.x, b.y, 6, 'glow', ['#F2FFFB', '#7CFFD4'], { arc: 1, d0: 1.4, d1: 2.4, ms: 800, hold: 300, cfg: { k: 12, c: 5.5 }, size: 1.1 });
     },
+    // 팟에서 반딧불이 날아와 모이고, 이긴 사람에게서 불빛이 피어오른다
+    win(c) {
+      const a = c.at, p = c.pot, M = c.M, n = c.mine ? 12 : 6;
+      for (let i = 0; i < n; i++) later(i * 30, () => {
+        const g = part(sz(c, 40), 'glow', i % 3 ? '#7CFFD4' : '#F2FFFB', { x: p.x + rnd(-30, 30) * c.k, y: p.y + rnd(-14, 14) * c.k, s: 0.9 * c.k, o: 0 }, { x: a.x + rnd(-14, 14) * c.k, y: a.y + rnd(-14, 14) * c.k }, { cfg: { k: 28, c: 7 }, ms: 260, hold: 380 });
+        if (g) A.fade(g, 1, 120);
+      });
+      later(c.lag + 60, () => {
+        part(sz(c, 90 * M), 'flash', '#7CFFD4', { x: a.x, y: a.y, s: 0.5 * c.k * M, o: 0.6 }, { s: 2 * c.k * M }, { cfg: { k: 40, c: 12 }, ms: 560, hold: 140 });
+        rise(c, 90 * M, a.x, a.y, c.mine ? 18 : 8, 'glow', ['#7CFFD4', '#C9FFF0', '#F2FFFB', '#5CF0C4'], { arc: 2, d0: 1.1, d1: 2.6, ms: 1000, hold: 460, cfg: { k: 9, c: 4.6 }, size: 1 });
+        if (c.big) later(260, () => rise(c, 70 * M, a.x, a.y, c.mine ? 10 : 5, 'glow', ['#F2FFFB', '#7CFFD4'], { arc: 1.2, d0: 1.6, d1: 2.8, ms: 900, hold: 400, cfg: { k: 8, c: 4.2 }, size: 1.2 }));
+      });
+    },
+    fly: { lift: 0.32, cfg: { k: 100, c: 14 }, stagger: 34, land(c, p, i) { if (i % 2 === 0) rise(c, 24, p.x, p.y, 1, 'glow', ['#7CFFD4', '#F2FFFB'], { arc: 1, size: 0.6, d0: 1, d1: 1.8, ms: 600, hold: 120, cfg: { k: 16, c: 6 } }); } },
   },
   // 번개: 번쩍이며 불꽃이 튄다
   bolt: {
+    tint: '#FFD83D',
     check(c) { part(sz(c, 44), 'star', '#FFE98A', { x: c.at.x, y: c.at.y - 26 * c.k, s: 0.6 * c.k, r: 0 }, { s: 1.4 * c.k, r: 45 }, { cfg: { k: 400, c: 30 }, ms: 160, hold: 40 }); burst(sz(c, 44), c.at.x, c.at.y - 26 * c.k, 3, 'spark', ['#FFD83D'], { d0: 0.4, d1: 0.7, ms: 160, hold: 20, cfg: { k: 320, c: 26 } }); },
     bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 6 : 3, 'spark', ['#FFD83D', '#FFF3B0'], { delay: 220, d0: 0.6, d1: 1.1, ms: 180, hold: 30, cfg: { k: 320, c: 26 } }); },
-    fold(c, els, d) { els.forEach((el, j) => { A.to(el, { x: d.x + j * 6, y: d.y, r: 30, s: d.s }, { k: 640, c: 40 }); A.fade(el, 0, 200); }); burst(sz(c, 40), c.at.x, c.at.y, 3, 'spark', ['#FFD83D'], { d0: 0.5, d1: 0.9, ms: 160, hold: 20, cfg: { k: 320, c: 26 } }); },
+    // 번개를 맞고 찌릿 떨다가, 지그재그로 덱에 꽂힌다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1;
+        part({ layer: c.layer, w: p.w }, 'zap', '#FFD83D', { x: p.x, y: p.y + p.w * 0.2, s: (p.w / 84) * 1.2, o: 1 }, null, { ms: 160, hold: 70 });
+        flash(el);
+        A.kick(el, { x: sg * 300 * c.k, r: sg * 60 }, { k: 900, c: 30 }); // 찌릿
+        burst({ layer: c.layer, w: p.w * 1.2 }, p.x, p.y, big ? 6 : 3, 'spark', ['#FFD83D', '#FFF3B0', '#FFFFFF'], { d0: 0.5, d1: 1, ms: 180, hold: 30, cfg: { k: 320, c: 26 } });
+        later(110 + j * 30, () => {
+          if (!el.isConnected) return;
+          const s0 = now(el), tx = d.x + sg * 6 * c.k, ty = d.y, dx = tx - s0.x, dy = ty - s0.y, L = Math.hypot(dx, dy) || 1, off = Math.min(46, L * 0.22) * sg;
+          A.to(el, { x: s0.x + dx * 0.5 - (dy / L) * off, y: s0.y + dy * 0.5 + (dx / L) * off, s: d.s * 1.05, ry: 0, r: sg * 18 }, { k: 900, c: 48 });
+          later(80, () => {
+            if (!el.isConnected) return;
+            A.fly(el, { x: tx, y: ty, s: d.s }, { cfg: { k: 640, c: 37 }, lift: 0, bounce: 0,
+              onLand: () => { burst({ layer: c.layer, w: d.w * 1.3 }, tx, ty, big ? 5 : 3, 'spark', ['#FFD83D', '#FFF3B0'], { d0: 0.6, d1: 1.1, ms: 170, hold: 20, cfg: { k: 320, c: 26 } }); A.fade(el, 0, 140); } });
+          });
+        });
+      });
+      return 560;
+    },
     allin(c) {
       const b = c.bet;
       part(sz(c, 80), 'zap', '#FFD83D', { x: b.x, y: b.y, s: 1.05 * c.k, o: 1 }, { s: 1.15 * c.k }, { cfg: { k: 300, c: 24 }, ms: 260, hold: 110 });
@@ -112,17 +295,34 @@ export const SETS = {
       burst(sz(c, 80), b.x, b.y, 10, 'spark', ['#FFD83D', '#FFF3B0', '#FFFFFF'], { d0: 0.8, d1: 1.6, ms: 220, hold: 60, cfg: { k: 300, c: 26 } });
       later(160, () => burst(sz(c, 60), b.x, b.y, 6, 'spark', ['#FFD83D'], { d0: 0.6, d1: 1.2, ms: 180, hold: 30, cfg: { k: 300, c: 26 } }));
     },
+    // 이긴 사람에게 번개가 내리꽂힌다 (내가 이기면 세 번)
+    win(c) {
+      const a = c.at, M = c.M;
+      later(c.lag - 40, () => {
+        strike(c, a.x, a.y, M);
+        if (c.mine) { later(140, () => strike(c, a.x - 56 * c.k, a.y - 16 * c.k, M * 0.7)); later(260, () => strike(c, a.x + 58 * c.k, a.y - 12 * c.k, M * 0.75)); }
+        if (c.big) later(c.mine ? 400 : 200, () => strike(c, a.x, a.y - 6 * c.k, M * 1.1));
+      });
+    },
+    fly: { lift: 0, cfg: { k: 640, c: 37 }, stagger: 14, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 24), p.x, p.y, 2, 'spark', ['#FFD83D', '#FFF3B0'], { d0: 0.6, d1: 1.1, ms: 150, hold: 20, cfg: { k: 320, c: 26 } }); } },
   },
   // 톱니바퀴: 톱니가 똑딱이며 돈다
   gear: {
+    tint: '#C9A24A',
     check(c) { gear(c, c.at.x + 22 * c.k, c.at.y - 22 * c.k, 22, 10, 2, 1); },
     bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 5 : 3, 'dot', ['#E3BC5A', '#B8892E'], { delay: 230, d0: 0.5, d1: 0.9, ms: 260, size: 0.6 }); if (big) gear(c, c.bet.x, c.bet.y, 30, 12, 3, 1); },
-    fold(c, els, d) {
+    // 톱니바퀴가 나타나 카드를 똑딱똑딱 감아 들인다
+    fold(c, els, d, o) {
+      const big = o.mine, t0 = big ? 160 : 40;
       els.forEach((el, j) => {
-        const r0 = A.st(el).r;
-        for (let i = 1; i <= 3; i++) later(60 * i, () => { if (el.isConnected) A.set(el, { r: r0 + (j ? 1 : -1) * 30 * i }); });
-        later(200, () => { A.to(el, { x: d.x + j * 6, y: d.y, s: d.s }, { k: 260, c: 26 }); A.fade(el, 0, 220); });
+        const p = now(el), sg = j ? 1 : -1, at = big ? toward(p, d, 0.4) : { x: p.x, y: p.y };
+        if (big) { at.x += sg * 22 * c.k; A.fly(el, at, { cfg: { k: 220, c: 24 }, lift: 0.12, bounce: 0 }); }
+        wind(el);
+        later(t0, () => gearPx(c, at.x, at.y, p.w * 0.95, 12, 5, sg, { hold: 120 }));
+        for (let i = 1; i <= 4; i++) later(t0 + i * 75, () => { if (el.isConnected) A.to(el, { r: p.r + sg * 30 * i, s: p.s * Math.pow(0.6, i) }, { k: 900, c: 42 }); });
+        later(t0 + 5 * 75, () => { hide(el); burst({ layer: c.layer, w: p.w }, at.x, at.y, big ? 6 : 3, 'dot', ['#E3BC5A', '#B8892E', '#FFF1C2'], { d0: 0.5, d1: 1, ms: 300, size: big ? 0.7 : 0.5 }); });
       });
+      return (o.mine ? 160 : 40) + 5 * 75 + 40;
     },
     allin(c) {
       const b = c.bet;
@@ -131,24 +331,87 @@ export const SETS = {
       ring(sz(c, 80), b.x, b.y, '#C9A24A', { s0: 0.4, s1: 2.3, w: 3, delay: 380 });
       burst(sz(c, 80), b.x, b.y, 10, 'dot', ['#E3BC5A', '#B8892E', '#FFF1C2'], { delay: 380, d0: 0.7, d1: 1.4, ms: 340, size: 0.8, cfg: { k: 140, c: 18 } });
     },
+    // 맞물린 톱니바퀴가 돌고 놋쇠 불꽃이 튄 뒤 종이 울리듯 고리가 퍼진다
+    win(c) {
+      const a = c.at, M = c.M;
+      later(c.lag - 120, () => {
+        gear(c, a.x - 30 * c.k * M, a.y - 30 * c.k * M, 46 * M, 12, 8, 1, { hold: 160 });
+        gear(c, a.x + 26 * c.k * M, a.y - 46 * c.k * M, 30 * M, 8, 8, -1, { hold: 160 });
+        if (c.mine) gear(c, a.x + 2 * c.k, a.y - 86 * c.k * M, 24 * M, 8, 8, 1, { hold: 160 });
+        if (c.big) gear(c, a.x - 66 * c.k * M, a.y - 6 * c.k * M, 26 * M, 8, 8, -1, { hold: 160 });
+        burst(sz(c, 70 * M), a.x, a.y - 24 * c.k, c.mine ? 16 : 8, 'dot', ['#E3BC5A', '#B8892E', '#FFF1C2'], { from: UP - 1.2, arc: 2.4, d0: 0.9, d1: 1.7, fall: 0.8, ms: 560, hold: 180, cfg: { k: 50, c: 11 }, size: 0.85, delay: 200 });
+        ring(sz(c, 80 * M), a.x, a.y, '#C9A24A', { s0: 0.4, s1: 2.4, w: 3, delay: 520 });
+      });
+    },
+    fly: { lift: 0.14, cfg: { k: 260, c: 26 }, stagger: 56, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 22), p.x, p.y, 2, 'dot', ['#E3BC5A', '#B8892E'], { d0: 0.5, d1: 0.9, ms: 240, size: 0.5 }); } },
   },
   // 자개: 자개 빛 꽃잎과 별
   najeon: {
+    tint: '#E6D9FF',
     check(c) { part(sz(c, 44), 'star', PEARL[Math.floor(rnd(0, 4))], { x: c.at.x + 20 * c.k, y: c.at.y - 20 * c.k, s: 0.4 * c.k, r: 0 }, { s: 1.5 * c.k, r: 90 }, { cfg: { k: 90, c: 14 }, ms: 420, hold: 140 }); },
     bet(c, big) { burst(sz(c, 44), c.bet.x, c.bet.y, big ? 4 : 2, 'star', PEARL, { delay: 240, d0: 0.5, d1: 0.95, rot: 1, ms: 700, cfg: { k: 22, c: 8 }, size: 0.75 }); },
-    fold(c, els, d) { els.forEach((el, j) => { A.to(el, { x: d.x + j * 6, y: d.y, r: A.st(el).r + 180, s: d.s }, { k: 90, c: 16 }); A.fade(el, 0, 380); }); burst(sz(c, 40), c.at.x, c.at.y, 2, 'star', PEARL, { d0: 0.5, d1: 0.9, rot: 1, ms: 600, cfg: { k: 22, c: 8 }, size: 0.7 }); },
+    // 곡선을 그리며 우아하게 돌다가 자개 꽃잎으로 피어난다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1, t = big ? { x: d.x + sg * 22 * c.k, y: d.y + 6 * c.k } : { x: p.x + sg * 6 * c.k, y: p.y - 8 * c.k };
+        sheen(el);
+        A.to(el, { x: t.x }, { k: big ? 120 : 160, c: 22 }); // 가로가 먼저 닿아 곡선을 그린다
+        A.to(el, { y: t.y, s: p.s * (big ? 0.8 : 0.9), r: p.r + sg * 200 }, { k: big ? 60 : 110, c: big ? 13 : 16 });
+        later((big ? 320 : 180) + j * 40, () => {
+          if (!el.isConnected) return;
+          const q = now(el), k = Math.max(0.45, q.s * 1.4);
+          faceFade(el, 0, 220);
+          bloom({ layer: c.layer, k }, q.x, q.y, 60, big ? 8 : 5, PEARL, { d: 0.8, s: 1, ms: 560, hold: 200 });
+          burst({ layer: c.layer, w: q.w }, q.x, q.y, big ? 4 : 2, 'star', PEARL, { d0: 0.6, d1: 1.2, rot: 1, ms: 700, cfg: { k: 22, c: 8 }, size: big ? 0.85 : 0.6, delay: 60 });
+        });
+      });
+      return o.mine ? 620 : 460;
+    },
     allin(c) {
       const b = c.bet;
       bloom(c, b.x, b.y, 90, 10, PEARL, { d: 0.75, s: 1.2 });
       ring(sz(c, 80), b.x, b.y, '#E6D9FF', { s0: 0.3, s1: 2.3, w: 2.5, delay: 120 });
       burst(sz(c, 90), b.x, b.y, 8, 'star', PEARL, { delay: 200, d0: 0.9, d1: 1.6, rot: 1, ms: 800, hold: 160, cfg: { k: 20, c: 7.5 }, size: 0.9 });
     },
+    // 자개 꽃이 두 겹으로 피고 별이 반짝인다. 내가 이기면 별이 천천히 내려온다
+    win(c) {
+      const a = c.at, M = c.M;
+      later(c.lag - 60, () => {
+        bloom(c, a.x, a.y, 90 * M, c.mine ? 12 : 8, PEARL, { d: 0.8, s: 1.3 * Math.sqrt(M), ms: 640, hold: 320 });
+        if (c.mine) later(140, () => bloom(c, a.x, a.y, 56 * M, 8, PEARL, { d: 0.7, s: 1.05, ms: 600, hold: 280 }));
+        ring(sz(c, 80 * M), a.x, a.y, '#E6D9FF', { s0: 0.3, s1: 2.4, w: 2.5, delay: 100 });
+        burst(sz(c, 90 * M), a.x, a.y, c.mine ? 12 : 6, 'star', PEARL, { from: UP - 1.4, arc: 2.8, delay: 200, d0: 1, d1: 1.8, rot: 1, ms: 900, hold: 300, cfg: { k: 16, c: 6.5 }, size: 1.05 });
+        if (c.mine) rain(c, c.big ? 16 : 10, 'star', PEARL, { size: 0.9, ms: 800 });
+      });
+    },
+    fly: { lift: 0.3, cfg: { k: 118, c: 18.5 }, stagger: 36, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 24), p.x, p.y, 1, 'star', PEARL, { d0: 0.5, d1: 1, rot: 1, ms: 600, cfg: { k: 22, c: 8 }, size: 0.6 }); } },
   },
   // 블랙홀: 고리가 빨려 들었다가 터져 나온다
   hole: {
+    tint: '#FF4FD8',
     check(c) { ring(sz(c, 44), c.at.x, c.at.y, '#7A5CFF', { s0: 2, s1: 0.7, w: 2, ms: 220, hold: 140, cfg: { k: 90, c: 17 } }); },
     bet(c, big) { const w = sz(c, 44); ring(w, c.bet.x, c.bet.y, '#FF4FD8', { s0: 0.4, s1: 1.2, w: 3, delay: 230 }); if (big) ring(w, c.bet.x, c.bet.y, '#4FE3FF', { s0: 0.4, s1: 1.7, w: 2, delay: 320 }); },
-    fold(c, els) { els.forEach((el) => { A.to(el, { x: c.at.x, y: c.at.y, r: A.st(el).r + 540, s: A.st(el).s * 0.15 }, { k: 110, c: 17 }); A.fade(el, 0, 380); }); ring(sz(c, 44), c.at.x, c.at.y, '#7A5CFF', { s0: 1.8, s1: 0.5, w: 2, ms: 200, hold: 220, cfg: { k: 70, c: 15 } }); },
+    // 블랙홀이 열리고 카드가 빙글 돌며 빨려 들어간다
+    fold(c, els, d, o) {
+      const big = o.mine, a = now(els[0]), b = now(els[els.length - 1]), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const h = big ? toward(m, d, 0.45) : m, R = (big ? 90 : 40) * c.k, w = { layer: c.layer, w: R };
+      orb(c, h.x, h.y, R * 0.62, big ? 420 : 320);
+      ring(w, h.x, h.y, '#7A5CFF', { s0: 2.4, s1: 0.3, w: 2, ms: 160, hold: 260, cfg: { k: 70, c: 15 } });
+      ring(w, h.x, h.y, '#FF4FD8', { s0: 2, s1: 0.3, w: 2, delay: 90, ms: 160, hold: 240, cfg: { k: 70, c: 15 } });
+      els.forEach((el, j) => {
+        const p = now(el);
+        A.to(el, { x: h.x }, { k: 60, c: 11 }); // 가로와 세로의 스프링이 달라 소용돌이처럼 휘어 들어간다
+        A.to(el, { y: h.y }, { k: 120, c: 15 });
+        A.to(el, { r: p.r + (j ? 1 : -1) * 540, s: p.s * 0.05 }, { k: 90, c: 16 });
+      });
+      later(big ? 500 : 380, () => {
+        els.forEach(hide);
+        ring(w, h.x, h.y, '#4FE3FF', { s0: 0.2, s1: 1.6, w: 2.5, cfg: { k: 90, c: 16 } });
+        burst(w, h.x, h.y, big ? 8 : 4, 'dot', ['#FF4FD8', '#7A5CFF', '#4FE3FF', '#FFFFFF'], { d0: 0.5, d1: 1.2, ms: 360, cfg: { k: 80, c: 13 }, size: 0.7 });
+      });
+      return o.mine ? 540 : 420;
+    },
     allin(c) {
       const b = c.bet, w = sz(c, 80);
       [0, 90, 180].forEach((d, i) => ring(w, b.x, b.y, ['#FF4FD8', '#7A5CFF', '#4FE3FF'][i], { s0: 2.6, s1: 0.25, w: 2.5, delay: d, ms: 140, hold: 300, cfg: { k: 60, c: 13 } }));
@@ -159,19 +422,124 @@ export const SETS = {
         ring(w, b.x, b.y, '#4FE3FF', { s0: 0.3, s1: 2.1, w: 2, delay: 70 });
       });
     },
+    // 이긴 사람 자리에 블랙홀이 열려 모든 것을 빨아들였다가 한꺼번에 터뜨린다
+    win(c) {
+      const a = c.at, M = c.M, w = sz(c, 80 * M);
+      orb(c, a.x, a.y, 50 * c.k * M, c.lag + 200);
+      ['#FF4FD8', '#7A5CFF', '#4FE3FF', '#7A5CFF'].slice(0, c.mine ? 4 : 3).forEach((col, i) => ring(w, a.x, a.y, col, { s0: 2.8, s1: 0.25, w: 2.5, delay: i * 90, ms: 140, hold: 300, cfg: { k: 60, c: 13 } }));
+      suck(c, a.x, a.y, 90 * M, c.mine ? 18 : 10, ['#FF4FD8', '#7A5CFF', '#4FE3FF', '#FFFFFF']);
+      later(c.lag + 220, () => {
+        part(w, 'flash', '#B9A6FF', { x: a.x, y: a.y, s: 0.3 * c.k * M, o: 0.95 }, { s: 2.3 * c.k * M }, { cfg: { k: 140, c: 20 }, ms: 320, hold: 40 });
+        ring(w, a.x, a.y, '#FF4FD8', { s0: 0.3, s1: 3, w: 3.5, cfg: { k: 80, c: 16 } });
+        ring(w, a.x, a.y, '#4FE3FF', { s0: 0.3, s1: 2.3, w: 2, delay: 70 });
+        burst(sz(c, 80 * M), a.x, a.y, c.mine ? 16 : 8, 'dot', ['#FF4FD8', '#7A5CFF', '#4FE3FF', '#FFFFFF'], { d0: 1, d1: 2, ms: 420, hold: 80, cfg: { k: 70, c: 12 }, size: 0.85 });
+      });
+    },
+    fly: { lift: 0.26, cfg: { k: 290, c: 27 }, stagger: 24, land(c, p, i) { if (i % 3 === 0) ring(sz(c, 22), p.x, p.y, i % 2 ? '#FF4FD8' : '#4FE3FF', { s0: 0.3, s1: 1.4, w: 2 }); } },
+  },
+  // 왕관 (랭킹 1등 전용, 사용자 요청: 가장 화려하게): 금관이 내려앉고 빛살이 돌고, 불꽃놀이와 금화·색종이가 쏟아진다
+  crown: {
+    tint: '#F7CF52',
+    check(c) {
+      const cr = part(sz(c, 40), 'crown', null, { x: c.at.x, y: c.at.y - 22 * c.k, s: 0.2 * c.k, o: 0 }, { y: c.at.y - 44 * c.k, s: 0.5 * c.k }, { html: CROWN_HTML, cfg: { k: 140, c: 14 }, ms: 260, hold: 380 });
+      if (cr) A.fade(cr, 1, 120);
+      burst(sz(c, 40), c.at.x, c.at.y - 44 * c.k, 4, 'star', ['#FFF1B8', '#F7CF52'], { delay: 160, d0: 0.5, d1: 0.9, rot: 1, ms: 480, cfg: { k: 30, c: 9 }, size: 0.6 });
+    },
+    bet(c, big) {
+      burst(sz(c, 44), c.bet.x, c.bet.y, big ? 6 : 3, 'coin', ['#F7CF52'], { delay: 220, from: UP - 0.9, arc: 1.8, d0: 0.6, d1: 1.2, fall: 0.9, ms: 360, hold: 200, cfg: { k: 34, c: 8 }, size: 0.8 });
+      burst(sz(c, 44), c.bet.x, c.bet.y, big ? 4 : 2, 'star', ['#FFF1B8', '#FFFFFF'], { delay: 240, d0: 0.5, d1: 1, rot: 1, ms: 520, cfg: { k: 26, c: 8.5 }, size: 0.7 });
+    },
+    // 금빛으로 번쩍이고 빙글 돌며 작아져 금가루와 금화로 흩어진다
+    fold(c, els, d, o) {
+      const big = o.mine;
+      els.forEach((el, j) => {
+        const p = now(el), sg = j ? 1 : -1, t = big ? toward(p, d, 0.5) : { x: p.x, y: p.y - 14 * c.k };
+        flash(el);
+        A.to(el, { x: t.x + sg * (big ? 22 : 4) * c.k, y: t.y, r: p.r + sg * 260, s: p.s * 0.06 }, { k: big ? 70 : 110, c: big ? 13 : 16 });
+        for (let i = 0; i < (big ? 6 : 3); i++) later(60 + i * 55, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          burst({ layer: c.layer, w: Math.max(24, q.w * 2) }, q.x, q.y, 2, i % 2 ? 'star' : 'dot', ['#FFF1B8', '#F7CF52', '#FFFFFF'], { d0: 0.4, d1: 0.9, rot: 1, fall: 0.6, ms: 420, cfg: { k: 34, c: 9 }, size: big ? 0.8 : 0.55 });
+        });
+        later(big ? 420 : 320, () => {
+          if (!el.isConnected) return;
+          const q = now(el);
+          hide(el);
+          ring({ layer: c.layer, w: (big ? 60 : 30) * c.k }, q.x, q.y, '#F7CF52', { s0: 0.3, s1: 1.6, w: 2.5 });
+          burst({ layer: c.layer, w: (big ? 50 : 26) * c.k }, q.x, q.y, big ? 4 : 2, 'coin', ['#F7CF52'], { d0: 0.6, d1: 1.2, fall: 0.9, ms: 360, hold: 160, cfg: { k: 30, c: 8 }, size: big ? 0.9 : 0.6 });
+        });
+      });
+      return o.mine ? 480 : 380;
+    },
+    allin(c) {
+      const b = c.bet;
+      part(sz(c, 100), 'rays', null, { x: b.x, y: b.y, s: 0.3 * c.k, o: 0.9 }, { s: 1.7 * c.k }, { cfg: { k: 60, c: 12 }, ms: 420, hold: 520 });
+      const cr = part(sz(c, 60), 'crown', null, { x: b.x, y: b.y, s: 0.3 * c.k, o: 0 }, { y: b.y - 46 * c.k, s: 0.85 * c.k }, { html: CROWN_HTML, cfg: { k: 80, c: 11 }, ms: 360, hold: 560 });
+      if (cr) A.fade(cr, 1, 140);
+      ring(sz(c, 80), b.x, b.y, '#F7CF52', { s0: 0.3, s1: 2.5, w: 3 });
+      burst(sz(c, 80), b.x, b.y, 14, 'conf', CONF, { delay: 100, d0: 0.8, d1: 1.6, rot: 1, fall: 1.2, ms: 760, hold: 300, cfg: { k: 22, c: 7 } });
+      burst(sz(c, 70), b.x, b.y, 6, 'coin', ['#F7CF52'], { delay: 140, from: UP - 1, arc: 2, d0: 0.9, d1: 1.6, fall: 1.1, ms: 420, hold: 300, cfg: { k: 26, c: 7 } });
+    },
+    // 번쩍이는 금빛 속에 빛살이 돌고, 금관이 위에서 내려와 앉고, 고리 세 겹 · 색종이 · 금화 · 불꽃놀이. 내가 이기면 테이블에 색종이가 내린다
+    win(c) {
+      const a = c.at, M = c.M, k = c.k;
+      later(c.lag - 120, () => {
+        part(sz(c, 100 * M), 'flash', '#FFE9A8', { x: a.x, y: a.y, s: 0.4 * k * M, o: 0.95 }, { s: 2.6 * k * M }, { cfg: { k: 70, c: 15 }, ms: 520, hold: 120 });
+        part(sz(c, 100), 'rays', null, { x: a.x, y: a.y, s: 0.3 * k * M, o: 0.95 }, { s: 2.6 * k * M }, { cfg: { k: 40, c: 10 }, ms: 520, hold: 1100 });
+      });
+      later(c.lag, () => {
+        const cr = part(sz(c, 60), 'crown', null, { x: a.x, y: a.y - 120 * k * M, s: 0.5 * k * M, o: 0 }, { y: a.y - 40 * k * M, s: 1.15 * k * M }, { html: CROWN_HTML, cfg: { k: 90, c: 10 }, ms: 380, hold: 1150 });
+        if (cr) A.fade(cr, 1, 160);
+        later(380, () => burst(sz(c, 50 * M), a.x, a.y - 40 * k * M, 6, 'star', ['#FFFFFF', '#FFF1B8'], { d0: 0.6, d1: 1.2, rot: 1, ms: 520, hold: 100, cfg: { k: 40, c: 9 }, size: 0.7 }));
+        ring(sz(c, 80 * M), a.x, a.y, '#F7CF52', { s0: 0.4, s1: 2.6, w: 3.5 });
+        ring(sz(c, 80 * M), a.x, a.y, '#FFFFFF', { s0: 0.4, s1: 2, w: 2, delay: 110 });
+        ring(sz(c, 80 * M), a.x, a.y, '#E0A526', { s0: 0.4, s1: 3.2, w: 2, delay: 220 });
+        burst(sz(c, 80 * M), a.x, a.y, c.mine ? 22 : 12, 'conf', CONF, { from: UP - 1.4, arc: 2.8, d0: 0.9, d1: 2, rot: 1, fall: 1.5, ms: 900, hold: 520, cfg: { k: 18, c: 6 }, size: 1.1 });
+        burst(sz(c, 70 * M), a.x, a.y, c.mine ? 12 : 6, 'coin', ['#F7CF52'], { from: UP - 1.1, arc: 2.2, d0: 1, d1: 1.9, fall: 1.3, ms: 520, hold: 420, cfg: { k: 22, c: 6.5 }, size: 0.9 });
+        const n = (c.mine ? 4 : 2) + (c.big ? 2 : 0);
+        for (let i = 0; i < n; i++) later(160 + i * 150, () => {
+          const ang = UP + (i % 2 ? 1 : -1) * rnd(0.3, 1.1), dd = rnd(70, 130) * k * M;
+          firework(c, a.x + Math.cos(ang) * dd, a.y + Math.sin(ang) * dd, M * rnd(0.8, 1.1), i % 2 ? ['#FFF1B8', '#F7CF52', '#FFFFFF'] : ['#FFFFFF', '#FFB3EE', '#F7CF52']);
+        });
+        if (c.mine) rain(c, c.big ? 30 : 20, 'conf', CONF, { size: 1, ms: 900, gap: 32 });
+      });
+    },
+    fly: { lift: 0.32, cfg: { k: 130, c: 16 }, stagger: 30, land(c, p, i) { if (i % 2 === 0) burst(sz(c, 26), p.x, p.y, 2, 'star', ['#FFF1B8', '#F7CF52'], { d0: 0.5, d1: 1, rot: 1, ms: 520, cfg: { k: 26, c: 8.5 }, size: 0.6 }); } },
   },
 };
 const of = (set) => SETS[set] || SETS.classic;
 
 export function check(set, c) { if (!A.reduced) of(set).check(c); }
 export function bet(set, c, big) { if (!A.reduced) of(set).bet(c, big); }
-// 상대가 접은 카드를 치운다. 스킨마다 치우는 움직임이 다르다 (기본은 테이블 옆으로 밀어 넣는다).
-export function fold(set, c, els, d) {
-  if (A.reduced || set === 'classic' || !SETS[set]) { els.forEach((el, j) => { A.to(el, { x: d.x - d.w * 0.9 + j * 6, y: d.y, r: -20 + j * 12, s: d.s }); A.fade(el, 0, 260); }); return; }
-  SETS[set].fold(c, els, d);
+// 카드를 접는다. 세트마다 접히는 모습과 소리가 다르다. o.mine 이면 내 카드(앞면).
+// 돌려주는 값: 카드를 지워도 되는 때(ms)
+export function fold(set, c, els, d, o) {
+  o = o || {};
+  if (!Snd.card(set, 'fold')) Snd.fold();
+  if (!els.length) return 0;
+  if (A.reduced) { // 움직임 줄이기: 그 자리에서 흐려진다
+    els.forEach((el) => (o.mine ? faceFade(el, 0, 180) : A.fade(el, 0, 180)));
+    return 200;
+  }
+  return of(set).fold(c, els, d, o);
 }
 export function allin(set, c) {
   Snd.allin();
   Snd.card(set, 'allin');
   if (!A.reduced) of(set).allin(c);
+}
+// 팟을 가져갈 때: 팟에서 그 사람의 색으로 한 번 울리고, 칩이 도착할 즈음 이긴 사람의 효과가 터진다
+export function win(set, c) {
+  Snd.card(set, 'win');
+  if (A.reduced) return;
+  const s = of(set);
+  c = { M: c.mine ? 1.45 : 1, lag: 300, ...c };
+  if (c.pot) ring(sz(c, 56), c.pot.x, c.pot.y, s.tint || c.hi || '#FFFFFF', { s0: 0.4, s1: 1.9, w: 2.5 });
+  s.win(c);
+}
+// 팟에서 칩이 날아가는 모습 (chips.js 의 give/discard 에 넘긴다)
+export function flight(set, c) {
+  const f = of(set).fly;
+  if (!f || A.reduced) return {};
+  return { lift: f.lift, cfg: f.cfg, stagger: f.stagger, each: (chip, i) => { if (chip.el.isConnected) f.land(c, A.st(chip.el), i); } };
 }

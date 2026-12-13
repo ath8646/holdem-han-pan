@@ -12,6 +12,7 @@ globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://x', SUPABASE_SER
 globalThis.EdgeRuntime = { waitUntil: (p) => pending.push(p) };
 await import(root + 'test/.server.bundle.mjs');
 const { db } = await import(root + 'test/mock-supabase.mjs');
+const { SKINS, DECKS } = await import(root + 'src/core/skins.js');
 const { legal } = await import(root + 'src/core/engine.js');
 const settle = async () => { while (pending.length) await pending.shift(); };
 const call = async (tok, op, body) => {
@@ -22,6 +23,9 @@ const call = async (tok, op, body) => {
 assert.equal((await call('anon', 'check', { username: 'Ab' })).error, 'bad_username');
 assert.equal((await call('anon', 'check', { username: 'young' })).exists, false);
 assert.equal((await call('anon', 'signup', { username: 'young', password: '123' })).error, 'bad_password');
+// 랭킹 1등(왕관 세트의 주인)은 따로 둔다: 아래 시험의 사람들은 1등이 아니어서 고른 세트 그대로 앉는다 (왕관은 맨 끝에서 시험한다)
+assert.equal((await call('anon', 'signup', { username: 'whale', password: 'secret1' })).ok, true);
+db.profiles.find((p) => p.username === 'whale').gold = 500000000;
 const users = [];
 for (const u of ['young', 'mina', 'joon']) {
   assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true);
@@ -42,7 +46,7 @@ assert.equal(r.view.seats.filter(Boolean).length, 6);
 assert.ok(r.view.seats.every((x) => x.skin), '자리마다 캐릭터가 있어야 한다');
 assert.equal(r.code, null); assert.equal(room0().code ?? null, null);
 assert.ok(!JSON.stringify(r.view).includes('"bot"'), 'view leaks bot flag');
-assert.equal(db.profiles[0].gold, 90000);
+assert.equal(db.profiles.find((p) => p.id === users[0].id).gold, 90000);
 let room = db.rooms[0];
 assert.ok(room.state.hand, 'first hand should have started');
 const evs = db.room_events.filter((e) => e.room_id === room.id && !e.user_id);
@@ -114,8 +118,8 @@ for (let step = 0; step < 4000; step++) {
 for (const u of users) for (const m of db.room_members.filter((x) => x.user_id === u.id)) await call(u.tok, 'leave', { roomId: m.room_id });
 for (let i = 0; i < 40 && db.rooms.length; i++) { for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(users[0].tok, 'tick', { roomId: rm.id }); } }
 assert.equal(db.rooms.length, 0, 'rooms should close when every human left');
-const st = db.profiles.map((p) => p.stats.hands);
-console.log('   ', acts, 'human actions, 판수', st.join('/'), '골드', db.profiles.map((p) => p.gold).join('/'));
+const st = users.map((u) => db.profiles.find((p) => p.id === u.id).stats.hands);
+console.log('   ', acts, 'human actions, 판수', st.join('/'), '골드', users.map((u) => db.profiles.find((p) => p.id === u.id).gold).join('/'));
 assert.ok(st[0] > 20);
 assert.ok(seen.raise && seen.bet, '레이즈·베팅 이벤트가 공개 이벤트에 있어야 한다');
 assert.ok(seen.muck > 0 && seen.freeFold > 0, '공짜 체크 자리에서 던진 접기·그냥 접기를 둘 다 시험해야 한다 ' + JSON.stringify(seen));
@@ -391,3 +395,53 @@ assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add'
 assert.equal((await call(kim.tok, 'admin_gold', { username: 'nobody', mode: 'add', amount: 1 })).error, 'no_user');
 assert.equal(db.admin_log.length, 3, '바꾼 내용은 모두 기록된다');
 console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기·정하기 · 기록');
+
+// 관리자는 캐릭터와 세트(왕관 포함)를 모두 늘 쓸 수 있다
+{
+  const kp = (await call(kim.tok, 'me', {})).profile;
+  assert.equal(kp.skins.length, SKINS.length, '관리자는 캐릭터를 모두 가졌다');
+  assert.deepEqual(kp.decks, DECKS.map((d) => d.id), '관리자는 세트를 모두 가졌다 (왕관 포함)');
+  assert.equal((await call(kim.tok, 'wear', { kind: 'skin', id: 'robot' })).profile.skin, 'robot');
+  assert.equal((await call(kim.tok, 'wear', { kind: 'deck', id: 'crown' })).profile.deck, 'crown');
+  const g0 = prof(kim).gold;
+  assert.equal((await call(kim.tok, 'buy', { kind: 'deck', id: 'hole' })).error, 'owned', '관리자는 살 필요가 없다');
+  assert.equal(prof(kim).gold, g0, '골드는 그대로');
+  console.log('  ok 관리자: 캐릭터·세트 모두 잠금 해제');
+}
+
+// 랭킹(관리자 제외, 테이블의 칩도 골드로) · 왕관(랭킹 1등 전용 세트)이 1등을 따라간다
+{
+  const king = await mk('king'), duke = await mk('duke');
+  prof(king).gold = 900000000; prof(duke).gold = 800000000; prof(kim).gold = 5000000000; // 관리자는 가장 많아도 랭킹에 없다
+  const rk = await call(king.tok, 'ranking', {});
+  assert.deepEqual(rk.top.slice(0, 2).map((x) => [x.rank, x.name, x.gold, x.me]), [[1, 'king', 900000000, true], [2, 'duke', 800000000, false]]);
+  assert.ok(!rk.top.some((x) => x.name === 'kim'), '관리자는 랭킹에 없다');
+  assert.deepEqual(rk.me, { rank: 1, gold: 900000000 });
+  assert.equal((await call(kim.tok, 'ranking', {})).me, null, '관리자는 순위가 없다');
+  const km = (await call(king.tok, 'me', {})).profile;
+  assert.deepEqual([km.champ, km.deck, km.decks.includes('crown'), km.rank], [true, 'crown', true, 1], '1등은 왕관을 받아 바로 낀다');
+  assert.deepEqual([(await call(duke.tok, 'me', {})).profile.rank, (await call(duke.tok, 'me', {})).profile.decks.includes('crown')], [2, false]);
+  assert.equal((await call(duke.tok, 'buy', { kind: 'deck', id: 'crown' })).error, 'not_for_sale', '왕관은 팔지 않는다');
+  assert.equal((await call(duke.tok, 'wear', { kind: 'deck', id: 'crown' })).error, 'not_owned', '1등이 아니면 못 낀다');
+  assert.equal((await call(king.tok, 'wear', { kind: 'deck', id: 'classic' })).profile.deck, 'classic', '1등이 다른 세트를 고르면 왕관을 벗는다');
+  assert.equal((await call(king.tok, 'me', {})).profile.deck, 'classic');
+  assert.equal((await call(king.tok, 'wear', { kind: 'deck', id: 'crown' })).profile.deck, 'crown', '다시 고르면 낀다');
+  // 왕관을 끼고 앉으면 모두에게 왕관으로 보인다. 1등이 바뀌면 판 사이에 벗겨진다 (set 이벤트).
+  const rr = await call(king.tok, 'match', { buyIn: 10000 });
+  const kroom = () => db.rooms.find((x) => x.id === rr.roomId), ks = kroom().state.seats.findIndex((x) => x && x.uid === king.id);
+  assert.equal(rr.view.seats[ks].set, 'crown');
+  prof(duke).gold = 2000000000;
+  await call(duke.tok, 'ranking', {}); // 1등이 바뀌었다
+  let off = false;
+  for (let i = 0; i < 80 && !off; i++) {
+    const st = kroom().state, h = st.hand && !st.hand.done ? st.hand : null;
+    if (h && h.toAct === ks) await call(king.tok, 'act', { roomId: rr.roomId, action: { type: 'fold' } });
+    else { st.deadline = 0; if (st.driver) st.driver.at = 0; await call(king.tok, 'tick', { roomId: rr.roomId }); }
+    off = db.room_events.some((e) => e.room_id === rr.roomId && !e.user_id && JSON.stringify(e.events).includes('"t":"set","seat":' + ks + ',"set":"classic"'));
+  }
+  assert.ok(off, '1등이 바뀌면 판 사이에 왕관이 벗겨진다');
+  assert.equal(kroom().state.seats[ks].set, 'classic');
+  assert.equal((await call(king.tok, 'me', {})).profile.decks.includes('crown'), false, '이제 왕관이 없다');
+  await call(king.tok, 'leave', { roomId: rr.roomId });
+  console.log('  ok 랭킹·왕관: 관리자 빼고 · 1등이 받고 · 1등이 바뀌면 넘어간다');
+}

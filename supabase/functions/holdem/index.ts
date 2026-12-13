@@ -5,7 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
-import { SKINS, DECKS } from '../../../src/core/skins.js';
+import { SKINS, DECKS, CROWN } from '../../../src/core/skins.js';
 import { LEAGUES, rankFor } from '../../../src/core/leagues.js';
 import { GIFT, FRIEND_MAX, newCode, normCode, dayStart } from '../../../src/core/social.js';
 
@@ -44,18 +44,45 @@ async function userOf(req: Request) {
   return error || !data.user ? null : data.user;
 }
 
+/* ───────── 랭킹 · 왕관 ───────── */
+
+// 랭킹: 관리자를 뺀 골드 순 (테이블에 가져간 칩도 골드로 친다). me = uid 의 순위 (관리자면 null)
+async function ranking(uid: string | null, limit: number) {
+  const { data, error } = await admin.rpc('holdem_ranking', { p_uid: uid, p_limit: limit });
+  if (error) throw error;
+  const r = (data || { top: [], me: null }) as { top: any[]; me: any };
+  if (limit >= 1) champMemo = { id: r.top[0] ? String(r.top[0].id) : null, at: Date.now() };
+  return r;
+}
+// 지금 랭킹 1등 = 왕관 세트의 주인. 한 번에 여러 번 묻지 않게 잠깐 기억해 둔다.
+let champMemo: { id: string | null; at: number } | null = null;
+async function champion() {
+  if (!champMemo || Date.now() - champMemo.at >= 3000) await ranking(null, 1);
+  return champMemo ? champMemo.id : null;
+}
+
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,stats,settings,skin,skins,deck,decks,league,role,reset_at').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,stats,settings,skin,skins,deck,decks,league,role,reset_at,crown').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
   const rank = rankFor(Number(data.gold), data.league);
   if (rank > (data.league || 0)) { await admin.from('profiles').update({ league: rank }).eq('id', uid).lt('league', rank); data.league = rank; }
+  data.champ = data.role !== 'admin' && (await champion().catch(() => null)) === uid;
   return data;
 }
-const pub = (p: any) => ({
-  name: p.nickname, gold: Number(p.gold), league: p.league || 0, role: p.role === 'admin' ? 'admin' : 'player', stats: p.stats, settings: p.settings,
-  skin: p.skin || 'potato', skins: p.skins || ['potato'], deck: p.deck || 'classic', decks: p.decks || ['classic'],
-});
+// 지금 끼는 세트: 관리자는 고른 그대로(왕관도), 랭킹 1등은 왕관(꺼 두지 않았으면), 그 밖에는 고른 세트 (왕관은 1등만)
+const deckIn = (p: any) => (p.role === 'admin' ? p.deck || 'classic' : p.champ && p.crown !== false ? CROWN : p.deck && p.deck !== CROWN ? p.deck : 'classic');
+const ALL_SKINS = SKINS.map((x) => x.id), ALL_DECKS = DECKS.map((x) => x.id);
+// 관리자는 캐릭터와 세트를 모두 가진 것으로 친다. 왕관은 지금 1등에게만 있다.
+const pub = (p: any) => {
+  const boss = p.role === 'admin';
+  return {
+    name: p.nickname, gold: Number(p.gold), league: p.league || 0, role: boss ? 'admin' : 'player', stats: p.stats, settings: p.settings,
+    skin: p.skin || 'potato', skins: boss ? ALL_SKINS : p.skins || ['potato'],
+    deck: deckIn(p), decks: boss ? ALL_DECKS : (p.decks || ['classic']).filter((d: string) => d !== CROWN).concat(p.champ ? [CROWN] : []),
+    champ: !!p.champ, rank: p.rank ?? null,
+  };
+};
 const seated = async (uid: string) => { const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid).limit(1); return data && data[0] ? (data[0].room_id as string) : null; };
 
 /* ───────── 계정 ───────── */
@@ -204,6 +231,7 @@ async function drive(roomId: string) {
       if (!ev) continue;
       out = finish(room, ev);
     } else {
+      const champ = R.humans(room) ? await champion().catch(() => undefined) : undefined; // 판 사이에 왕관을 지금 1등에게 옮긴다
       const m = R.maintain(room, { rng: Math.random, name: botName });
       if (m.dead) {
         // 사람이 모두 떠났다: 테이블을 닫고, 남은 칩과 경기 기록을 정산한다
@@ -212,6 +240,7 @@ async function drive(roomId: string) {
         return;
       }
       const ev = m.events;
+      if (champ !== undefined) ev.push(...R.crownTo(room, champ));
       if (R.humanReady(room)) ev.push(...R.begin(room, E.cryptoRng()));
       if (!ev.length) return; // 사람이 칩을 바꿔 올 때까지 기다린다
       out = finish(room, ev);
@@ -353,7 +382,8 @@ async function match(user: any, b: any) {
   if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy)) throw new Fail('bad_buyin');
   const { data: gold } = await admin.rpc('holdem_gold', { p_uid: user.id, p_delta: -buyIn });
   if (gold == null) throw new Fail('gold');
-  const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', set: p.deck || 'classic', stack: buyIn, at: Date.now() };
+  // set = 지금 끼는 세트. base·crown·free 는 판 사이에 왕관(랭킹 1등 전용)을 다시 정할 때 쓴다 (R.crownTo)
+  const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', set: deckIn(p), base: p.deck || 'classic', crown: p.crown !== false, free: p.role === 'admin', stack: buyIn, at: Date.now() };
   try {
     if (target) {
       const out = await sitDown(target.id, who, Number(gold));
@@ -397,7 +427,20 @@ async function mustAdmin(uid: string) {
 async function handle(op: string, user: any, b: any) {
   const roomId = String(b.roomId || '');
   switch (op) {
-    case 'me': return { profile: pub(await profileOf(user.id)), room: await seated(user.id) };
+    case 'me': {
+      const r = await ranking(user.id, 1).catch(() => null); // 내 순위도 함께 (홈의 랭킹 줄)
+      const p = await profileOf(user.id);
+      p.rank = r && r.me ? Number(r.me.rank) : null;
+      return { profile: pub(p), room: await seated(user.id) };
+    }
+    case 'ranking': {
+      // 랭킹 50위까지와 내 순위. 관리자는 랭킹에 없다.
+      const r = await ranking(user.id, 50);
+      return {
+        top: r.top.map((x: any) => ({ rank: Number(x.rank), name: String(x.name), skin: x.skin || 'potato', league: Number(x.league) || 0, gold: Number(x.gold), me: x.id === user.id })),
+        me: r.me ? { rank: Number(r.me.rank), gold: Number(r.me.gold) } : null,
+      };
+    }
     case 'settings': {
       const s = b.settings || {};
       await admin.from('profiles').update({ settings: { sound: s.sound ? 1 : 0, haptic: s.haptic ? 1 : 0, speed: Number(s.speed) === 1.6 ? 1.6 : 1, league: int(s.league, 0, LEAGUES.length - 1) } }).eq('id', user.id);
@@ -413,17 +456,22 @@ async function handle(op: string, user: any, b: any) {
       const deck = String(b.kind || 'skin') === 'deck', id = String(b.id ?? b.skin ?? '');
       const s: any = (deck ? DECKS : SKINS).find((x: any) => x.id === id);
       if (!s) throw new Fail('bad_item');
+      if (s.top) throw new Fail('not_for_sale', 409); // 왕관은 랭킹 1등만
+      if ((await profileOf(user.id)).role === 'admin') throw new Fail('owned', 409); // 관리자는 이미 모두 가졌다
       const { data } = deck ? await admin.rpc('holdem_buy_deck', { p_uid: user.id, p_deck: s.id, p_price: s.price }) : await admin.rpc('holdem_buy', { p_uid: user.id, p_skin: s.id, p_price: s.price });
       const p = await profileOf(user.id);
       if (data == null) throw new Fail(((deck ? p.decks : p.skins) || []).includes(s.id) ? 'owned' : 'gold', 409);
+      if (deck && p.champ && p.crown !== false) { await admin.from('profiles').update({ crown: false }).eq('id', user.id); p.crown = false; } // 1등이 새 세트를 사면 그 세트를 낀다
       return { profile: pub(p) };
     }
     case 'wear': {
       const deck = String(b.kind || 'skin') === 'deck', id = String(b.id ?? b.skin ?? '');
-      const p = await profileOf(user.id);
-      if (!((deck ? p.decks : p.skins) || []).includes(id)) throw new Fail('not_owned', 409);
-      await admin.from('profiles').update(deck ? { deck: id } : { skin: id }).eq('id', user.id);
-      return { ok: true, profile: pub({ ...p, ...(deck ? { deck: id } : { skin: id }) }) };
+      const p = await profileOf(user.id), mine = pub(p);
+      if (!(deck ? mine.decks : mine.skins).includes(id)) throw new Fail('not_owned', 409);
+      // 왕관은 1등만 낀다 (끼고 벗는 것은 crown 으로 적는다). 1등이 다른 세트를 고르면 왕관을 벗고, 1등이 아닐 때 고르면 다음에 1등이 되었을 때 다시 낀다.
+      const up: any = !deck ? { skin: id } : p.role === 'admin' ? { deck: id } : id === CROWN ? { crown: true } : { deck: id, crown: !p.champ };
+      await admin.from('profiles').update(up).eq('id', user.id);
+      return { ok: true, profile: pub({ ...p, ...up }) };
     }
     case 'friends': {
       const links = await linksOf(user.id);

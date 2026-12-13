@@ -17,8 +17,9 @@ export const SKINS = [
 ];
 export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 
-// 카드 스킨. 산 사람의 화면에서만 카드 그림과 움직임·이펙트·소리가 바뀐다 (다른 사람 화면에는 영향이 없다).
-// 그림과 움직임은 src/client/decks.js 에 있다.
+// 세트(카드 스킨 + 칩 + 효과). 내가 든 패·칩·효과는 모두에게 내 세트로 보이고, 테이블 가운데 카드(덱·보드)는 각자 자기 세트로 보인다.
+// 그림과 움직임은 src/client/decks.js, 효과는 src/client/sets.js 에 있다.
+// top: 팔지 않는 세트. 왕관은 랭킹 1등(관리자 제외)만 쓸 수 있고, 1등이 바뀌면 새 1등에게 넘어간다. 관리자는 모든 세트와 캐릭터를 늘 쓸 수 있다.
 export const DECKS = [
   { id: 'classic', name: '기본', price: 0, desc: '군더더기 없는 기본 카드예요.' },
   { id: 'crane', name: '종이학', price: 30000, desc: '종이처럼 팔랑이며 내려앉아요.' },
@@ -28,5 +29,8 @@ export const DECKS = [
   { id: 'gear', name: '톱니바퀴', price: 4000000, desc: '똑딱똑딱 돌다가 철컥 맞물려요.' },
   { id: 'najeon', name: '자개', price: 12000000, desc: '검은 옻칠 위로 자개 빛이 흘러요.' },
   { id: 'hole', name: '블랙홀', price: 40000000, desc: '가운데가 뚫려 있고, 고리가 계속 돌아요.' },
+  { id: 'crown', name: '왕관', price: 0, top: true, desc: '랭킹 1등만 쓰는 세트예요. 1등이 바뀌면 새 1등에게 넘어가요.' },
 ];
+export const CROWN = 'crown';
+export const forSale = (d) => !d.top;
 export const deckOf = (id) => DECKS.find((d) => d.id === id) || DECKS[0];

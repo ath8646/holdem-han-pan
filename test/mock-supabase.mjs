@@ -23,7 +23,7 @@ class Q {
       let v = JSON.parse(JSON.stringify(this.v));
       if (this.t === 'profiles' && T.some((r) => r.username === v.username)) return { data: null, error: { message: 'duplicate' } };
       if (this.t === 'room_members') { if (T.some((r) => r.room_id === v.room_id && r.user_id === v.user_id)) return { data: null, error: this.op === 'upsert' ? null : { message: 'dup' } }; }
-      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 100000, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null }, v); }
+      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 100000, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true }, v); }
       if (this.t === 'rooms') { if (v.code && T.some((r) => r.code === v.code)) return { data: null, error: { code: '23505', message: 'duplicate code' } }; v.updated_at = new Date().toISOString(); }
       if (this.t === 'friends') { if (!(v.a < v.b) || T.some((r) => r.a === v.a && r.b === v.b)) return { data: null, error: { code: '23505', message: 'dup' } }; }
       T.push(v);
@@ -58,6 +58,14 @@ export function createClient() {
       },
     },
     rpc: async (fn, a) => {
+      if (fn === 'holdem_ranking') { // supabase/migrations 의 holdem_ranking 과 같은 셈 (진짜 SQL 은 test/sql.test.mjs 가 시험한다)
+        const chips = {};
+        for (const r of db.rooms) for (const x of [...(r.state.seats || []), ...(r.state.queue || [])]) if (x && x.uid) chips[x.uid] = (chips[x.uid] || 0) + (x.stack || 0);
+        const ranked = db.profiles.filter((p) => p.role !== 'admin').map((p, i) => ({ id: p.id, name: p.nickname, skin: p.skin, league: p.league, gold: p.gold + (chips[p.id] || 0), i }))
+          .sort((x, y) => y.gold - x.gold || x.i - y.i).map((x, k) => ({ id: x.id, name: x.name, skin: x.skin, league: x.league, gold: x.gold, rank: k + 1 }));
+        const me = ranked.find((x) => x.id === a.p_uid);
+        return { data: { top: ranked.slice(0, Math.max(1, Math.min(a.p_limit || 50, 100))), me: me ? { rank: me.rank, gold: me.gold } : null }, error: null };
+      }
       if (fn === 'holdem_gold') {
         const p = db.profiles.find((r) => r.id === a.p_uid);
         if (!p || p.gold + a.p_delta < 0) return { data: null, error: null };

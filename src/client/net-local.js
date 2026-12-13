@@ -13,6 +13,9 @@ const SAMPLE = () => [
   { name: '준이', skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 4150000, bestName: '스트레이트 플러시' } },
   { name: '소라', skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 14200, bestName: '투페어' } },
 ];
+// 연습 모드의 예시 랭킹 (진짜 랭킹은 온라인에서): 나는 이 사람들 사이에 골드대로 끼어든다
+const RANKS = [['왕관수집가', 'robot', 920000000], ['새벽두시', 'ghost', 310000000], ['준이', 'penguin', 86000000], ['모닥불', 'panda', 31500000], ['겨울바다', 'fox', 9400000],
+  ['하늘', 'cat', 2450000], ['솔방울', 'frog', 980000], ['두부한모', 'bear', 412000], ['라면물', 'chick', 158000], ['소라', 'rabbit', 64000]];
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
 const fresh = () => ({ name: '나', gold: R.RULES.startGold, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
@@ -151,6 +154,7 @@ export function createLocal(opt) {
     async buy(kind, id) {
       const list = kind === 'deck' ? DECKS : SKINS, own = kind === 'deck' ? me.decks : me.skins, s = list.find((x) => x.id === id);
       if (!s) throw fail('bad_item');
+      if (s.top) throw fail('not_for_sale'); // 왕관은 랭킹 1등만 (연습 모드의 1등은 예시 플레이어)
       if (own.includes(id)) throw fail('owned');
       if (me.gold < s.price) throw fail('gold');
       me.gold -= s.price; own.push(id);
@@ -161,6 +165,14 @@ export function createLocal(opt) {
       if (!(kind === 'deck' ? me.decks : me.skins).includes(id)) throw fail('not_owned');
       if (kind === 'deck') me.deck = id; else me.skin = id;
       save();
+    },
+    async ranking() {
+      const mine = me.gold + (room && room.seats[0] ? room.seats[0].stack : 0);
+      const rows = RANKS.map(([name, skin, gold]) => ({ name, skin, gold, league: rankFor(gold, 0), me: false })).concat({ name: me.name, skin: me.skin, gold: mine, league: me.league, me: true })
+        .sort((a, b) => b.gold - a.gold || (a.me ? 1 : 0) - (b.me ? 1 : 0)).map((x, i) => ({ ...x, rank: i + 1 }));
+      const m = rows.find((x) => x.me);
+      me.rank = m.rank;
+      return { demo: true, top: rows, me: { rank: m.rank, gold: m.gold } };
     },
     async friends() {
       roll();

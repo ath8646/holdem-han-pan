@@ -2,7 +2,7 @@
 // room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
 import * as E from './engine.js';
 import { decide, STYLES, preflopPct } from './bots.js';
-import { SKINS, skinOf, DECKS } from './skins.js';
+import { SKINS, skinOf, DECKS, CROWN } from './skins.js';
 import { LEAGUES, leagueAt } from './leagues.js';
 
 const L0 = LEAGUES[0];
@@ -32,8 +32,10 @@ export function gameOf(room, s, credit) {
 }
 
 function sit(room, seat, who) {
-  // set: 그 사람이 낀 세트. 칩 모양과 행동 효과가 모두에게 그 세트대로 보인다 (카드 그림은 보는 사람의 세트).
+  // set: 그 사람이 낀 세트. 그 사람의 패·칩·행동 효과가 모두에게 그 세트대로 보인다 (테이블 가운데 카드는 보는 사람의 세트).
+  // 사람 자리에는 왕관(랭킹 1등 전용 세트)을 판 사이에 다시 정할 때 쓰는 값을 같이 둔다: base(왕관이 아닐 때 낄 세트), crown(1등일 때 왕관을 낄지), free(관리자: 무엇이든 그대로)
   room.seats[seat] = { uid: who.uid || null, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', bot: !!who.bot, style: who.style ?? null, stack: who.stack, away: 0, idle: 0, leaving: false, out: false,
+    ...(who.bot ? {} : { base: who.base || (who.set !== CROWN && who.set) || 'classic', crown: who.crown !== false, free: !!who.free }),
     // 사람 자리에는 앉아 있는 동안의 기록을 붙여 둔다: 가져온 칩(buy)·중간에 돌려보낸 칩(back)·판 수·딴 판·가장 큰 팟·최고 족보
     sess: who.bot ? null : { at: who.at || 0, buy: who.stack, back: 0, hands: 0, wins: 0, big: 0, best: 0, bestName: '' } };
   const ev = [{ t: 'join', seat, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', stack: who.stack }];
@@ -44,19 +46,46 @@ function sit(room, seat, who) {
 // 사람을 앉힌다. 판이 진행 중이면 기다렸다가 다음 판 사이에 앉는다(queued).
 export function join(room, who) {
   if (seatOf(room, who.uid) >= 0 || room.queue.some((q) => q.uid === who.uid)) return { events: [], queued: false, already: true };
-  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, stack: who.stack, at: who.at || 0 }); return { events: [], queued: true }; }
+  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); return { events: [], queued: true }; }
   let seat = room.seats.findIndex((s) => !s);
   const ev = [];
   if (seat < 0) { seat = room.seats.findIndex((s) => s && s.bot); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
   return { events: ev.concat(sit(room, seat, who)), queued: false };
 }
 
+// 왕관(랭킹 1등 전용 세트)을 1등에게 옮긴다: 판과 판 사이에 부른다. champ = 지금 1등의 uid (없으면 null).
+// 1등이 바뀌었으면 그 자리의 세트를 바꾸고 모두에게 알린다. 관리자는 고른 세트 그대로 둔다.
+export function crownTo(room, champ) {
+  const ev = [];
+  room.seats.forEach((s, i) => {
+    if (!s || s.bot || s.free) return;
+    const want = champ && s.uid === champ && s.crown !== false ? CROWN : s.base && s.base !== CROWN ? s.base : 'classic';
+    if (s.set !== want) { s.set = want; ev.push({ t: 'set', seat: i, set: want }); }
+  });
+  return ev;
+}
+
 export function addBot(room, name, style, stack, skin, set) {
   const seat = room.seats.findIndex((s) => !s);
   return seat < 0 ? [] : sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
 }
-// AI 의 세트: 열에 넷쯤은 세트를 끼고 있고, 싼 세트일수록 흔하다
-const botSet = (rng) => (rng() < 0.4 ? DECKS[1 + Math.floor(Math.pow(rng(), 1.6) * (DECKS.length - 1))].id : 'classic');
+// AI 의 세트: 높은 리그일수록 자주 끼고(브론즈 다섯에 하나 … 마스터 열에 일곱), 그 리그에서 살 만한 세트만 낀다.
+// 그 리그에서 막 손이 닿기 시작한 비싼 세트는 드물다. w 는 DECKS 순서(종이학, 눈꽃, 반딧불, 번개, 톱니바퀴, 자개, 블랙홀)대로의 비중.
+const BOT_SETS = [
+  { p: 0.2, w: [6, 3] },
+  { p: 0.3, w: [5, 4, 2] },
+  { p: 0.4, w: [3, 4, 3, 1.5] },
+  { p: 0.5, w: [2, 3, 4, 3, 1.2] },
+  { p: 0.6, w: [1, 2, 3, 4, 3, 1] },
+  { p: 0.7, w: [1, 1, 2, 3, 4, 3, 1.2] },
+];
+export function botSet(league, rng) {
+  const b = BOT_SETS[Math.max(0, Math.min(BOT_SETS.length - 1, Number(league) | 0))];
+  if (rng() >= b.p) return 'classic';
+  let t = rng() * b.w.reduce((a, x) => a + x, 0), i = 0;
+  while (i < b.w.length - 1 && (t -= b.w[i]) >= 0) i++;
+  return DECKS[1 + i].id;
+}
 
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
 // ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지 }
@@ -97,7 +126,7 @@ export function maintain(room, ctx) {
       let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
       while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
       const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
-      ev.push(...addBot(room, ctx.name(room), style, stack, SKINS[Math.floor(ctx.rng() * SKINS.length)].id, botSet(ctx.rng)));
+      ev.push(...addBot(room, ctx.name(room), style, stack, SKINS[Math.floor(ctx.rng() * SKINS.length)].id, botSet(room.league, ctx.rng)));
     }
   }
   for (const e of ev) if (e.t === 'you') e.view = view(room, e.seat);

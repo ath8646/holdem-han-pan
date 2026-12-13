@@ -173,7 +173,7 @@ export function give(pile, chips, o) {
     c.el.style.zIndex = 4000 + (seq = (seq + 1) % 900);
     if (o.show) A.wait((o.delay || 0) + i * (o.stagger ?? 34)).then(() => A.fade(c.el, 1, 90));
     return A.fly(c.el, { x: t.x, y: t.y, s: t.s }, {
-      delay: (o.delay || 0) + i * (o.stagger ?? 34), lift: o.lift ?? 0.2,
+      delay: (o.delay || 0) + i * (o.stagger ?? 34), lift: o.lift ?? 0.2, cfg: o.cfg,
       onLand: () => {
         if (c.pile === pile) { c.el.style.zIndex = t.z; if (pile.own) reskin(c, pile.ck); }
         if (o.sound !== false) Snd.chip(o.vel ?? 0.8, o.pitch);
@@ -234,12 +234,13 @@ export function spawn(layer, v, from, ck) {
   A.set(c.el, from);
   return c;
 }
-// 칩을 to 위치로 날려 보낸 뒤 없앤다 (선반으로 돌려보낼 때, 상대가 칩을 가져갈 때)
+// 칩을 to 위치로 날려 보낸 뒤 없앤다 (선반으로 돌려보낼 때, 상대가 칩을 가져갈 때). o.each(c, i): 칩이 닿을 때마다
 export function discard(chips, to, o) {
   o = o || {};
   chips.forEach((c, i) => {
     c.pile = null;
     c.el.style.zIndex = 4900;
-    A.fly(c.el, { x: to(c.v).x, y: to(c.v).y, s: to(c.v).s }, { delay: (o.delay || 0) + i * (o.stagger ?? 22), lift: 0.16, onLand: () => { if (o.sound !== false) Snd.chip(0.45, 1.1); kill(c); } });
+    A.fly(c.el, { x: to(c.v).x, y: to(c.v).y, s: to(c.v).s }, { delay: (o.delay || 0) + i * (o.stagger ?? 22), lift: o.lift ?? 0.16, cfg: o.cfg,
+      onLand: () => { if (o.sound !== false) Snd.chip(0.45, 1.1); if (o.each) o.each(c, i); kill(c); } });
   });
 }

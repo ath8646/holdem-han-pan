@@ -81,6 +81,9 @@ function renderHome(msg) {
   $('#hGold').textContent = fmtFull(me.gold);
   $('#hLeague').innerHTML = swatch(S.league) + lg.name + ' <small>바꾸기</small>';
   $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinOf(me.skin).name + '</span>';
+  $('#hRank').innerHTML = (me.role === 'admin' ? '관리자 ' : me.rank ? (me.rank === 1 ? CROWN_ICON : '') + fmt(me.rank) + '위 ' : '') + '<small>보기</small>';
+  if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = '랭킹 1등이에요. 왕관 세트를 받았어요'; } // 1등이 되면 한 번 알려 준다
+  if (!me.champ) S.champSeen = false;
   show($('#btnFree'), broke);
   $('#btnFree').textContent = '무료 골드 ' + fmt(RULES.freeGold) + ' 받기';
   $('#homeSay').textContent = S.msg || (broke ? '골드가 거의 다 떨어졌어요' : lg.name + ' 리그에서 한 판 할까요?');
@@ -412,6 +415,40 @@ function buildGuide() {
   }).join('') + '</span></li>').join('');
 }
 
+/* ───────── 랭킹 (관리자 제외, 골드 순 · 1등은 왕관 세트) ───────── */
+
+const CROWN_ICON = '<svg class="crn" viewBox="22 34 56 54" aria-label="1등">' + D.CROWN_G + '</svg>';
+const RK = { data: null, err: null, busy: false };
+const rankOpen = () => !!sheet && sheet.id === 'shRank';
+const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? CROWN_ICON : fmt(x.rank)) + '</span>' + avatar(x.skin)
+  + '<span class="fn"><b>' + esc(x.name) + (x.me ? '<small class="tag">나</small>' : '') + '</b><small class="tier">' + swatch(x.league) + LEAGUES[x.league || 0].name + '</small></span><b class="res">' + fmt(x.gold) + '</b></li>';
+function renderRank() {
+  const d = RK.data, me = conn.me;
+  $('#rankSay').textContent = d && d.top.length ? (d.top[0].me ? '내가 1등이에요' : d.top[0].name + ' 님이 1등이에요') : '누가 골드를 가장 많이 모았을까요?';
+  $('#rankSub').textContent = RK.err ? errText(RK.err) : (d && d.demo ? '연습 모드의 랭킹은 예시예요. ' : '') + '테이블에 가져간 칩도 골드로 쳐요. 1등은 왕관 세트를 받고, 1등이 바뀌면 넘어가요.'
+    + (me.role === 'admin' ? ' 관리자는 랭킹에 없어요.' : d && d.me ? ' 내 순위는 ' + fmt(d.me.rank) + '위예요.' : '');
+  const out = d && d.me && !d.top.some((x) => x.me) ? '<li class="gap">⋯</li>' + rankRow({ rank: d.me.rank, gold: d.me.gold, name: me.name, skin: me.skin, league: me.league, me: true }) : '';
+  fill($('#rankList'), d ? d.top.map(rankRow).join('') + out : RK.err ? '' : skel(6, true));
+}
+async function loadRank() {
+  if (RK.busy) return;
+  RK.busy = true;
+  try {
+    RK.data = await conn.ranking(); RK.err = null;
+    if (RK.data.me && RK.data.me.rank !== conn.me.rank) { conn.me.rank = RK.data.me.rank; renderHome(); }
+  } catch (e) { if (!RK.data) RK.err = e; }
+  RK.busy = false;
+  if (rankOpen()) renderRank();
+}
+function openRank() {
+  const c = conn.rankCached ? conn.rankCached() : null;
+  if (c && !RK.data) RK.data = c;
+  RK.err = null;
+  renderRank();
+  openSheet('shRank');
+  return loadRank();
+}
+
 /* ───────── 상점 (골드로 캐릭터와 카드 스킨 사기) ───────── */
 
 const SH = { tab: 'skin', sel: { skin: 'potato', deck: 'classic' }, busy: false };
@@ -436,7 +473,21 @@ function playDeck() {
       A.set(n, { x, y: y - 60, s: k, o: 0 }); A.fade(n, 1, 90);
       A.fly(n, { x, y: y - i * 40 * k * 0.17 }, { lift: 0.18, onLand: () => Snd.chip(0.6) });
     }));
-    A.wait(5 * 70 + 380).then(() => { if (alive()) SE.allin(id, { layer: st.lastElementChild, at: { x, y }, bet: { x, y: y - 14 }, k: 0.72, hi: getComputedStyle(document.documentElement).getPropertyValue('--chip-hi').trim() }); });
+    const fx = (o) => ({ layer: st.lastElementChild, at: { x, y }, bet: { x, y: y - 14 }, k: 0.72, hi: getComputedStyle(document.documentElement).getPropertyValue('--chip-hi').trim(), ...o });
+    A.wait(5 * 70 + 380).then(() => { if (alive()) SE.allin(id, fx()); });
+    // 이어서 첫 장을 접고(폴드 효과), 남은 두 장이 이긴 카드처럼 기뻐하며 칩 쪽에서 이겼을 때의 효과가 터진다
+    const cards = () => [...lc.querySelectorAll('.card')].filter((n) => !n.classList.contains('deck'));
+    A.wait(5 * 70 + 1500).then(() => {
+      const c0 = cards()[0];
+      if (!alive() || !c0) return;
+      const s = A.st(c0), ms = SE.fold(id, fx({ at: { x: s.x, y: s.y } }), [c0], { x: W * 0.11, y: H / 2, s: s.s * 0.9, w: 100 * s.s * 0.9 }, { mine: true });
+      A.wait(ms + 40).then(() => { A.drop(c0); c0.remove(); });
+    });
+    A.wait(5 * 70 + 2300).then(() => {
+      if (!alive()) return;
+      SE.win(id, fx({ area: { x0: 0, y0: 0, x1: W, y1: H }, mine: false, big: true, lag: 120 }));
+      D.cheer(id, cards().slice(-2), { layer: st.lastElementChild });
+    });
   });
 }
 function buildShop() {
@@ -450,14 +501,14 @@ function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
   $('#shopSay').textContent = deck ? s.name + ' 세트로 칠까요?' : '어떤 모습으로 앉을까요?';
-  $('#shopSub').textContent = msg || (deck ? s.desc + ' 카드는 내 화면에서만, 칩과 올인·행동 효과는 모두에게 보여요. 내 골드 ' + fmtFull(me.gold) : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
+  $('#shopSub').textContent = msg || (deck ? s.desc + ' 내 카드와 칩, 행동·폴드·이겼을 때의 효과가 모두에게 이 세트로 보여요. 내 골드 ' + fmtFull(me.gold) : '내 골드 ' + fmtFull(me.gold) + ' · 비싼 캐릭터일수록 카드 운이 아주 조금 좋아져요.');
   for (const b of $('#shop').children) {
     const k = shopItems().find((x) => x.id === b.dataset.id);
     b.setAttribute('aria-pressed', String(k.id === s.id));
-    b.lastChild.textContent = using === k.id ? '사용 중' : owned.includes(k.id) ? '보유' : fmt(k.price);
+    b.lastChild.textContent = using === k.id ? '사용 중' : owned.includes(k.id) ? '보유' : k.top ? '1등 전용' : fmt(k.price);
   }
-  go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? s.name + (deck ? ' 세트로 바꾸기' : ' 모습으로 바꾸기') : me.gold < s.price ? '골드가 ' + fmt(s.price - me.gold) + ' 모자라요' : fmt(s.price) + ' 골드로 사기';
-  go.disabled = SH.busy || using === s.id || (!own && me.gold < s.price);
+  go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? s.name + (deck ? ' 세트로 바꾸기' : ' 모습으로 바꾸기') : s.top ? '랭킹 1등이 되면 받아요' : me.gold < s.price ? '골드가 ' + fmt(s.price - me.gold) + ' 모자라요' : fmt(s.price) + ' 골드로 사기';
+  go.disabled = SH.busy || using === s.id || (!own && (s.top || me.gold < s.price));
 }
 function openShop() { SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); playDeck(); }
 async function shopGo() {
@@ -851,6 +902,7 @@ function bind() {
   open('#tabSet', () => openSheet('shSet'));
   open('#tabHist', openHist);
   open('#hLeague', () => { renderLeagues(); openSheet('shLeague'); });
+  open('#hRank', openRank);
   tap('#lgList', (e) => { const b = e.target.closest('button[data-lg]'); if (b) { Snd.tap(); chooseLeague(Number(b.dataset.lg)); renderLeagues(); } });
   open('#btnGuide', () => openSheet('shGuide'));
   open('#btnGuide2', () => openSheet('shGuide'));
@@ -965,12 +1017,22 @@ export async function start(make) {
     T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
     T.onKick = () => leave('자리를 오래 비워서 테이블에서 나왔어요');
     T.canThrow = () => K.on && !X.on; T.onThrow = kThrow; // 내 카드를 던져 접기 (table.js)
+    // 판 사이에 내 세트가 바뀌었다 (랭킹 1등이 되어 왕관을 받았거나 넘겨줬다)
+    T.onDeck = (id) => {
+      const me = conn.me, got = id === 'crown' && me.deck !== 'crown';
+      me.deck = id; me.champ = id === 'crown' && me.role !== 'admin';
+      if (me.champ && !me.decks.includes(id)) me.decks = me.decks.concat(id);
+      if (!me.champ && me.role !== 'admin') me.decks = me.decks.filter((d) => d !== 'crown');
+      TB.setDeck(id);
+      if (got) { TB.say('랭킹 1등이 되어 왕관 세트를 받았어요'); Snd.win(true); }
+    };
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
-    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, renderHome };
+    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openFriends, openHist, openRank, renderHome };
     if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
     if (!online()) { // 혼자 하는 연습: 이 기기 안에 다 있어서 바로 준비된다
       try { await conn.init(); } catch (e) { /* 남겨 둔 값이 깨졌으면 새로 시작한 것으로 친다 */ }
+      try { await conn.ranking(); } catch (e) { /* 예시 랭킹: 내 순위만 미리 셈한다 */ }
       S.booting = false; goHome(''); reveal();
       return;
     }

@@ -214,5 +214,23 @@ await as('authenticated', U[1]);
 assert.equal((await q('select * from public.admin_log')).length, 0, '기록은 서버만 읽는다');
 await as('postgres');
 console.log('  ok 개발자 도구: 개발자만 · 더하기·빼기·정하기 · 기록');
+
+// 12) 랭킹: 관리자는 빼고, 테이블에 가져간 칩(앉은 자리 · 기다리는 줄)도 골드로 친다. 같으면 먼저 가입한 순. 1등이 왕관의 주인.
+assert.equal(await one('select crown from public.profiles where id = $1', [U[0]]), true, '왕관은 기본으로 낀다');
+for (const [i, g] of [[0, 300000], [1, 9e9], [2, 100000], [3, 250000]]) await db.query('update public.profiles set gold = $2 where id = $1', [U[i], g]);
+await db.query('insert into public.rooms (id, state, version, humans) values (gen_random_uuid(), $1, 0, 1)', [JSON.stringify({ seats: [{ uid: U[2], stack: 400000, name: 'x' }, null, { uid: null, bot: true, stack: 9999999 }, { uid: 'not-a-uuid', stack: 5 }], queue: [{ uid: U[3], stack: 50000 }] })]);
+await as('authenticated', U[0]);
+await fails(`select public.holdem_ranking('${U[0]}', 10)`, /permission denied/);
+await as('postgres');
+await fails(`select public.holdem_ranking('${U[0]}', 10)`, /forbidden/);
+await as('service_role');
+const rk = await one(`select public.holdem_ranking('${U[0]}', 10)`);
+assert.deepEqual(rk.top.map((x) => [x.name, Number(x.gold), Number(x.rank)]), [['user2', 500000, 1], ['user0', 300000, 2], ['user3', 300000, 3]], '칩도 골드로, 관리자 빼고, 같으면 먼저 가입한 순');
+assert.deepEqual([Number(rk.me.rank), Number(rk.me.gold)], [2, 300000]);
+assert.equal((await one(`select public.holdem_ranking('${U[1]}', 10)`)).me, null, '관리자는 순위가 없다');
+const r1 = await one('select public.holdem_ranking(null, 1)');
+assert.deepEqual([r1.top.length, r1.top[0].id, r1.me], [1, U[2], null], '1등 한 명만 묻기');
+await as('postgres');
+console.log('  ok 랭킹: 관리자 빼고 · 테이블의 칩도 골드로 · 같으면 먼저 가입한 순');
 console.log('DB 시험 통과');
 await db.close();

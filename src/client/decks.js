@@ -29,6 +29,24 @@ const ORBITS = '<rect x="1" y="1" width="98" height="138" rx="10.5" stroke="url(
   + '<ellipse cx="50" cy="70" rx="44" ry="15" stroke="#7A5CFF" stroke-opacity=".5" transform="rotate(-26 50 70)"/>'
   + '<ellipse cx="50" cy="70" rx="40" ry="11" stroke="#4FE3FF" stroke-opacity=".32" transform="rotate(34 50 70)"/>'
   + '<g fill="#fff"><circle cx="20" cy="102" r="1.3" fill-opacity=".8"/><circle cx="84" cy="42" r="1.5" fill-opacity=".8"/><circle cx="68" cy="120" r="1" fill-opacity=".6"/><circle cx="32" cy="28" r="1" fill-opacity=".6"/><circle cx="90" cy="98" r=".9" fill-opacity=".5"/></g>';
+// 왕관 (랭킹 1등 전용): 보랏빛 비단 위의 금관, 월계수, 빛살, 반짝이는 별
+export const CROWN_G = '<path d="M29 77L26 49 39 62 50 40 61 62 74 49 71 77z" fill="url(#gGold)" stroke="#8A5A00" stroke-width="1.1" stroke-linejoin="round"/>'
+  + '<path d="M33 74L31.5 57 40 65.5 50 47.5 60 65.5 68.5 57 67 74z" fill="#FFF1B8" fill-opacity=".3"/>'
+  + '<rect x="28" y="74" width="44" height="10" rx="2.5" fill="url(#gGold)" stroke="#8A5A00" stroke-width="1.1"/>'
+  + '<circle cx="50" cy="79" r="3.2" fill="#E0303F" stroke="#7A0010" stroke-width=".8"/><circle cx="38.5" cy="79" r="2.3" fill="#3A7BFF" stroke="#0B2E80" stroke-width=".7"/><circle cx="61.5" cy="79" r="2.3" fill="#2FCB7A" stroke="#0B6B3A" stroke-width=".7"/>'
+  + '<g fill="url(#gGold)" stroke="#8A5A00" stroke-width=".9"><circle cx="26" cy="48" r="2.8"/><circle cx="50" cy="39" r="3.2"/><circle cx="74" cy="48" r="2.8"/></g><g fill="#fff"><circle cx="49" cy="38" r="1"/><circle cx="25.2" cy="47.2" r=".8"/><circle cx="73.2" cy="47.2" r=".8"/><circle cx="49" cy="78" r=".9"/></g>';
+const LEAF = (x, y, a) => '<ellipse cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" rx="2.1" ry="4.8" transform="rotate(' + a.toFixed(0) + ' ' + x.toFixed(1) + ' ' + y.toFixed(1) + ')"/>';
+const LAUREL = (() => {
+  let g = '<path d="M44 107A31 31 0 0 1 20.5 66M56 107A31 31 0 0 0 79.5 66" fill="none" stroke="#C99A2E" stroke-width="1.2"/><g fill="#E8B93A" stroke="#8A5A00" stroke-width=".5">';
+  for (let i = 0; i < 7; i++) {
+    const t = ((102 + i * 14) * Math.PI) / 180, x = 50 + 31 * Math.cos(t), y = 76 + 31 * Math.sin(t), a = (t * 180) / Math.PI + 65;
+    g += LEAF(x, y, a) + LEAF(100 - x, y, -a);
+  }
+  return g + '</g>';
+})();
+const SPARK = (x, y, r) => '<path d="M' + x + ' ' + (y - r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x - r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y - r) + 'z"/>';
+const GOLDEN = (w) => '<rect x="5" y="5" width="90" height="130" rx="7.5" stroke="url(#gGold)" stroke-width="' + w + '"/><rect x="9.5" y="9.5" width="81" height="121" rx="4.5" stroke="#E8B93A" stroke-opacity=".5"/>'
+  + '<g fill="#F5C542"><path d="M14 10l3 3-3 3-3-3z"/><path d="M86 10l3 3-3 3-3-3z"/><path d="M14 124l3 3-3 3-3-3z"/><path d="M86 124l3 3-3 3-3-3z"/></g>';
 const BRASS = (c, o) => '<rect x="5" y="5" width="90" height="130" rx="7.5" stroke="' + c + '" stroke-width="' + o + '"/><rect x="9.5" y="9.5" width="81" height="121" rx="4.5" stroke="' + c + '" stroke-opacity=".4"/>';
 
 const ART = {
@@ -75,6 +93,12 @@ const ART = {
   },
   // 블랙홀: 가운데가 뚫려 있고, 둘레의 고리가 돈다
   hole: { back: svg(ORBITS) + '<i class="orn"></i><i class="orn o2"></i>', front: svg(ORBITS) + '<i class="orn"></i>' },
+  // 왕관: 빛살 위의 금관과 월계수, 금빛이 훑고 지나가고 별이 반짝인다 (반짝임·빛은 index.html 의 .dk-crown)
+  crown: {
+    back: svg('<g fill="#F5C542" fill-opacity=".14">' + rot(18, (a) => '<path d="M50 62L48 -8h4z" transform="rotate(' + a + ' 50 62)"/>') + '</g>' + GOLDEN(2.2) + LAUREL + CROWN_G
+      + '<g fill="#FFF6D8">' + SPARK(22, 28, 3.2) + SPARK(79, 24, 2.6) + SPARK(18, 112, 2.4) + SPARK(83, 114, 3) + SPARK(50, 121, 2.2) + '</g>') + '<i class="tw"></i><i class="tw t2"></i><i class="tw t3"></i>',
+    front: svg(GOLDEN(1.6) + '<g transform="translate(80 23) scale(.4) translate(-50 -62)">' + CROWN_G + '</g>' + '<g fill="#E8B93A" fill-opacity=".9">' + SPARK(66, 16, 2) + SPARK(92, 36, 1.6) + '</g>') + '<i class="tw t4"></i>',
+  },
 };
 
 // dressed = 그림이 있는 스킨 카드 (상점 버튼의 .sk 와 겹치지 않는 이름을 쓴다)
@@ -153,9 +177,20 @@ export function ghost(c, el, kind, color, ms) {
   part(c, kind, color, { x: s.x, y: s.y, s: s.s, r: s.r, o: 0.55 }, null, { ms });
 }
 export const again = (el, k) => { el.classList.remove(k); void el.offsetWidth; el.classList.add(k); };
-const flash = (el) => again(el, 'fl'); //                                                                번쩍
-const sheen = (el) => { again(el, 'sh'); A.wait(820).then(() => el.classList.remove('sh')); }; //       빛이 한 번 훑고 지나간다
-const wind = (el) => { again(el, 'wind'); A.wait(760).then(() => el.classList.remove('wind')); }; //    톱니가 한 바퀴 빠르게 감긴다
+export const flash = (el) => again(el, 'fl'); //                                                                번쩍
+export const sheen = (el) => { again(el, 'sh'); A.wait(820).then(() => el.classList.remove('sh')); }; //       빛이 한 번 훑고 지나간다
+export const wind = (el) => { again(el, 'wind'); A.wait(760).then(() => el.classList.remove('wind')); }; //    톱니가 한 바퀴 빠르게 감긴다
+// 카드를 흐리게 한다. 카드(.card)에 opacity 를 주면 브라우저가 3D 를 평면으로 그려 앞면 대신 뒷면이 보이므로, 두 면(.cf)에 따로 준다.
+export function faceFade(el, o, ms) {
+  const fs = [...el.children].filter((n) => n.classList.contains('cf')), from = el.__fo ?? 1;
+  if (el.__ff) { el.__ff.cancel(); el.__ff = null; }
+  const put = (v) => { el.__fo = v; for (const f of fs) f.style.opacity = v >= 0.999 ? '' : v.toFixed(3); };
+  if (ms === 0) { put(o); return Promise.resolve(); } // 바로 바꾼다
+  const fn = (p) => put(from + (o - from) * p);
+  const pr = A.tween(ms ?? 180, fn);
+  el.__ff = fn.tween;
+  return pr;
+}
 const landed = (deck, c, fn) => { if (c.plain) return; if (!c.small && !c.mute) Snd.card(deck, 'land'); fn(); };
 export const PEARL = ['#FFC2E2', '#A6ECFF', '#FFF4B8', '#CDB8FF'];
 
@@ -270,6 +305,30 @@ const MOVE = {
       return A.to(el, { ry: 180 }, { k: 104, c: 14.5 });
     },
   },
+  // 왕관: 금빛 잔상을 끌며 미끄러져 들어와 금빛 고리와 별을 터뜨리고, 뒤집을 때는 빛살이 번쩍 핀다
+  crown: {
+    deal(el, t, c) {
+      A.set(el, { r: t.r - c.d * 200 });
+      const p = A.fly(el, { x: t.x, y: t.y, s: t.s }, { cfg: { k: 140, c: 17 }, lift: 0.3, bounce: -0.6 * t.s,
+        onLand: () => landed('crown', c, () => {
+          flash(el);
+          ring(c, t.x, t.y, '#F5C542', { s0: 0.4, s1: c.small ? 1.4 : 2.1, w: 2.5 });
+          burst(c, t.x, t.y, c.small ? 3 : 6, 'star', ['#FFF1B8', '#F5C542', '#FFFFFF'], { d0: 0.55, d1: 1.15, rot: 1, ms: 640, hold: 120, cfg: { k: 26, c: 8.5 }, size: 0.85 });
+        }) });
+      A.to(el, { r: t.r }, { k: 70, c: 11 });
+      for (let i = 1; i <= (c.small ? 2 : 4); i++) A.wait(42 * i).then(() => ghost(c, el, 'ghost', 'rgba(245,197,66,.36)', 280));
+      return p;
+    },
+    flip(el, c) {
+      flash(el);
+      A.kick(el, { s: 1.4 * c.k });
+      if (!c.plain) {
+        part(c, 'rays', null, { x: c.x, y: c.y, s: (c.w / 100) * 0.5, o: 0.9 }, { s: (c.w / 100) * (c.small ? 1.3 : 1.8) }, { cfg: { k: 90, c: 14 }, ms: 420, hold: 160 });
+        burst(c, c.x, c.y, c.small ? 3 : 5, 'star', ['#FFF1B8', '#F5C542', '#FFFFFF'], { d0: 0.5, d1: 1, rot: 1, ms: 600, cfg: { k: 26, c: 8.5 }, size: 0.8 });
+      }
+      return A.to(el, { ry: 180 }, { k: 170, c: 16 });
+    },
+  },
   // 원반처럼 두 바퀴 돌며 날아와 고리 물결을 남기고, 뒤집을 때는 한 바퀴 반을 돈다
   hole: {
     deal(el, t, c) {
@@ -308,6 +367,63 @@ export function flip(deck, el, c) {
   if (!x.mute && !Snd.card(deck, 'flip')) Snd.flip();
   if (A.reduced) return A.to(el, { ry: 180 });
   return moveOf(deck).flip(el, x);
+}
+
+// 내가 이겼을 때: 이긴 카드들이 왼쪽부터 차례로 튀어 오르며 스킨대로 반짝인다 (카드 그림처럼 내 화면에서만)
+const CHEER = {
+  classic(el, c) { A.kick(el, { y: -8 * c.w, s: 1.6 * c.k }); },
+  crane(el, c) {
+    A.kick(el, { y: -9 * c.w, r: c.d * 80 });
+    burst(c, c.x, c.y - c.w * 0.3, 4, 'tri', ['#C8372D', '#F8F1E1', '#FFFFFF'], { from: -Math.PI * 0.95, arc: Math.PI * 0.9, d0: 0.6, d1: 1.15, rot: 1, fall: 0.6, ms: 560, hold: 120, cfg: { k: 46, c: 10 } });
+  },
+  frost(el, c) {
+    A.kick(el, { y: -7 * c.w });
+    ring(c, c.x, c.y, '#A9E6FF', { s0: 0.7, s1: 1.9, w: 2.5 });
+    burst(c, c.x, c.y, 5, 'flake', ['#FFFFFF', '#CFF1FF'], { d0: 0.55, d1: 1.1, rot: 1, ms: 620, hold: 140, cfg: { k: 30, c: 9 }, size: 0.55 });
+  },
+  firefly(el, c) {
+    flash(el);
+    A.kick(el, { y: -6.5 * c.w });
+    burst(c, c.x, c.y - c.w * 0.3, 5, 'glow', ['#7CFFD4', '#C9FFF0', '#F2FFFB'], { from: -Math.PI * 0.85, arc: Math.PI * 0.7, d0: 0.7, d1: 1.5, ms: 700, hold: 220, cfg: { k: 18, c: 7 }, size: 0.85 });
+  },
+  bolt(el, c) {
+    flash(el);
+    A.kick(el, { y: -10 * c.w, s: 2.4 * c.k });
+    burst(c, c.x, c.y, 6, 'spark', ['#FFD83D', '#FFF3B0', '#FFFFFF'], { d0: 0.6, d1: 1.15, ms: 200, hold: 40, cfg: { k: 320, c: 26 } });
+  },
+  gear(el, c) {
+    wind(el);
+    for (let i = 1; i <= 2; i++) A.wait(i * 70).then(() => { if (el.isConnected) A.kick(el, { r: c.d * 160, y: -4 * c.w }, { k: 900, c: 42 }); });
+    burst(c, c.x, c.y, 5, 'dot', ['#E3BC5A', '#B8892E', '#FFF1C2'], { d0: 0.55, d1: 1, ms: 320, size: 0.65, delay: 140 });
+  },
+  najeon(el, c) {
+    sheen(el);
+    A.kick(el, { y: -7 * c.w });
+    burst(c, c.x, c.y, 5, 'star', PEARL, { d0: 0.6, d1: 1.2, rot: 1, ms: 820, hold: 160, cfg: { k: 22, c: 8 }, size: 0.85 });
+  },
+  crown(el, c) {
+    flash(el);
+    A.kick(el, { y: -11 * c.w, s: 2.6 * c.k });
+    part(c, 'rays', null, { x: c.x, y: c.y, s: (c.w / 100) * 0.6, o: 0.95 }, { s: (c.w / 100) * 2.2 }, { cfg: { k: 60, c: 12 }, ms: 520, hold: 260 });
+    burst(c, c.x, c.y - c.w * 0.3, 6, 'star', ['#FFF1B8', '#F5C542', '#FFFFFF'], { from: -Math.PI * 0.95, arc: Math.PI * 0.9, d0: 0.7, d1: 1.5, rot: 1, ms: 760, hold: 200, cfg: { k: 22, c: 8 }, size: 0.95 });
+  },
+  hole(el, c) {
+    A.set(el, { ry: A.st(el).ry - 360 }); // 앞면 그대로 한 바퀴 돈다
+    A.to(el, { ry: 180 }, { k: 150, c: 17.5 });
+    ring(c, c.x, c.y, '#FF4FD8', { s0: 0.3, s1: 1.8, w: 3 });
+    A.wait(90).then(() => ring(c, c.x, c.y, '#4FE3FF', { s0: 0.3, s1: 2.3, w: 2 }));
+  },
+};
+// els: 이긴 카드 요소들 (왼쪽부터), c: { layer }
+export function cheer(deck, els, c) {
+  if (A.reduced) return;
+  const f = CHEER[deck] || CHEER.classic;
+  els.forEach((el, i) => A.wait(i * 70).then(() => {
+    if (!el.isConnected) return;
+    const s = A.st(el), x = ctx(c || {}, s.t.s ?? s.s);
+    x.x = s.t.x ?? s.x; x.y = s.t.y ?? s.y; x.d = i % 2 ? 1 : -1;
+    f(el, x);
+  }));
 }
 
 // 상점 미리보기: stage 안에서 카드 석 장을 실제 움직임 그대로 나눠 주고 뒤집어 보인다
