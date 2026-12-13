@@ -261,7 +261,8 @@ function gripEnd(e, lost) {
   G.over = false;
   const hs = T.hole[T.me];
   if (!hs) return;
-  if (thrown) { G.hand = T.handNo; muckMine(); Snd.buzz(14); if (T.onThrow) T.onThrow(); return; }
+  // 접기를 먼저 보낸다: 세트마다 다른 접기 효과에서 무엇이 잘못돼도 접기는 꼭 된다
+  if (thrown) { G.hand = T.handNo; if (T.onThrow) T.onThrow(); try { muckMine(); } catch (err) { console.error(err); } Snd.buzz(14); return; }
   hs.forEach((c, j) => { if (!c.gone) A.to(c.el, holePos(T.me, j), A.BOUNCY); });
   if (!G.on && G.dy < -10 * T.k && myLive()) say('내 차례가 오면 카드를 던져서 접을 수 있어요');
 }

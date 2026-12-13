@@ -372,6 +372,40 @@ const deckFor = (pops) => C(pops).reverse();
   assert.deepEqual(DECKS.filter((d) => d.top).map((d) => d.id), ['crown'], '팔지 않는 세트는 왕관 하나');
   ok('세트: 자리·입장·현재 상태에 실린다 / AI 의 세트');
 }
+// 15. AI 뻥카: 사람처럼 이야기가 되는 자리에서만, 너무 자주는 아니게. 거는 크기로 들키지 않는다.
+{
+  const rng = E.rng32(57), NAMES = ['rock', 'tag', 'fox', 'bear', 'fire'];
+  const room = R.createRoom('bluff', { league: 2 });
+  [0, 1, 2, 3, 4, 1].forEach((s, i) => R.addBot(room, 'b' + i, s, room.botBuy, 'potato'));
+  const n = { pure: {}, semi: 0, bets: 0, multi: 0, why: {} }, size = { v: [], b: [] };
+  for (let i = 0; i < 1500; i++) {
+    room.seats.forEach((x) => { x.stack = room.botBuy; });
+    room.hand = null;
+    if (!R.begin(room, rng).length) continue;
+    while (R.active(room)) {
+      const seat = R.toAct(room), h = room.hand, L = E.legal(h), a = R.botAction(room, seat, rng, { iters: 40 });
+      if (a.type === 'raise' && L.canRaise && h.street > 0) {
+        n.bets++;
+        const opp = h.players.filter((q) => q.inHand && !q.folded).length - 1, ratio = (Math.min(a.to, L.maxTo) - L.currentBet) / L.pot;
+        if (a.bluff) {
+          n.why[a.bluff] = (n.why[a.bluff] || 0) + 1;
+          if (a.bluff === 'semi') n.semi++; else { const k = NAMES[room.seats[seat].style ?? 1]; n.pure[k] = (n.pure[k] || 0) + 1; if (opp >= 3) n.multi++; }
+          if (L.toCall === 0 && a.to < L.maxTo) size.b.push(ratio);
+        } else if (L.toCall === 0 && a.to < L.maxTo && ratio > 0.5) size.v.push(ratio);
+      }
+      R.action(room, seat, a);
+    }
+  }
+  const pure = Object.values(n.pure).reduce((x, y) => x + y, 0);
+  assert.ok(Object.keys(n.why).every((w) => ['semi', 'cbet', 'barrel', 'stab', 'raise'].includes(w)), '뻥카에는 이유가 있다 ' + JSON.stringify(n.why));
+  assert.ok(pure > 10 && pure / n.bets < 0.12, '뻥카는 있지만 많지 않다: 플랍 뒤 베팅 ' + n.bets + ' 중 ' + pure);
+  assert.ok(n.multi / pure < 0.1, '상대가 셋 이상이면 뻥카를 거의 안 한다: ' + n.multi + '/' + pure);
+  assert.ok((n.pure.fire || 0) + (n.pure.fox || 0) > 3 * ((n.pure.rock || 0) + (n.pure.bear || 0)), '성향마다 다르다 ' + JSON.stringify(n.pure));
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(Math.abs(avg(size.b) - avg(size.v)) < 0.2, '뻥카와 좋은 패의 거는 크기가 비슷하다: ' + avg(size.b).toFixed(2) + ' vs ' + avg(size.v).toFixed(2));
+  console.log('    뻥카', pure, '· 세미', n.semi, '/ 플랍 뒤 베팅', n.bets, JSON.stringify(n.pure), '· 크기(팟 대비) 뻥카', avg(size.b).toFixed(2), '좋은 패', avg(size.v).toFixed(2));
+  ok('AI 뻥카: 이유 있는 자리에서만 · 많지 않게 · 성향마다 · 크기로 안 들킴');
+}
 // 14. 왕관(랭킹 1등 전용 세트): 판 사이에 지금 1등에게 옮겨 간다. 1등이 왕관을 꺼 두었으면 원래 세트, 관리자와 AI 는 그대로.
 {
   const room = R.createRoom('crown');

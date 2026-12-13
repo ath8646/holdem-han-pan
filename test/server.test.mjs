@@ -129,6 +129,7 @@ console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가�
 // ───── 상점: 골드로 캐릭터 사기 ─────
 const mk = async (u) => { assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true); const id = db.profiles.find((p) => p.username === u).id; return { u, id, tok: 'tok-' + id }; };
 const prof = (x) => db.profiles.find((p) => p.id === x.id);
+const R0 = (rm, u) => rm.state.seats.findIndex((x) => x && x.uid === u.id);
 const shopper = await mk('shopper');
 assert.equal((await call(shopper.tok, 'buy', { skin: 'dragon' })).error, 'bad_item');
 r = await call(shopper.tok, 'buy', { skin: 'cat' });
@@ -180,6 +181,54 @@ console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바�
   await call(poor.tok, 'leave', { roomId: m.roomId });
   for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(poor.tok, 'tick', { roomId: rm.id }); }
   console.log('  ok 무료 골드: 다 떨어졌을 때만 · 앉아 있으면 안 됨 · 하루 3번 · 500씩 · 날이 바뀌면 다시');
+}
+
+// ───── 판 도중에 일어나기: 칩이 판에 걸려 있으면 그 판이 끝나야 돌아온다. 그동안은 pending 으로 알려 주고, AI 만 남았으면 바로 끝낸다 ─────
+{
+  const solo = await mk('solo');
+  let m = await call(solo.tok, 'match', { buyIn: 1000 });
+  const sroom = () => db.rooms.find((x) => x.id === m.roomId);
+  for (let i = 0; i < 200 && !(sroom().state.hand && !sroom().state.hand.done && sroom().state.hand.players[R0(sroom(), solo)].inHand); i++) { sroom().state.deadline = 0; if (sroom().state.driver) sroom().state.driver.at = 0; await call(solo.tok, 'tick', { roomId: m.roomId }); }
+  const l = await call(solo.tok, 'leave', { roomId: m.roomId });
+  assert.equal(l.pending, 0, 'AI 만 남으면 남은 판을 바로 끝내서 칩이 바로 돌아온다');
+  assert.ok(!db.room_members.some((x) => x.user_id === solo.id), '자리도 바로 정리된다');
+  assert.equal(prof(solo).gold + 0, l.gold);
+  assert.ok(l.gold >= 10000 - 1000 && l.gold <= 10000 + 6 * 1000, '가져간 칩이 돌아왔다 ' + l.gold);
+  // 사람이 둘이면: 남은 사람이 둘 때까지 판이 안 끝나니 pending 으로 알려 준다
+  const [p1, p2] = [await mk('pend1'), await mk('pend2')];
+  m = await call(p1.tok, 'match', { buyIn: 1000, mode: 'create' });
+  const code2 = m.code, rid = m.roomId;
+  assert.equal((await call(p2.tok, 'match', { buyIn: 1000, mode: 'code', code: code2 })).roomId, rid);
+  const st2 = () => db.rooms.find((x) => x.id === rid).state;
+  let waited = false;
+  for (let i = 0; i < 400; i++) {
+    const st = st2(), h = st.hand && !st.hand.done ? st.hand : null;
+    const i1 = st.seats.findIndex((x) => x && x.uid === p1.id), i2 = st.seats.findIndex((x) => x && x.uid === p2.id);
+    // p1 은 판에 들어가 있고, 지금은 p2 의 차례: p1 이 일어난다
+    if (h && i1 >= 0 && i2 >= 0 && h.players[i1].inHand && !h.players[i1].folded && h.toAct === i2) { waited = true; break; }
+    if (h && h.toAct >= 0 && st.seats[h.toAct] && st.seats[h.toAct].uid) { const u = st.seats[h.toAct].uid === p1.id ? p1 : p2; await call(u.tok, 'act', { roomId: rid, action: { type: 'call' } }); continue; }
+    st.deadline = 0; if (st.driver) st.driver.at = 0; await call(p1.tok, 'tick', { roomId: rid });
+  }
+  assert.ok(waited, 'p2 차례에 p1 이 판에 들어가 있는 순간을 만들어야 한다');
+  const before = prof(p1).gold;
+  const l1 = await call(p1.tok, 'leave', { roomId: rid });
+  assert.ok(l1.pending > 0, '판에 걸려 있는 칩을 알려 준다 ' + JSON.stringify(l1));
+  assert.equal(l1.gold, before, '골드는 아직 그대로');
+  assert.equal((await call(p1.tok, 'me', {})).pending, l1.pending, '다시 물어도 같다');
+  prof(p1).gold = 100; // 시험용: 골드만으로는 못 앉는다
+  assert.equal((await call(p1.tok, 'match', { buyIn: 500 })).error, 'pending', '모자란 골드가 판에 걸린 칩 때문이면 그렇게 알려 준다');
+  prof(p1).gold = before;
+  for (let i = 0; i < 400 && db.room_members.some((x) => x.user_id === p1.id); i++) {
+    const st = st2(), h = st.hand && !st.hand.done ? st.hand : null;
+    if (h && h.toAct >= 0 && st.seats[h.toAct] && st.seats[h.toAct].uid === p2.id) await call(p2.tok, 'act', { roomId: rid, action: { type: 'fold' } });
+    else { st.deadline = 0; if (st.driver) st.driver.at = 0; await call(p2.tok, 'tick', { roomId: rid }); }
+  }
+  const after = await call(p1.tok, 'me', {});
+  assert.equal(after.pending, 0, '판이 끝나면 돌아온다');
+  assert.ok(after.profile.gold >= before + l1.pending, '걸려 있던 칩이 골드로 돌아왔다 ' + after.profile.gold + ' ≥ ' + (before + l1.pending));
+  await call(p2.tok, 'leave', { roomId: rid });
+  for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(p2.tok, 'tick', { roomId: rm.id }); }
+  console.log('  ok 판 도중에 일어나기: AI 만 남으면 바로 · 사람이 있으면 pending 으로 알림 · 끝나면 골드로');
 }
 
 // ───── 친구 · 선물 ─────

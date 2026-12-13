@@ -188,7 +188,7 @@ async function brain(room: any, seat: number) {
   // 뻔한 프리플랍 폴드는 묻지 않는다 (호출 수를 줄인다)
   if (h.street === 0 && L.toCall > 0 && preflopPct(p.hole) < 0.3 && !(seat === h.bbSeat && L.toCall <= h.bb)) return null;
   const left = h.players.filter((q: any) => q.inHand && !q.folded).length;
-  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
+  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 패가 아무것도 없으면 대개 체크하거나 접고, 드로우(플러시·스트레이트가 될 수 있는 패)가 있으면 가끔 걸어도 된다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
   const content = [
     `내 패: ${p.hole.map(cardText).join(' ')}`,
     `바닥: ${h.board.length ? h.board.map(cardText).join(' ') : '아직 없음'} (${['프리플랍', '플랍', '턴', '리버'][h.street]})`,
@@ -228,8 +228,15 @@ async function drive(roomId: string) {
       const seat = R.autoSeat(room);
       if (seat < 0) return;
       const t0 = Date.now(), s = room.seats[seat];
-      let a: any = s && s.bot ? await brain(room, seat).catch((e) => { console.error('brain', e); return null; }) : null;
-      if (!a) a = R.botAction(room, seat, Math.random);
+      // 규칙으로 먼저 정한다. 뻥카(아무것도 없거나 드로우만 있는 패로 거는 것)는 사람처럼 이야기가 되는 자리에서만 규칙이 정하고,
+      // 그 밖의 수는 Claude 가 정한다. Claude 가 아무것도 없는 패(이길 확률 30% 아래)로 걸거나 올리면 규칙의 수로 둔다.
+      // 보는 사람이 없으면(모두 일어났으면) Claude 에게 묻지 않고 바로 둬서 남은 판을 빨리 끝낸다 (일어난 사람의 칩이 빨리 돌아온다).
+      const seen: any = {};
+      const rule: any = R.botAction(room, seat, Math.random, { out: seen });
+      const watched = room.seats.some((x: any) => x && !x.bot && !x.leaving);
+      let a: any = s && s.bot && watched && !rule.bluff ? await brain(room, seat).catch((e) => { console.error('brain', e); return null; }) : null;
+      if (a && a.type === 'raise' && room.hand.street > 0 && seen.eq != null && seen.eq < 0.3) a = null;
+      if (!a) a = rule;
       const ev = R.action(room, seat, a, { think: Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) });
       if (!ev) continue;
       out = finish(room, ev);
@@ -276,7 +283,8 @@ async function sweep() {
 
 /* ───────── 요청 처리 ───────── */
 
-async function leaveRoom(uid: string, roomId: string) {
+// wait: 판 도중이라 칩이 판에 걸려 있으면 남은 판을 바로 굴려 보고 잠깐(4초까지) 기다린다 (보는 사람이 없으면 AI 가 바로 둬서 금방 끝난다)
+async function leaveRoom(uid: string, roomId: string, wait = false) {
   let done = true;
   for (let i = 0; i < 5; i++) {
     const row = await load(roomId);
@@ -287,7 +295,22 @@ async function leaveRoom(uid: string, roomId: string) {
     if (await commit(row, row.state, r.events, { credits: r.done && (r.credit > 0 || r.game) ? [credit({ uid, amount: r.credit, game: r.game })] : [], gone: r.done ? [uid] : [] })) break;
   }
   if (done) await admin.from('room_members').delete().eq('room_id', roomId).eq('user_id', uid);
-  bg(drive(roomId));
+  const d = drive(roomId);
+  bg(d);
+  if (!done && wait) { let t: any; await Promise.race([d, new Promise((r) => { t = setTimeout(r, 4000); })]); clearTimeout(t); }
+}
+// 일어났지만 아직 판에 걸려 있는 내 칩 (그 판이 끝나면 골드로 돌아온다)
+async function pendingChips(uid: string) {
+  const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid);
+  let n = 0;
+  for (const m of data || []) {
+    const row = await load(m.room_id);
+    const st = row && row.state, i = st ? R.seatOf(st, uid) : -1;
+    if (i < 0) continue;
+    const p = R.active(st) && st.hand.players[i].inHand ? st.hand.players[i] : null;
+    n += p ? p.stack : st.seats[i].stack;
+  }
+  return n;
 }
 
 /* ───────── 친구 · 친구 방 ───────── */
@@ -375,7 +398,7 @@ async function match(user: any, b: any) {
   const mode = String(b.mode || 'public');
   await sweep();
   const { data: old } = await admin.from('room_members').select('room_id').eq('user_id', user.id);
-  for (const m of old || []) await leaveRoom(user.id, m.room_id);
+  for (const m of old || []) await leaveRoom(user.id, m.room_id, true);
   const p = await profileOf(user.id);
   // 들어갈 방과 리그는 골드를 떼기 전에 확인한다
   const target = mode === 'code' ? await targetRoom(user, { code: b.code }, p.league) : mode === 'friend' ? await targetRoom(user, { username: b.username }, p.league) : null;
@@ -384,7 +407,7 @@ async function match(user: any, b: any) {
   const buyIn = Math.round(Number(b.buyIn) / L.unit) * L.unit;
   if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy)) throw new Fail('bad_buyin');
   const { data: gold } = await admin.rpc('holdem_gold', { p_uid: user.id, p_delta: -buyIn });
-  if (gold == null) throw new Fail('gold');
+  if (gold == null) throw new Fail((await pendingChips(user.id)) > 0 ? 'pending' : 'gold', 409); // 앞 판에 걸린 칩이 아직 안 돌아왔다
   // set = 지금 끼는 세트. base·crown·free 는 판 사이에 왕관(랭킹 1등 전용)을 다시 정할 때 쓴다 (R.crownTo)
   const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', set: deckIn(p), base: p.deck || 'classic', crown: p.crown !== false, free: p.role === 'admin', stack: buyIn, at: Date.now() };
   try {
@@ -434,7 +457,8 @@ async function handle(op: string, user: any, b: any) {
       const r = await ranking(user.id, 1).catch(() => null); // 내 순위도 함께 (홈의 랭킹 줄)
       const p = await profileOf(user.id);
       p.rank = r && r.me ? Number(r.me.rank) : null;
-      return { profile: pub(p), room: await seated(user.id) };
+      const room = await seated(user.id);
+      return { profile: pub(p), room, pending: room ? await pendingChips(user.id) : 0 };
     }
     case 'ranking': {
       // 랭킹 50위까지와 내 순위. 관리자는 랭킹에 없다.
@@ -638,9 +662,9 @@ async function handle(op: string, user: any, b: any) {
       throw new Fail('busy', 409);
     }
     case 'leave': {
-      await leaveRoom(user.id, roomId);
+      await leaveRoom(user.id, roomId, true);
       const p = await profileOf(user.id);
-      return { gold: Number(p.gold), profile: pub(p) };
+      return { gold: Number(p.gold), profile: pub(p), pending: await pendingChips(user.id) }; // pending: 아직 판에 걸려 있어 그 판이 끝나면 돌아올 칩
     }
   }
   throw new Fail('bad_op');

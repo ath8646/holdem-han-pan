@@ -34,6 +34,7 @@ function shake(node) {
 const ERR = {
   gold: '골드가 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '지금은 바꿀 수 없어요. 이 판이 끝나면 다시 해 주세요', busy: '테이블이 바빠요. 한 번 더 눌러 주세요',
   league_locked: '아직 열리지 않은 리그예요', in_room: '테이블에서 일어난 뒤에 할 수 있어요',
+  pending: '앞 판에 걸린 칩이 아직 돌아오는 중이에요. 잠깐 뒤에 다시 눌러 주세요',
   free_limit: '오늘 받을 수 있는 무료 골드를 다 받았어요. 내일 다시 받을 수 있어요', not_broke: '골드가 다 떨어졌을 때만 받을 수 있어요', seated: '테이블에서 일어난 뒤에 받을 수 있어요',
   no_room: '그 방을 찾지 못했어요. 코드를 다시 확인해 주세요', room_full: '방이 꽉 찼어요. 자리가 나면 다시 해 주세요', not_friend: '친구가 된 뒤에 할 수 있어요',
   no_user: '그 아이디를 찾지 못했어요. 다시 확인해 주세요', self: '내 아이디예요. 다른 아이디를 적어 주세요', already: '이미 친구이거나 요청을 보낸 아이디예요', friends_full: '친구는 50명까지 둘 수 있어요', no_request: '받은 요청이 없어요',
@@ -71,7 +72,7 @@ function chooseLeague(i) {
 
 function renderHome(msg) {
   if (msg !== undefined) S.msg = msg || '';
-  const me = conn.me, broke = me.gold < LEAGUES[0].minBuy;
+  const me = conn.me, back = me.pending || 0, broke = me.gold + back < LEAGUES[0].minBuy; // back: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
   if (me.league > S.rank) { // 새 리그가 열렸다: 그 리그로 옮겨 앉는다
     S.rank = me.league; me.settings.league = me.league; conn.saveSettings();
     if (msg === undefined || !msg) S.msg = LEAGUES[me.league].name + ' 리그가 열렸어요';
@@ -79,7 +80,7 @@ function renderHome(msg) {
   S.league = pickLeague();
   const lg = LEAGUES[S.league];
   if (S.screen !== 'table') TB.setLeague(S.league);
-  $('#hGold').textContent = fmtFull(me.gold);
+  $('#hGold').textContent = fmtFull(me.gold + back);
   $('#hLeague').innerHTML = swatch(S.league) + lg.name + ' <small>바꾸기</small>';
   $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinOf(me.skin).name + '</span>';
   $('#hRank').innerHTML = (me.role === 'admin' ? '관리자 ' : me.rank ? (me.rank === 1 ? CROWN_ICON : '') + fmt(me.rank) + '위 ' : '') + '<small>보기</small>';
@@ -90,7 +91,7 @@ function renderHome(msg) {
   show($('#btnFree'), broke);
   $('#btnFree').disabled = left <= 0;
   $('#btnFree').textContent = left > 0 ? '무료 골드 ' + fmt(RULES.freeGold) + ' 받기 · 오늘 ' + left + '번 남음' : '무료 골드는 내일 다시 받을 수 있어요';
-  $('#homeSay').textContent = S.msg || (broke ? (left > 0 ? '골드가 다 떨어졌어요' : '오늘 받을 무료 골드를 다 받았어요') : lg.name + ' 리그에서 한 판 할까요?');
+  $('#homeSay').textContent = S.msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : broke ? (left > 0 ? '골드가 다 떨어졌어요' : '오늘 받을 무료 골드를 다 받았어요') : lg.name + ' 리그에서 한 판 할까요?');
   $('#homeCtx').textContent = (online() ? me.name + ' 님' : '혼자 하는 연습') + ' · 블라인드 ' + fmt(lg.sb) + '/' + fmt(lg.bb);
   $('#nameNow').textContent = '아이디 ' + me.name;
   show($('#optAcct'), online()); show($('#optAdmin'), me.role === 'admin');
@@ -772,6 +773,7 @@ async function enter(target) {
   if (S.booting) { if (!S.warm || !(await S.ready)) return; }
   if (S.busy || S.screen !== 'home') return;
   const lg = target && target.league != null ? clamp(Number(target.league) || 0, 0, LEAGUES.length - 1) : S.league;
+  if (conn.me.gold < LEAGUES[lg].minBuy && conn.me.pending > 0) { renderHome(ERR.pending); waitBack(1500); return; } // 앞 판의 칩이 돌아오면 앉을 수 있다
   if (conn.me.gold < LEAGUES[lg].minBuy) {
     shake($('#dot')); Snd.nope();
     renderHome(conn.me.gold < LEAGUES[0].minBuy ? '골드가 모자라요. 아래에서 무료 골드를 받아 주세요' : LEAGUES[lg].name + ' 리그에 앉으려면 골드 ' + fmt(LEAGUES[lg].minBuy) + '이 필요해요');
@@ -820,10 +822,24 @@ async function leave(msg) {
   TB.reset();
   await bloom(false);
   S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
-  const d = conn.me.gold - S.startGold;
-  renderHome(msg || (d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
+  const back = conn.me.pending || 0, d = conn.me.gold + back - S.startGold; // 아직 판에 걸려 돌아오는 칩도 내 것으로 센다
+  renderHome(msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
   H.dirty = true; // 방금 한 경기가 기록에 더해진다
-  if (conn.refresh) setTimeout(() => conn.refresh().then(() => { if (S.screen === 'home') renderHome(); if (histOpen()) renderHist(); prefetchHist(); }).catch(() => {}), 3000);
+  waitBack(back > 0 ? 2000 : 3000);
+}
+
+// 일어난 뒤 내 정보를 다시 받는다. 판 도중에 일어나 칩이 아직 판에 걸려 있으면 돌아올 때까지 몇 초마다 다시 본다 (최대 1분 반).
+let backTimer = 0;
+function waitBack(ms, tries = 0) {
+  clearTimeout(backTimer);
+  if (!conn.refresh) return;
+  backTimer = setTimeout(() => conn.refresh().then(() => {
+    const done = !(conn.me.pending > 0);
+    if (S.screen === 'home') renderHome(done && tries ? '칩이 골드로 돌아왔어요. 한 판 할까요?' : undefined);
+    if (histOpen()) renderHist();
+    prefetchHist();
+    if (!done && tries < 30) waitBack(3000, tries + 1);
+  }).catch(() => { if (tries < 30) waitBack(4000, tries + 1); }), ms);
 }
 
 // 판이 끝날 때: 칩이 떨어졌거나 교환을 눌러 뒀으면 교환소를 연다

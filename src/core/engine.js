@@ -253,6 +253,7 @@ export function act(h, a) {
     if (size >= h.lastRaise) h.lastRaise = size;
     h.currentBet = to; h.raises++;
     if (h.street === 0) h.pfAggressor = seat;
+    h.aggr = seat; // 이번 라운드에 마지막으로 걸거나 올린 사람 (AI 가 '이야기'를 이어 가는 데 쓴다)
     ev.push({ t: 'act', seat, kind: opening ? 'bet' : 'raise', add, to, bet: p.bet, stack: p.stack, allIn: p.allIn });
   }
   p.acted = true; p.level = h.currentBet;
@@ -284,6 +285,7 @@ function collect(h, ev) {
 }
 
 function dealStreet(h, ev) {
+  h.prevAggr = h.aggr ?? -1; h.aggr = -1; // 지난 라운드에 마지막으로 건 사람
   h.street++;
   h.deck.pop(); // 번 카드
   const cards = [];

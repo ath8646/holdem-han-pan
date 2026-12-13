@@ -150,6 +150,7 @@ export function createOnline(cfg, opt) {
         }
         if (!r.profile) throw new Error('no_data');
         fresh(r.profile);
+        me.pending = Number(r.pending) || 0; // 지난 판에 걸려 있어 아직 안 돌아온 칩
         return true;
       } catch (e) { if (e.code === 'auth' || e.code === 'no_profile') { forget(); await sb.auth.signOut(); return false; } throw e; }
     },
@@ -166,7 +167,7 @@ export function createOnline(cfg, opt) {
     },
     // 로그아웃하면 이 기기에 남겨 둔 내 정보와 기록도 지운다
     async logout() { stop(); roomId = null; mailOf = ''; mailFor = ''; forget(); await sb.auth.signOut(); },
-    async refresh() { fresh((await call('me')).profile); },
+    async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; },
     // target: { league } 그 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로, { friend } 친구가 있는 방으로
     async match(buyIn, target) {
       const body = { buyIn, league: Number(target && target.league) || 0 };
@@ -186,7 +187,7 @@ export function createOnline(cfg, opt) {
     async leave() {
       const id = roomId;
       stop(); roomId = null; buf.clear();
-      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; }
+      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; me.pending = Number(r.pending) || 0; } // pending: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
       return { gold: me.gold };
     },
     async free() {
