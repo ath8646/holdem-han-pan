@@ -428,7 +428,7 @@ function renderRank() {
   $('#rankSub').textContent = RK.err ? errText(RK.err) : (d && d.demo ? '연습 모드의 랭킹은 예시예요. ' : '') + '테이블에 가져간 칩도 골드로 쳐요. 1등은 왕관 세트를 받고, 1등이 바뀌면 넘어가요.'
     + (me.role === 'admin' ? ' 관리자는 랭킹에 없어요.' : d && d.me ? ' 내 순위는 ' + fmt(d.me.rank) + '위예요.' : '');
   const out = d && d.me && !d.top.some((x) => x.me) ? '<li class="gap">⋯</li>' + rankRow({ rank: d.me.rank, gold: d.me.gold, name: me.name, skin: me.skin, league: me.league, me: true }) : '';
-  fill($('#rankList'), d ? d.top.map(rankRow).join('') + out : RK.err ? '' : skel(6, true));
+  fill($('#rankList'), d ? (d.top.length ? d.top.map(rankRow).join('') + out : '<li class="none">아직 랭킹에 오른 사람이 없어요</li>') : RK.err ? '' : skel(6, true));
 }
 async function loadRank() {
   if (RK.busy) return;
