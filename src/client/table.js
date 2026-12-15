@@ -33,7 +33,7 @@ const LAY = {
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', skin: 'potato', deck: 'classic', timed: false,
-  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null,
+  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, bonus: 0,
 };
 export const P = { stack: [], bet: [], pot: null }; // stack 은 내 것(0번)만 있다
 export const el = {};
@@ -64,7 +64,7 @@ export function pt(node) {
 const RING = '<svg class="tring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="23.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>';
 
 export function build() {
-  for (const id of ['table', 'stage', 'felt', 'say', 'tMeta', 'slots', 'potL', 'aDeck', 'aPot', 'aHCards', 'hint', 'myTotal', 'cols', 'rail', 'panel', 'xpanel', 'rack', 'presets', 'bar', 'Lcards', 'Lfx', 'Lstage', 'Lrail']) el[id] = $('#' + id);
+  for (const id of ['table', 'stage', 'felt', 'say', 'tMeta', 'slots', 'potL', 'aDeck', 'aPot', 'aHCards', 'hint', 'myTotal', 'cols', 'rail', 'panel', 'xpanel', 'rack', 'presets', 'bar', 'Lcards', 'Lfx', 'Lstage', 'Lrail', 'toast']) el[id] = $('#' + id);
   for (let v = 0; v < T.n; v++) {
     const s = document.createElement('div');
     s.className = v ? 'seat empty' : 'seat me';
@@ -195,11 +195,11 @@ export function setDeck(id) {
 const setOf = (seat) => (seat === T.me ? T.deck : (T.seats[seat] && T.seats[seat].set) || 'classic');
 const fxAt = (seat) => ({ layer: el.Lfx, at: pt(seatEl[vi(seat)].av), bet: pt(seatEl[vi(seat)].bet), k: T.k, hi: getComputedStyle(document.documentElement).getPropertyValue('--chip-hi').trim() });
 // 행동 효과: 체크 · 콜/베팅/레이즈 · 올인. 그 자리의 세트대로 모두에게 보인다.
+// 세트 효과는 걸거나 올릴 때와 올인할 때만. 체크·콜은 한 판에도 여러 번 나와서 소리(노크·칩)만 둔다 (2026-12-15 리뷰: 효과가 너무 잦다).
 export function actFx(seat, kind, allIn) {
   const set = setOf(seat);
   if (allIn) { S.allin(set, fxAt(seat)); Snd.buzz([20, 40, 30]); return; }
-  if (kind === 'check') S.check(set, fxAt(seat));
-  else if (kind === 'call' || kind === 'bet' || kind === 'raise') S.bet(set, fxAt(seat), kind !== 'call');
+  if (kind === 'bet' || kind === 'raise') S.bet(set, fxAt(seat), true);
 }
 
 function paint(card, c) { card.c = c; D.paintFace(card.el, c); }
@@ -247,13 +247,13 @@ function gripMove(e) {
   const over = G.on && -G.dy > throwFar();
   if (over !== G.over) { // 놓으면 접힌다는 것을 문장과 진동으로 알린다
     G.over = over;
-    if (over) { G.said = el.say.textContent; say('놓으면 접어요'); Snd.buzz(8); } else say(G.said);
+    if (over) { G.said = el.say.dataset.k || el.say.textContent; say('놓으면 접어요'); Snd.buzz(8); } else say(G.said.split('\n')); // 원래 문장(짧은 문장 포함)으로 되돌린다
   }
 }
 function gripEnd(e, lost) {
   if (e.pointerId !== G.id) return;
   G.id = null;
-  if (G.over) say(G.said);
+  if (G.over) say(G.said.split('\n'));
   // 놓기 직전 0.1초 동안의 속도 (px/ms, 위로가 음수)
   const t = G.trail, a = t.find((p) => e.timeStamp - p[0] <= 100) || t[0], b = t[t.length - 1];
   const vy = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
@@ -286,11 +286,46 @@ function showDeck(on) {
 
 /* ───────── 자리 표시 ───────── */
 
-export function say(text) { if (el.say.textContent !== text) el.say.textContent = text; }
+// 테이블 위의 한 줄. 화면 폭에 안 들어가면 글자를 조금 줄이고(4분의 3까지), 그래도 넘치면 준비해 둔 짧은 문장으로 바꾼다.
+// 끝이 잘린 채(…)로 두지 않는다 (사용자가 본 문제: "버스정류장 님이 원페어로 370 …"). text 는 문장 하나 또는 [긴 문장, 짧은 문장 …]
+export function say(text) {
+  const list = (Array.isArray(text) ? text : [text]).filter(Boolean), node = el.say, key = list.join('\n');
+  if (node.dataset.k === key) return;
+  node.dataset.k = key;
+  node.style.fontSize = '';
+  node.textContent = list[0] || '';
+  if (!node.clientWidth || node.scrollWidth <= node.clientWidth) return;
+  const base = parseFloat(getComputedStyle(node).fontSize) || 24;
+  for (let i = 0; i < list.length; i++) {
+    node.textContent = list[i];
+    for (const f of [1, 0.9, 0.82, 0.75]) {
+      node.style.fontSize = f === 1 ? '' : (base * f).toFixed(1) + 'px';
+      if (node.scrollWidth <= node.clientWidth || (i === list.length - 1 && f === 0.75)) return;
+    }
+  }
+}
+// 블라인드·앤티는 칩에 적힌 대로 줄여 쓴다: 10/20 · 5천/1만 · 5만/10만 (한 줄에 50,000/10만 처럼 섞이지 않게)
+export const blinds = (sb, bb, ante) => C.chipLabel(sb) + '/' + C.chipLabel(bb) + (ante ? ' · 앤티 ' + C.chipLabel(ante) : '');
+// 화면 맨 위의 알림 한 줄 (예: 하루 첫 승리의 자수정). 잠깐 보였다가 사라진다. 시간은 화면의 시계(A.wait)로 잰다.
+let toastN = 0;
+export function toast(text) {
+  const t = el.toast;
+  if (!t) return;
+  const n = ++toastN;
+  t.textContent = text; t.hidden = false;
+  if (t.animate && !A.reduced) t.animate([{ opacity: 0, transform: 'translate(-50%,-6px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: 180, easing: 'cubic-bezier(.23,1,.32,1)' });
+  A.wait(2800).then(() => {
+    if (n !== toastN) return;
+    const done = () => { if (n === toastN) t.hidden = true; };
+    if (t.animate && !A.reduced) t.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out' }).onfinish = done; else done();
+  });
+}
+// 하루 첫 승리의 자수정: 서버는 판이 끝날 때 보내지만 화면은 그 판을 다 보여 준 뒤에 알린다
+function bonusNow() { const n = T.bonus; T.bonus = 0; if (n > 0 && T.onBonus) T.onBonus(n); }
 // 테이블 위의 한 줄: 리그 이름과 블라인드 (방이면 방 코드), 몇 번째 판인지
 function meta() {
-  const stakes = LEAGUES[T.league].name + ' ' + fmt(T.rules.sb) + '/' + fmt(T.rules.bb) + (T.rules.ante ? ' · 앤티 ' + fmt(T.rules.ante) : '');
-  const text = T.code ? '방 ' + T.code + ' · ' + stakes : stakes + (T.handNo ? ' · ' + T.handNo + '번째 판' : '');
+  const stakes = LEAGUES[T.league].name + ' ' + blinds(T.rules.sb, T.rules.bb, T.rules.ante);
+  const text = T.code ? '방 ' + T.code + ' · ' + stakes : stakes + (T.handNo ? ' · ' + fmt(T.handNo) + '판째' : '');
   el.tMeta.textContent = text;
   el.tMeta.disabled = !T.code;
   el.tMeta.setAttribute('aria-label', T.code ? '방 코드 ' + T.code + '를 복사해요' : '블라인드와 판 수');
@@ -672,17 +707,22 @@ const H = {
     for (let i = 0; i < e.pots.length; i++) {
       const pot = e.pots[i], seats = pot.winners.map((w) => w.seat), mine = seats.includes(T.me);
       if (e.showdown) { lift(seats.flatMap((s) => (T.sd[s] ? T.sd[s].best : [])), true); for (const s of Object.keys(T.sd)) label(+s, T.sd[s].name, seats.includes(+s)); }
-      const amt = fmt(pot.winners[0].amount) + ' 칩을 ';
-      say(seats.length > 1 ? (mine ? '팟을 나눠 가졌어요' : '팟이 나뉘었어요')
-        : e.showdown ? who(seats[0]) + pot.name + '로 ' + amt + (mine ? '땄어요' : '가져갔어요')
-          : mine ? '모두 접어서 ' + amt + '땄어요' : who(seats[0]) + amt + '가져갔어요');
+      const amt = fmt(pot.winners[0].amount) + ' 칩을 ', nm = who(seats[0]);
+      // 폭이 좁으면 짧은 문장으로 (금액은 이긴 자리 옆의 +숫자로도 보인다)
+      say(seats.length > 1 ? [mine ? '팟을 나눠 가졌어요' : '팟이 나뉘었어요']
+        : mine ? (e.showdown ? [pot.name + '로 ' + amt + '땄어요', amt + '땄어요'] : ['모두 접어서 ' + amt + '땄어요', amt + '땄어요'])
+          : e.showdown ? [nm + pot.name + '로 ' + amt + '가져갔어요', nm + pot.name + '로 이겼어요', nm + '이겼어요']
+            : [nm + amt + '가져갔어요', nm + '가져갔어요']);
       const big = pot.amount >= T.rules.bb * 40;
+      // 테이블 가운데의 큰 승리 효과는 큰 판에서만: 올인으로 끝까지 간 판, 쇼다운까지 간 꽤 큰 팟, 아주 큰 팟.
+      // 블라인드 몇 개를 가져가는 작은 판은 칩이 날아가고 +숫자가 뜨는 것으로 끝낸다 (매 판 터지면 금방 질린다)
+      const grand = T.runout || pot.amount >= T.rules.bb * (e.showdown ? 12 : 30);
       // 내가 이겼으면 이긴 카드: 쇼다운이면 내 족보의 다섯 장 (왼쪽부터), 아니면 내 패 두 장
       const best = e.showdown && T.sd[T.me] ? T.sd[T.me].best : null;
       const won = !mine ? [] : (best ? T.board.concat(T.hole[T.me] || []).filter((c) => best.includes(c.c)) : T.hole[T.me] || []).filter((c) => !c.gone).sort((a, b) => A.st(a.el).x - A.st(b.el).x);
       pot.winners.forEach((w, j) => {
         pay(w.seat, w.amount, j * 120);
-        later(j * 120, () => winFx(w.seat, big, w.seat === T.me ? won : null));
+        if (grand) later(j * 120, () => winFx(w.seat, big, w.seat === T.me ? won : null));
         const s = T.seats[w.seat];
         if (s) { s.stack += w.amount; stackText(w.seat, 500); }
         seatEl[vi(w.seat)].root.classList.add('win');
@@ -711,9 +751,11 @@ const H = {
       stackText(seat);
     });
     C.sync(P.pot, 0); T.potAmt = 0; potText();
+    bonusNow();
     if (T.onEnd) await T.onEnd(e);
     await W(260);
   },
+  async bonus(e) { T.bonus += Number(e.gems) || 0; if (!T.live) bonusNow(); },
   async join(e) {
     T.seats[e.seat] = { name: e.name, skin: e.skin, set: e.set || 'classic', stack: e.stack, bet: 0, folded: false, allIn: false, inHand: false };
     plate(e.seat);
@@ -781,8 +823,9 @@ function wipe() {
   for (const c of [...el.Lcards.children, ...el.Lfx.children]) { A.drop(c); c.remove(); }
   deck = null;
   for (const f of el.Lrail.querySelectorAll('.floater')) { A.drop(f); f.remove(); }
-  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = '';
+  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.bonus = 0;
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
+  if (el.toast) { el.toast.hidden = true; toastN++; }
   for (let v = 0; v < T.n; v++) { seatEl[v].root.className = v ? 'seat empty ' + L().cls[v] : 'seat me'; seatEl[v].lbl.classList.remove('show'); }
   face(0, T.skin || 'potato');
   frame(0, T.deck);
@@ -798,7 +841,7 @@ export function applyView(view) {
   if ((view.league || 0) !== T.league || view.unit !== C.UNIT) C.clear(P.stack[0]); // 다른 리그의 테이블: 칩 값이 달라 새로 쌓는다
   const keep = P.stack[0].chips;
   P.stack[0].chips = [];
-  const say0 = el.say.textContent;
+  const say0 = (el.say.dataset.k || el.say.textContent).split('\n');
   wipe();
   P.stack[0].chips = keep;
   if ((view.league || 0) !== T.league || view.unit !== C.UNIT) setLeague(view.league || 0);
@@ -836,7 +879,7 @@ export function applyView(view) {
     });
     T.runout = !!h.shown;
     hint();
-    say(say0 || '차례를 기다려요');
+    say(say0[0] ? say0 : '차례를 기다려요');
   }
   if (T.button >= 0 && T.seats[T.button]) { const b = btnPos(T.button); dbtn.hidden = false; A.set(dbtn, { x: b.x, y: b.y, o: 1 }); }
   if (h && h.toAct >= 0) push([{ t: 'turn', seat: h.toAct, legal: h.legal, ms: view.turnMs || 0 }]);

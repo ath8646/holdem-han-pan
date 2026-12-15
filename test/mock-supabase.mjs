@@ -22,9 +22,9 @@ class Q {
     const T = db[this.t], hit = (r) => this.f.every((f) => f(r));
     if (this.op === 'insert' || this.op === 'upsert') {
       let v = JSON.parse(JSON.stringify(this.v));
-      if (this.t === 'profiles' && T.some((r) => r.username === v.username)) return { data: null, error: { message: 'duplicate' } };
+      if (this.t === 'profiles' && T.some((r) => r.username === v.username || String(r.nickname).toLowerCase() === String(v.nickname).toLowerCase())) return { data: null, error: { message: 'duplicate' } };
       if (this.t === 'room_members') { if (T.some((r) => r.room_id === v.room_id && r.user_id === v.user_id)) return { data: null, error: this.op === 'upsert' ? null : { message: 'dup' } }; }
-      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 10000, gems: 0, gem_league: 0, free_day: null, free_n: 0, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true }, v); }
+      if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 10000, gems: 0, gem_league: 0, free_day: null, free_n: 0, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true, win_day: null, nick_at: null, recovery: null }, v); }
       if (this.t === 'rooms') { if (v.code && T.some((r) => r.code === v.code)) return { data: null, error: { code: '23505', message: 'duplicate code' } }; v.updated_at = new Date().toISOString(); }
       if (this.t === 'friends') { if (!(v.a < v.b) || T.some((r) => r.a === v.a && r.b === v.b)) return { data: null, error: { code: '23505', message: 'dup' } }; }
       T.push(v);
@@ -57,6 +57,7 @@ export function createClient() {
           return { data: { user: u }, error: null };
         },
         deleteUser: async (id) => { db.users = db.users.filter((u) => u.id !== id); return {}; },
+        updateUserById: async (id, attrs) => { const u = db.users.find((x) => x.id === id); if (!u) return { data: { user: null }, error: { message: 'no user' } }; Object.assign(u, attrs); return { data: { user: u }, error: null }; },
       },
     },
     rpc: async (fn, a) => {
@@ -136,17 +137,21 @@ export function createClient() {
         if (p.username === a.p_name) return err('same');
         if (db.room_members.some((m) => m.user_id === a.p_uid)) return err('in_room');
         if (p.renamed_at && p.renamed_at > a.p_since) return err('rename_wait');
-        if (db.profiles.some((r) => r.username === a.p_name)) return err('taken');
-        p.login = p.login || p.username; p.username = a.p_name; p.nickname = a.p_name; p.renamed_at = new Date().toISOString();
+        if (db.profiles.some((r) => r.username === a.p_name || (r.id !== a.p_uid && String(r.nickname).toLowerCase() === a.p_name))) return err('taken');
+        p.login = p.login || p.username; if (p.nickname === p.username) p.nickname = a.p_name; p.username = a.p_name; p.renamed_at = new Date().toISOString();
         return { data: { ok: true, name: a.p_name }, error: null };
       }
-      if (fn === 'holdem_reset') {
-        const p = prof(a.p_uid), err = (error) => ({ data: { error }, error: null });
+      if (fn === 'holdem_name_taken') { const n = String(a.p_name).toLowerCase(); return { data: db.profiles.some((r) => String(r.nickname).toLowerCase() === n || r.username === n), error: null }; }
+      if (fn === 'holdem_nick') { // supabase/migrations 의 holdem_nick 과 같은 순서로 확인한다 (진짜 SQL 은 test/sql.test.mjs 가 시험한다)
+        const p = prof(a.p_uid), err = (error) => ({ data: { error }, error: null }), n = String(a.p_nick || '');
+        if (!/^[가-힣a-zA-Z0-9]{2,8}$/.test(n)) return err('bad_nick');
         if (!p) return err('no_user');
+        if (p.nickname === n) return err('same_nick');
         if (db.room_members.some((m) => m.user_id === a.p_uid)) return err('in_room');
-        if (p.reset_at && p.reset_at > a.p_since) return err('reset_wait');
-        Object.assign(p, { gold: Math.max(0, a.p_gold), stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, league: 0, settings: { ...p.settings, league: 0 }, reset_at: new Date().toISOString() });
-        return { data: { ok: true }, error: null };
+        if (p.nick_at && p.nick_at > a.p_since) return err('nick_wait');
+        if (db.profiles.some((r) => r.id !== a.p_uid && (String(r.nickname).toLowerCase() === n.toLowerCase() || r.username === n.toLowerCase()))) return err('nick_taken');
+        p.nickname = n; p.nick_at = new Date().toISOString();
+        return { data: { ok: true, nick: n }, error: null };
       }
       if (fn === 'holdem_admin_gold') {
         const err = (error) => ({ data: { error }, error: null });
@@ -178,8 +183,13 @@ export function createClient() {
       if (!r) return { data: null, error: null };
       r.state = JSON.parse(JSON.stringify(a.p_state)); r.version++; r.humans = a.p_humans; r.updated_at = new Date().toISOString();
       for (const e of a.p_events) db.room_events.push({ id: ++db.eid, room_id: r.id, seq: r.version, user_id: e.to || null, events: JSON.parse(JSON.stringify(e.events)) });
+      for (const e of a.p_events) (db.evlog = db.evlog || []).push({ room_id: r.id, user_id: e.to || null, events: e.events }); // 시험용: 지워지지 않는 이벤트 기록
       for (const c of a.p_credits) { if (c.amount > 0) db.profiles.find((p) => p.id === c.uid)[c.cur === 'gem' ? 'gems' : 'gold'] += c.amount; if (c.game) game(c.uid, c.game); }
-      for (const s of a.p_stats) { const st = db.profiles.find((p) => p.id === s.uid).stats; st.hands++; if (s.net > 0) st.wins++; st.big = Math.max(st.big, s.won); if (s.score > st.best) { st.best = s.score; st.bestName = s.name; } }
+      for (const s of a.p_stats) {
+        const pr = db.profiles.find((p) => p.id === s.uid), st = pr.stats;
+        st.hands++; if (s.net > 0) st.wins++; st.big = Math.max(st.big, s.won); if (s.score > st.best) { st.best = s.score; st.bestName = s.name; }
+        if (s.bonus > 0 && s.day && pr.win_day !== s.day) { pr.gems += Math.min(s.bonus, 1000); pr.win_day = s.day; } // 하루 첫 승리의 자수정 (그날 한 번만)
+      }
       return { data: r.version, error: null };
     },
   };

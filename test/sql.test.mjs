@@ -44,7 +44,8 @@ await fails(`select public.holdem_gold('${U[0]}', 1000)`, /permission denied/);
 await fails(`select public.holdem_buy('${U[0]}', 'cat', 0)`, /permission denied/);
 await fails(`select public.holdem_gift('${U[1]}', '${U[0]}', 1000, now() - interval '1 day', 5000, 10000, 0)`, /permission denied/);
 await fails(`select public.holdem_admin_gold('${U[0]}', '${U[0]}', 'set', 999999999)`, /permission denied/);
-await fails(`select public.holdem_reset('${U[0]}', 100000, now())`, /permission denied/);
+await fails(`select public.holdem_nick('${U[0]}', '닉네임', now())`, /permission denied/);
+await fails(`select public.holdem_name_taken('user1')`, /permission denied/);
 await fails(`select public.holdem_rename('${U[0]}', 'newname', now())`, /permission denied/);
 await fails(`select public.holdem_buy_deck('${U[0]}', 'hole', 0)`, /permission denied/);
 await fails(`select public.holdem_settle('${U[0]}', 99999, null)`, /permission denied/);
@@ -184,20 +185,31 @@ assert.deepEqual(await ren(1, 'olduser'), { ok: true, name: 'olduser' });
 assert.equal(await one('select login from public.profiles where id = $1', [U[1]]), 'user1', '예전 계정은 바꾸기 전 아이디를 로그인 주소로 남긴다');
 console.log('  ok 아이디 바꾸기');
 
-// 10) 처음부터 다시: 골드·전적·경기 기록·리그만 처음으로. 캐릭터·세트·친구는 그대로. 하루 한 번, 앉아 있을 때는 안 된다.
-await db.query(`update public.profiles set league = 3, settings = settings || '{"league":3,"sound":0}' where id = $1`, [U[3]]);
-await db.query('insert into public.games (user_id, hands, net) values ($1, 5, 100)', [U[0]]);
-assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { error: 'in_room' });
-await db.query('delete from public.room_members where user_id = $1', [U[3]]);
-const fr = Number(await one('select count(*) from public.friends'));
-assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { ok: true });
-const z = (await q('select gold, stats, league, settings, skins from public.profiles where id = $1', [U[3]]))[0];
-assert.deepEqual([Number(z.gold), z.stats.hands, z.league, z.settings.league, z.settings.sound], [100000, 0, 0, 0, 0], '설정 가운데 리그만 처음으로');
-assert.equal(Number(await one('select count(*) from public.games g join public.profiles p on p.id = g.user_id where g.user_id = $1 and g.ended_at > p.reset_at', [U[3]])), 0, '그 전의 기록은 보이지 않는다 (서버가 reset_at 뒤의 것만 보여 준다)');
-assert.equal(Number(await one('select count(*) from public.games where user_id = $1', [U[0]])), 1, '다른 사람의 기록은 그대로');
-assert.equal(Number(await one('select count(*) from public.friends')), fr, '친구는 그대로');
-assert.deepEqual(await one(`select public.holdem_reset('${U[3]}', 100000, now() - interval '1 day')`), { error: 'reset_wait' });
-console.log('  ok 처음부터 다시: 확인한 것만 지우고 하루 한 번');
+// 10) 닉네임: 한글·영문·숫자 2~8자, 남의 닉네임·아이디와 겹치지 않게(대소문자 상관없이), 앉아 있을 때는 안 되고, 7일에 한 번.
+//     아이디를 바꿔도 따로 정한 닉네임은 그대로다. 「처음부터 다시」는 뺐다.
+{
+  const nick = (i, n, since) => one(`select public.holdem_nick('${U[i]}', '${n}', ${since || "now() - interval '7 days'"})`);
+  assert.equal(await one("select count(*) from pg_proc where proname = 'holdem_reset'").then(Number), 0, '처음부터 다시 함수는 없다');
+  assert.deepEqual(await nick(3, '햇살'), { error: 'in_room' }, '테이블에 앉아 있으면 바꿀 수 없다');
+  await db.query('delete from public.room_members where user_id = $1', [U[3]]);
+  for (const bad of ['a', '띄어 쓰기', 'abc_d', '가나다라마바사아자']) assert.deepEqual(await nick(3, bad), { error: 'bad_nick' }, bad);
+  assert.deepEqual(await nick(3, 'user3'), { error: 'same_nick' });
+  assert.deepEqual(await nick(3, 'USER2'), { error: 'nick_taken' }, '남의 닉네임과 같으면 안 된다');
+  assert.deepEqual(await nick(3, 'OldUser'), { error: 'nick_taken' }, '남의 아이디와 같아도 안 된다');
+  assert.deepEqual(await nick(3, '햇살'), { ok: true, nick: '햇살' });
+  assert.deepEqual(await nick(3, '햇살2'), { error: 'nick_wait' }, '7일에 한 번');
+  assert.deepEqual(await nick(3, '햇살2', "now() + interval '1 minute'"), { ok: true, nick: '햇살2' });
+  assert.deepEqual(await nick(0, '햇살2'), { error: 'nick_taken' });
+  await fails("update public.profiles set nickname = 'USER0' where username = 'user2'", /unique|duplicate/);
+  // 이미 쓰이는 이름인지 (가입할 때)
+  assert.deepEqual(await Promise.all(['햇살2', 'OLDUSER', 'user0', 'nobody'].map((n) => one(`select public.holdem_name_taken('${n}')`))), [true, true, true, false]);
+  // 아이디 바꾸기: 닉네임을 따로 정했으면 그대로, 남의 닉네임과 같은 아이디는 안 된다
+  assert.deepEqual(await ren(3, 'tree3'), { ok: true, name: 'tree3' });
+  assert.deepEqual((await q('select username, nickname from public.profiles where id = $1', [U[3]]))[0], { username: 'tree3', nickname: '햇살2' });
+  await db.query("update public.profiles set nickname = 'grape' where id = $1", [U[2]]);
+  assert.deepEqual(await ren(0, 'grape', "now() + interval '1 minute'"), { error: 'taken' }, '남의 닉네임과 같은 아이디');
+  console.log('  ok 닉네임: 형식 · 겹침(닉네임·아이디) · 앉아 있을 때 · 7일 / 아이디를 바꿔도 닉네임은 그대로 / 처음부터 다시는 없다');
+}
 
 // 11) 개발자 도구: 개발자 계정만, 더하기·빼기·정하기, 바꾼 기록
 assert.deepEqual(await one(`select public.holdem_admin_gold('${U[1]}', '${U[0]}', 'add', 1000)`), { error: 'not_admin' });
@@ -225,7 +237,7 @@ await as('postgres');
 await fails(`select public.holdem_ranking('${U[0]}', 10)`, /forbidden/);
 await as('service_role');
 const rk = await one(`select public.holdem_ranking('${U[0]}', 10)`);
-assert.deepEqual(rk.top.map((x) => [x.name, Number(x.gold), Number(x.rank)]), [['user2', 500000, 1], ['user0', 300000, 2], ['user3', 300000, 3]], '칩도 골드로, 관리자 빼고, 같으면 먼저 가입한 순');
+assert.deepEqual(rk.top.map((x) => [x.name, Number(x.gold), Number(x.rank)]), [['grape', 500000, 1], ['user0', 300000, 2], ['햇살2', 300000, 3]], '칩도 골드로, 관리자 빼고, 같으면 먼저 가입한 순 (이름은 닉네임)');
 assert.deepEqual([Number(rk.me.rank), Number(rk.me.gold)], [2, 300000]);
 assert.equal((await one(`select public.holdem_ranking('${U[1]}', 10)`)).me, null, '관리자는 순위가 없다');
 const r1 = await one('select public.holdem_ranking(null, 1)');
@@ -272,10 +284,8 @@ console.log('  ok 무료 골드: 모자랄 때만 · 하루 3번 · 날이 바�
   assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 1, '${REW}')`), { league: 2, gems: 130, got: 0 }, '리그는 내려가지 않는다');
   assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 99, '${REW}')`), { league: 7, gems: 2050, got: 1920 }, '챌린저까지 (7 을 넘지 않는다)');
   assert.equal(await one(`select public.holdem_rank('99999999-9999-4999-8999-999999999999', 3, '${REW}')`), null);
-  // 처음부터 다시: 리그는 0 으로 돌아가도 이미 받은 몫은 다시 받지 않는다
-  await as('postgres'); await db.query('update public.profiles set reset_at = null where id = $1', [U[0]]); await as('service_role');
-  assert.deepEqual(await one(`select public.holdem_reset('${U[0]}', 10000, now() - interval '1 day')`), { ok: true });
-  assert.equal(await one('select league from public.profiles where id = $1', [U[0]]), 0);
+  // 리그가 어떻게든 0 으로 돌아가도 이미 받은 몫은 다시 받지 않는다
+  await as('postgres'); await db.query('update public.profiles set league = 0 where id = $1', [U[0]]); await as('service_role');
   assert.deepEqual(await one(`select public.holdem_rank('${U[0]}', 3, '${REW}')`), { league: 3, gems: 2050, got: 0 }, '다시 올라도 또 받지 않는다');
   // 자수정 증감 · 세트 사기
   assert.equal(Number(await one(`select public.holdem_gems('${U[0]}', -50)`)), 2000);
@@ -306,6 +316,28 @@ console.log('  ok 무료 골드: 모자랄 때만 · 하루 3번 · 날이 바�
   await fails(`update public.profiles set gems = -1 where id = '${U[0]}'`, /check/);
   await fails(`update public.profiles set gem_league = 8 where id = '${U[0]}'`, /check/);
 }
-console.log('  ok 자수정: 오를 때 한 번씩 · 다시 해도 두 번 안 받음 · 세트 사기 · 자수정 리그 정산 · 개발자 도구 · 서버만');
+console.log('  ok 자수정: 오를 때 한 번씩 · 다시 해도 두 번 안 받음 · 세트 사기 · 예전 자수정 정산 · 개발자 도구 · 서버만');
+// 15) 하루 첫 승리의 자수정: 테이블 저장(holdem_commit)이 전적과 함께 준다. 그날 한 번만, 서버가 bonus·day 를 붙인 줄만.
+{
+  await as('postgres');
+  await db.query("update public.profiles set gems = 0, win_day = null where id = any($1)", [[U[0], U[2]]]);
+  await db.query(`insert into public.rooms (id, state, version, humans) values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '{}', 0, 1)`);
+  await as('service_role');
+  const gemsOf = (i) => one('select gems from public.profiles where id = $1', [U[i]]).then(Number);
+  const save = (ver, st) => one(`select public.holdem_commit('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', ${ver}, '{}', 1, '[]', '[]', $1)`, [JSON.stringify(st)]).then(Number);
+  const row = (i, o) => ({ uid: U[i], net: 10, won: 30, score: 1, name: '하이카드', ...o });
+  assert.equal(await save(0, [row(0, { bonus: 20, day: '2026-12-15' }), row(2)]), 1);
+  assert.deepEqual([await gemsOf(0), await gemsOf(2)], [20, 0], 'bonus 가 붙은 사람만');
+  assert.equal(await save(1, [row(0, { bonus: 20, day: '2026-12-15' })]), 2);
+  assert.equal(await gemsOf(0), 20, '같은 날에는 한 번만');
+  assert.equal(await save(2, [row(0, { bonus: 20, day: '2026-12-16' })]), 3);
+  assert.equal(await gemsOf(0), 40, '다음 날에는 다시');
+  assert.equal(await save(3, [row(2, { bonus: 99999, day: '2026-12-16' })]), 4);
+  assert.equal(await gemsOf(2), 1000, '한 번에 1,000 개를 넘게 주지 않는다');
+  assert.equal(await one('select win_day::text from public.profiles where id = $1', [U[0]]), '2026-12-16');
+  assert.equal(Number((await one('select stats from public.profiles where id = $1', [U[0]])).hands) >= 3, true, '전적도 그대로 더한다');
+  await as('postgres');
+}
+console.log('  ok 하루 첫 승리 자수정: 저장과 함께 · 그날 한 번 · 다음 날 다시 · 상한');
 console.log('DB 시험 통과');
 await db.close();

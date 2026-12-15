@@ -1,5 +1,5 @@
 // Supabase 에 붙는 온라인 테이블. 계정(아이디·비밀번호), 리그 매칭·친구 방, 내 행동 전송, 테이블 이벤트 수신,
-// 상점(캐릭터·카드)·친구·선물·경기 기록·아이디 바꾸기·처음부터 다시·개발자 도구를 맡는다.
+// 상점(캐릭터·카드)·친구·선물·경기 기록·아이디·닉네임 바꾸기·복구 코드·개발자 도구를 맡는다.
 // 이벤트는 room_events 에 순번(seq)대로 쌓이고, 실시간 구독 + 주기적 확인으로 빠짐없이 순서대로 받는다.
 // 마지막으로 받은 내 정보와 경기 기록은 계정마다 이 기기에 남겨 두고, 다음에 열 때 서버 답을 기다리지 않고 먼저 그린다.
 import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
@@ -15,7 +15,7 @@ const storedUid = () => { try { const s = JSON.parse(store.getItem(AUTH_KEY) || 
 
 export function createOnline(cfg, opt) {
   const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY } });
-  const me = { name: '', gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
+  const me = { name: '', id: '', firstWin: true, recovery: false, gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
   const subs = [];
   const buf = new Map();
   let roomId = null, seq = 0, chan = null, timer = 0, lastRow = 0, nextTick = 0, draining = false, queued = false, handNo = 0, mailOf = '', mailFor = '';
@@ -40,7 +40,8 @@ export function createOnline(cfg, opt) {
     } finally { if (cut) clearTimeout(cut); }
   }
   const setMe = (p) => {
-    me.name = p.name; me.gold = p.gold; me.gems = Number(p.gems) || 0; me.league = p.league || 0; me.role = p.role || 'player';
+    me.name = p.name; me.id = p.id || me.id || ''; me.gold = p.gold; me.gems = Number(p.gems) || 0; me.league = p.league || 0; me.role = p.role || 'player';
+    me.firstWin = p.firstWin !== false; me.recovery = !!p.recovery; // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
     if (Number(p.gemGot) > 0) me.gemGot = (me.gemGot || 0) + Number(p.gemGot); // 리그에 올라 막 받은 자수정 (홈이 한 번 알리고 지운다)
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
@@ -151,13 +152,16 @@ export function createOnline(cfg, opt) {
         }
         if (!r.profile) throw new Error('no_data');
         fresh(r.profile);
-        me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; // 지난 판에 걸려 있어 아직 안 돌아온 칩 (골드 · 자수정)
+        me.pending = Number(r.pending) || 0; // 지난 판에 걸려 있어 아직 안 돌아온 칩
         return true;
       } catch (e) { if (e.code === 'auth' || e.code === 'no_profile') { forget(); await sb.auth.signOut(); return false; } throw e; }
     },
     // 로그인에 쓰는 내부 주소는 서버가 알려 준다 (아이디를 바꿔도 이 주소는 그대로다)
     async check(username) { const r = await call('check', { username }); mailOf = r.email || ''; mailFor = username; return r.exists; },
-    async signup(username, password) { const r = await call('signup', { username, password }); mailOf = r.email; mailFor = username; return this.login(username, password); },
+    // 가입: 아이디 + 닉네임 + 비밀번호. 가입하면 받는 복구 코드를 돌려준다 (화면이 한 번 보여 준다)
+    async signup(username, password, nickname) { const r = await call('signup', { username, password, nickname }); mailOf = r.email; mailFor = username; await this.login(username, password); return r.recovery || ''; },
+    // 비밀번호를 잊었을 때: 복구 코드로 새 비밀번호를 정하고 바로 들어간다. 새 복구 코드를 돌려준다 (쓴 코드는 다시 못 쓴다)
+    async recover(username, code, password) { const r = await call('recover', { username, code, password }); mailOf = r.email; mailFor = username; await this.login(username, password); return r.recovery || ''; },
     async login(username, password) {
       if (!mailOf || mailFor !== username) await this.check(username);
       const { data, error } = await sb.auth.signInWithPassword({ email: mailOf, password });
@@ -168,7 +172,7 @@ export function createOnline(cfg, opt) {
     },
     // 로그아웃하면 이 기기에 남겨 둔 내 정보와 기록도 지운다
     async logout() { stop(); roomId = null; mailOf = ''; mailFor = ''; forget(); await sb.auth.signOut(); },
-    async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; },
+    async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; },
     // target: { league } 그 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로, { friend } 친구가 있는 방으로
     async match(buyIn, target) {
       const body = { buyIn, league: Number(target && target.league) || 0 };
@@ -177,7 +181,7 @@ export function createOnline(cfg, opt) {
       else if (target && target.friend) { body.mode = 'friend'; body.username = target.friend; }
       const r = await call('match', body);
       roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; buf.clear();
-      if (r.gold != null) me.gold = r.gold; if (r.gems != null) me.gems = r.gems; // 골드 리그는 골드를, 자수정 리그는 자수정을 칩으로 바꿨다
+      if (r.gold != null) me.gold = r.gold; // 골드를 칩으로 바꿨다
       watch();
       return { view: r.view, queued: r.queued, code: r.code };
     },
@@ -189,7 +193,7 @@ export function createOnline(cfg, opt) {
     async leave() {
       const id = roomId;
       stop(); roomId = null; buf.clear();
-      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; me.pending = Number(r.pending) || 0; me.pendingGems = Number(r.pendingGems) || 0; } // pending: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
+      if (id) { const r = await profiled('leave', { roomId: id }); me.gold = r.gold; me.pending = Number(r.pending) || 0; } // pending: 판 도중에 일어나 그 판이 끝나면 돌아올 칩
       return { gold: me.gold };
     },
     async free() {
@@ -209,7 +213,8 @@ export function createOnline(cfg, opt) {
     async ranking() { const r = await call('ranking'); if (uid) save(keyRank(uid), { top: r.top || [], me: r.me || null }); return r; },
     rankCached() { return uid ? load(keyRank(uid)) : null; },
     async rename(username) { await profiled('rename', { username }); },
-    async reset() { await profiled('reset'); if (uid) drop(keyHist(uid)); },
+    async nickname(nickname) { await profiled('nickname', { nickname }); },
+    async recoveryNew() { const r = await call('recovery_new'); me.recovery = true; persist(); return r.recovery; },
     async adminFind(username) { return call('admin_find', { username }); },
     async adminGold(username, mode, amount, cur) { return call('admin_gold', { username, mode, amount, cur: cur || 'gold' }); },
     saveSettings() { call('settings', { settings: me.settings }).catch(() => {}); },

@@ -124,7 +124,19 @@ assert.ok(st[0] > 20);
 assert.ok(seen.raise && seen.bet, '레이즈·베팅 이벤트가 공개 이벤트에 있어야 한다');
 assert.ok(seen.muck > 0 && seen.freeFold > 0, '공짜 체크 자리에서 던진 접기·그냥 접기를 둘 다 시험해야 한다 ' + JSON.stringify(seen));
 console.log('    공짜 체크 자리: 던져서 접기', seen.muck, '번 · 그냥 접기(→체크)', seen.freeFold, '번');
-console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘');
+{
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  let winners = 0;
+  for (const u of users) {
+    const p = db.profiles.find((q) => q.id === u.id), mineBonus = db.evlog.filter((e) => e.user_id === u.id).flatMap((e) => e.events).filter((e) => e.t === 'bonus');
+    assert.ok(mineBonus.length <= 1, '하루 첫 승리의 자수정은 하루 한 번: ' + mineBonus.length);
+    if (mineBonus.length) { winners++; assert.equal(p.win_day, today); assert.ok(p.gems >= 20); assert.equal(mineBonus[0].gems, 20); }
+    else assert.equal(p.win_day, null);
+  }
+  assert.ok(winners >= 2, '무작위 플레이에서 이긴 사람은 첫 승리의 자수정을 받는다: ' + winners);
+  assert.ok(!db.evlog.some((e) => !e.user_id && JSON.stringify(e.events).includes('"bonus"')), '자수정 알림은 받는 사람에게만');
+}
+console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘 · 하루 첫 승리 자수정');
 
 // ───── 상점: 골드로 캐릭터 사기 ─────
 const mk = async (u) => { assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true); const id = db.profiles.find((p) => p.username === u).id; return { u, id, tok: 'tok-' + id }; };
@@ -161,7 +173,7 @@ assert.equal(r.view.seats[r.view.you].set, 'crane', '내 세트(칩·효과)가 
 assert.ok(r.view.seats.every((x) => x && typeof x.set === 'string'), '모든 자리에 세트가 실린다 (AI 포함)');
 await call(shopper.tok, 'leave', { roomId: r.roomId });
 console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바꿔 쓰기·테이블에 반영');
-// 리그 세트: 오른 리그까지 받는다. 팔지 않고, 처음부터 다시 하면 다시 오를 때까지 못 낀다.
+// 리그 세트: 오른 리그까지 받는다. 팔지 않는다.
 {
   const cl = await mk('climber');
   assert.deepEqual((await call(cl.tok, 'me', {})).profile.decks, ['classic', 'lg_bronze'], '처음에는 브론즈 세트');
@@ -177,43 +189,24 @@ console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바�
   const m = await call(cl.tok, 'match', { buyIn: 800 });
   assert.equal(m.view.seats[m.view.you].set, 'lg_platinum', '리그 세트도 모두에게 보인다');
   await call(cl.tok, 'leave', { roomId: m.roomId });
-  for (let i = 0; i < 40 && db.room_members.some((x) => x.user_id === cl.id); i++) await new Promise((res) => setTimeout(res, 50));
-  const rs = await call(cl.tok, 'reset', {});
-  assert.ok(!rs.error, '처음부터 다시: ' + JSON.stringify(rs));
-  p = rs.profile;
-  assert.deepEqual([p.league, p.deck, p.decks], [0, 'classic', ['classic', 'lg_bronze']], '리그가 0 으로 돌아가면 그 위 리그 세트는 다시 오를 때까지 못 낀다');
-  assert.equal((await call(cl.tok, 'wear', { kind: 'deck', id: 'lg_gold' })).error, 'not_owned');
-  const m2 = await call(cl.tok, 'match', { buyIn: 800 });
-  assert.equal(m2.view.seats[m2.view.you].set, 'classic', '남아 있는 예전 리그 세트로 앉지 않는다');
-  await call(cl.tok, 'leave', { roomId: m2.roomId });
-  console.log('  ok 리그 세트: 오른 리그까지 받기 · 팔지 않기 · 처음부터 다시 하면 다시 오를 때까지');
+  assert.equal((await call(cl.tok, 'reset', {})).error, 'bad_op', '처음부터 다시는 뺐다');
+  console.log('  ok 리그 세트: 오른 리그까지 받기 · 팔지 않기');
 }
-// 자수정: 리그에 처음 오를 때 받는다. 자수정 리그(8~10)는 자수정을 칩으로 바꿔 앉고, 일어나면 자수정으로 돌아온다. 골드는 건드리지 않는다.
+// 자수정: 리그에 처음 오를 때 받는다. 자수정 리그는 없다 (리그는 0~7, 칩은 늘 골드로 돌아온다)
 {
   const gm = await mk('gemmer');
   let p = (await call(gm.tok, 'me', {})).profile;
-  assert.deepEqual([p.gems, p.league, p.gemGot], [0, 0, undefined]);
+  assert.deepEqual([p.gems, p.league, p.gemGot, p.firstWin], [0, 0, undefined, true]);
   prof(gm).gold = 90000; // 시험용: 골드 리그가 열리는 골드
   p = (await call(gm.tok, 'me', {})).profile;
   assert.deepEqual([p.league, p.gems, p.gemGot], [2, 130, 130], '실버 50 + 골드 80');
   assert.equal((await call(gm.tok, 'me', {})).profile.gemGot, undefined, '받은 것은 한 번만 알린다');
-  assert.equal((await call(gm.tok, 'match', { buyIn: 300, league: 8 })).error, 'bad_buyin', 'Geode 는 자수정 40~200');
-  assert.equal((await call(gm.tok, 'match', { buyIn: 300, league: 9 })).error, 'gems', 'Cathedral 은 자수정 300 부터 (리그 순위와는 상관없다)');
   const g0 = prof(gm).gold;
-  const m = await call(gm.tok, 'match', { buyIn: 100, league: 8 });
-  assert.deepEqual([m.gems, m.gold], [30, undefined], '자수정을 칩으로 바꾼다');
+  const m = await call(gm.tok, 'match', { buyIn: 4000, league: 9 });
+  assert.equal(m.error, 'league_locked', '예전 자수정 리그 번호(8~10)는 맨 위 리그로 보고, 아직 안 열렸으면 거절');
   assert.equal(prof(gm).gold, g0, '골드는 그대로');
-  const row = db.rooms.find((x) => x.id === m.roomId);
-  assert.deepEqual([row.league, row.state.league, row.state.unit, row.state.bb], [8, 8, 1, 2]);
-  assert.equal(m.view.league, 8);
-  assert.ok(row.state.seats.filter((x) => x && x.bot).every((x) => x.set === 'classic' || DECKS.some((d) => d.id === x.set)), 'AI 도 세트를 낀다');
-  // 칩을 더 바꿀 때도 자수정으로
-  const lv = await call(gm.tok, 'leave', { roomId: m.roomId });
-  for (let i = 0; i < 60 && db.room_members.some((x) => x.user_id === gm.id); i++) await new Promise((res) => setTimeout(res, 50));
-  const back = await call(gm.tok, 'me', {});
-  assert.equal(prof(gm).gold, g0, '일어나도 골드는 그대로');
-  assert.ok(back.profile.gems + back.pendingGems > 30 && back.pending === 0, '칩은 자수정으로 돌아온다: ' + JSON.stringify([lv.gems, lv.pendingGems, back.profile.gems, back.pendingGems]));
-  console.log('  ok 자수정: 리그에 오를 때 받기 · 자수정 리그는 자수정으로 앉고 자수정으로 돌아옴 · 골드는 그대로');
+  assert.equal(prof(gm).gems, 130, '자수정도 그대로');
+  console.log('  ok 자수정: 리그에 오를 때 받기 · 자수정 리그는 없음');
 }
 
 // ───── 무료 골드: 칩과 골드가 다 떨어졌을 때만 · 앉아 있지 않을 때만 · 하루(한국 시간) 3번까지 500씩 ─────
@@ -298,7 +291,7 @@ assert.equal((await call(ann.tok, 'friend_add', { username: 'ben' })).error, 'al
 assert.equal((await call(ann.tok, 'gift', { username: 'ben', amount: 100 })).error, 'not_friend');
 assert.equal((await call(ann.tok, 'friend_accept', { username: 'ben' })).error, 'no_request', '보낸 사람이 스스로 수락할 수 없다');
 let fl = await call(ben.tok, 'friends', {});
-assert.deepEqual(fl.list, [{ name: 'ann', skin: 'potato', state: 'in', room: false }]);
+assert.deepEqual(fl.list, [{ id: 'ann', name: 'ann', skin: 'potato', state: 'in', room: false }], '아이디(id)와 닉네임(name)이 함께 온다');
 assert.deepEqual((await call(ann.tok, 'friends', {})).list.map((f) => f.state), ['out']);
 assert.equal((await call(ben.tok, 'friend_accept', { username: 'ann' })).ok, true);
 assert.equal((await call(cho.tok, 'friend_add', { username: 'ben' })).state, 'out');
@@ -483,7 +476,7 @@ assert.equal((await call(kim.tok, 'match', { buyIn: 800, mode: 'code', code: 'SI
 assert.equal(prof(kim).gold, 10000);
 sv.code = null; sv.state.code = null;
 assert.equal((await call(lea.tok, 'rename', { username: 'lea2' })).error, 'in_room', '앉아 있는 동안에는 아이디를 못 바꾼다');
-assert.equal((await call(lea.tok, 'reset', {})).error, 'in_room');
+assert.equal((await call(lea.tok, 'nickname', { nickname: '레아' })).error, 'in_room', '앉아 있는 동안에는 닉네임도 못 바꾼다');
 const left = await call(lea.tok, 'leave', { roomId: silver });
 assert.equal(left.profile.league, 1, '골드가 줄어도 열린 리그는 그대로');
 const hist = await call(lea.tok, 'history', {});
@@ -505,19 +498,66 @@ assert.equal((await call(lea.tok, 'rename', { username: 'sunny2' })).error, 'ren
 assert.ok(!mail0.includes('lea'), '로그인 주소에 아이디가 드러나지 않는다');
 console.log('  ok 아이디 바꾸기: 이미 있는 아이디·형식·7일 제한 / 로그인은 그대로');
 
-// 처음부터 다시
-r = await call(lea.tok, 'reset', {});
-assert.deepEqual([r.profile.gold, r.profile.league, r.profile.stats.hands, r.profile.skin], [10000, 0, 0, 'potato']);
-assert.equal((await call(lea.tok, 'history', {})).list.length, 0);
-assert.equal((await call(lea.tok, 'reset', {})).error, 'reset_wait', '하루에 한 번');
-console.log('  ok 처음부터 다시: 골드·리그·전적·기록 / 하루 한 번');
+// 닉네임: 아이디와 따로 정한다. 테이블·랭킹·친구 목록에는 닉네임이 보이고, 친구는 아이디로 찾는다.
+{
+  assert.equal((await call(lea.tok, 'me', {})).profile.name, 'sunny', '닉네임을 정한 적 없으면 아이디가 곧 닉네임 (아이디를 바꾸면 같이 바뀐다)');
+  assert.equal((await call(lea.tok, 'nickname', { nickname: 'a' })).error, 'bad_nick');
+  assert.equal((await call(lea.tok, 'nickname', { nickname: '띄어 쓰기' })).error, 'bad_nick');
+  assert.equal((await call(lea.tok, 'nickname', { nickname: 'sunny' })).error, 'same_nick');
+  assert.equal((await call(lea.tok, 'nickname', { nickname: 'KIM' })).error, 'nick_taken', '남의 아이디와 같으면 안 된다 (대소문자 상관없이)');
+  let pr = (await call(lea.tok, 'nickname', { nickname: '햇살' })).profile;
+  assert.deepEqual([pr.name, pr.id], ['햇살', 'sunny']);
+  assert.equal((await call(lea.tok, 'nickname', { nickname: '햇살2' })).error, 'nick_wait', '7일에 한 번');
+  assert.equal((await call(kim.tok, 'nickname', { nickname: '햇살' })).error, 'nick_taken', '남의 닉네임과 같으면 안 된다');
+  // 가입할 때 닉네임: 정해서 가입하고, 남의 닉네임·아이디와 겹치면 안 된다. 남의 닉네임과 같은 아이디도 안 된다.
+  assert.equal((await call('anon', 'signup', { username: 'nara', nickname: '햇살', password: 'secret1' })).error, 'nick_taken');
+  assert.equal((await call('anon', 'signup', { username: 'nara', nickname: 'kim', password: 'secret1' })).error, 'nick_taken');
+  assert.equal((await call('anon', 'signup', { username: 'nara', nickname: 'x', password: 'secret1' })).error, 'bad_nick');
+  const sg = await call('anon', 'signup', { username: 'nara', nickname: '졸린판다', password: 'secret1' });
+  assert.ok(sg.ok && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(sg.recovery), '가입하면 복구 코드를 하나 준다: ' + sg.recovery);
+  const nara = { id: db.profiles.find((x) => x.username === 'nara').id }; nara.tok = 'tok-' + nara.id;
+  pr = (await call(nara.tok, 'me', {})).profile;
+  assert.deepEqual([pr.name, pr.id, pr.recovery], ['졸린판다', 'nara', true]);
+  assert.ok(!JSON.stringify(pr).includes('$'), '복구 코드(가린 값)는 화면에 보내지 않는다');
+  assert.equal(db.profiles.find((x) => x.id === nara.id).recovery.includes(sg.recovery.replace(/-/g, '')), false, '복구 코드는 그대로 남기지 않는다');
+  db.profiles.find((x) => x.username === 'sunny').nickname = 'Abc12';
+  assert.equal((await call('anon', 'signup', { username: 'abc12', password: 'secret1' })).error, 'taken', '남의 닉네임과 같은 아이디는 안 된다');
+  db.profiles.find((x) => x.username === 'sunny').nickname = '햇살';
+  // 테이블에는 닉네임으로 앉는다
+  const mt = await call(nara.tok, 'match', { buyIn: 1000 });
+  assert.equal(mt.view.seats[mt.view.you].name, '졸린판다');
+  assert.ok(mt.view.seats.filter((x, i) => x && i !== mt.view.you).every((x) => /^[가-힣a-zA-Z0-9]{2,8}$/.test(x.name)), 'AI 이름도 사람 닉네임 규칙대로');
+  await call(nara.tok, 'leave', { roomId: mt.roomId });
+  // 비밀번호 복구: 아이디와 복구 코드가 맞으면 새 비밀번호. 쓴 코드는 버리고 새 코드를 준다.
+  const user = () => db.users.find((x) => x.id === nara.id);
+  assert.equal((await call('anon', 'recover', { username: 'nara', code: 'AAAA-BBBB-CCCC', password: 'newpass1' })).error, 'bad_code');
+  assert.equal((await call('anon', 'recover', { username: 'nara', code: sg.recovery, password: '123' })).error, 'bad_password');
+  assert.equal((await call('anon', 'recover', { username: 'nobody', code: sg.recovery, password: 'newpass1' })).error, 'bad_code');
+  assert.equal(user().password, 'secret1');
+  const rc = await call('anon', 'recover', { username: 'nara', code: sg.recovery.toLowerCase(), password: 'newpass1' });
+  assert.ok(rc.ok && rc.email === (await call('anon', 'check', { username: 'nara' })).email && rc.recovery && rc.recovery !== sg.recovery, JSON.stringify(rc));
+  assert.equal(user().password, 'newpass1', '새 비밀번호로 바뀐다');
+  assert.equal((await call('anon', 'recover', { username: 'nara', code: sg.recovery, password: 'newpass2' })).error, 'bad_code', '한 번 쓴 코드는 다시 못 쓴다');
+  const nw = await call(nara.tok, 'recovery_new', {});
+  assert.ok(nw.recovery && nw.recovery !== rc.recovery);
+  assert.equal((await call('anon', 'recover', { username: 'nara', code: rc.recovery, password: 'newpass2' })).error, 'bad_code', '새로 만들면 전 코드는 못 쓴다');
+  assert.ok((await call('anon', 'recover', { username: 'nara', code: nw.recovery, password: 'newpass2' })).ok);
+  assert.equal((await call('anon', 'recovery_new', {})).error, 'auth', '로그인해야 새 코드를 만든다');
+  // 친구 목록: 닉네임으로 보이고 아이디도 함께 온다
+  await call(nara.tok, 'friend_add', { username: 'sunny' });
+  const fl2 = (await call(nara.tok, 'friends', {})).list;
+  assert.deepEqual(fl2.map((f) => [f.id, f.name]), [['sunny', '햇살']]);
+  await call(nara.tok, 'friend_remove', { username: 'sunny' });
+  console.log('  ok 닉네임: 가입·바꾸기·겹침·7일 · 테이블에 닉네임 / 복구 코드: 가입할 때·새로 만들기·한 번만');
+}
 
 // 개발자 도구
 assert.equal((await call(kim.tok, 'admin_find', { username: 'sunny' })).error, 'not_admin');
 assert.equal((await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 1000 })).error, 'not_admin');
 prof(kim).role = 'admin'; // 운영자가 SQL 로 개발자 계정을 정한다
+Object.assign(db.profiles.find((x) => x.username === 'sunny'), { gold: 10000, gems: 50, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' } }); // 아래 계산은 골드 10,000 · 자수정 50 에서 시작한다
 assert.equal((await call(kim.tok, 'me', {})).profile.role, 'admin');
-assert.deepEqual(await call(kim.tok, 'admin_find', { username: 'sunny' }), { name: 'sunny', gold: 10000, gems: 50, league: 0, stats: { hands: 0, wins: 0, big: 0, bestName: '' } }, '실버에 올랐다가 처음부터 다시 했다: 받은 자수정 50 은 그대로');
+assert.deepEqual(await call(kim.tok, 'admin_find', { username: 'sunny' }), { name: 'sunny', nick: '햇살', gold: 10000, gems: 50, league: 1, stats: { hands: 0, wins: 0, big: 0, bestName: '' } }, '열린 리그는 그대로 (실버)');
 assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'add', amount: 25000 }), { before: 10000, after: 35000 });
 assert.equal((await call(lea.tok, 'me', {})).profile.league, 1, '골드를 받아 리그가 열린다');
 assert.deepEqual(await call(kim.tok, 'admin_gold', { username: 'sunny', mode: 'sub', amount: 999999999 }), { before: 35000, after: 0 });

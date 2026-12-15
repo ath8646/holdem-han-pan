@@ -1,9 +1,10 @@
-// 한 번에 세 가지를 만든다:
-//   dist/demo/index.html   서버 없이 도는 미리보기 (한 파일)
-//   dist/site/index.html   Supabase 에 붙는 실제 서비스용 (한 파일, config.json 의 주소·공개 키가 들어간다)
-//   dist/function/index.ts Edge Function 배포용 (src/core 를 합친 한 파일)
+// 한 번에 네 가지를 만든다:
+//   dist/demo/index.html           서버 없이 도는 미리보기 (한 파일)
+//   dist/site/index.html           Supabase 에 붙는 실제 서비스용 (한 파일, config.json 의 주소·공개 키가 들어간다) + 링크 미리보기 그림·아이콘
+//   dist/site/practice/index.html  사이트의 「가입 없이 해 보기」 (연습 모드, 설정에 가입하러 가는 줄이 있다)
+//   dist/function/index.ts         Edge Function 배포용 (src/core 를 합친 한 파일)
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
 const html = readFileSync(root + 'src/client/index.html', 'utf8');
@@ -15,13 +16,22 @@ async function bundle(entry, minify) {
 }
 // 실제 서비스용 페이지는 Supabase 서버에 미리 연결해 둔다 (큰 스크립트를 읽는 동안 연결이 끝나 있게)
 const attr = (s) => String(s).replace(/[&"<>]/g, (c) => '&#' + c.charCodeAt(0) + ';');
-function page(js, config) {
+// 사이트 주소: 링크 미리보기(카카오톡 등)는 그림 주소를 전체 주소로 받는다
+const SITE = 'https://holdem-han-pan.vercel.app';
+const SITE_HEAD = ['<meta property="og:type" content="website">', '<meta property="og:site_name" content="홀덤 한 판">', '<meta property="og:title" content="홀덤 한 판">',
+  '<meta property="og:description" content="게임 머니로만 치는 6인 텍사스 홀덤. 결제나 현금 환전은 없어요.">', '<meta property="og:url" content="' + SITE + '/">',
+  '<meta property="og:image" content="' + SITE + '/og.png">', '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
+  '<meta name="twitter:card" content="summary_large_image">', '<link rel="apple-touch-icon" href="/icon-180.png">', '<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">'].join('\n');
+function page(js, config, head, title) {
   const hints = config && config.url ? '<link rel="preconnect" href="' + attr(new URL(config.url).origin) + '" crossorigin>' : '';
-  return html.replace('<!--HINTS-->', () => hints).replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
+  return html.replace('<!--HINTS-->', () => hints).replace('<!--SITEHEAD-->', () => head || '').replace('<title>홀덤 한 판</title>', () => '<title>' + (title || '홀덤 한 판') + '</title>')
+    .replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
 }
-for (const d of ['dist/demo', 'dist/site', 'dist/function']) mkdirSync(root + d, { recursive: true });
+for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/function']) mkdirSync(root + d, { recursive: true });
 writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false), null));
-writeFileSync(root + 'dist/site/index.html', page(await bundle('src/client/main-site.js', true), cfg));
+writeFileSync(root + 'dist/site/index.html', page(await bundle('src/client/main-site.js', true), cfg, SITE_HEAD));
+writeFileSync(root + 'dist/site/practice/index.html', page(await bundle('src/client/main-practice.js', true), null, '<link rel="apple-touch-icon" href="/icon-180.png">', '홀덤 한 판 · 연습'));
+for (const f of ['og.png', 'icon-180.png', 'icon-512.png']) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);
 const fn = await build({ entryPoints: [root + 'supabase/functions/holdem/index.ts'], bundle: true, format: 'esm', target: 'es2022', write: false, external: ['npm:*', 'jsr:*'], charset: 'utf8', legalComments: 'none' });
 writeFileSync(root + 'dist/function/index.ts', '// tools/build.mjs 가 만든 파일. 고칠 때는 supabase/functions/holdem/index.ts 와 src/core 를 고친 뒤 다시 빌드한다.\n' + fn.outputFiles[0].text);
-for (const f of ['dist/demo/index.html', 'dist/site/index.html', 'dist/function/index.ts']) console.log(f, (readFileSync(root + f).length / 1024).toFixed(0) + ' KB');
+for (const f of ['dist/demo/index.html', 'dist/site/index.html', 'dist/site/practice/index.html', 'dist/function/index.ts']) console.log(f, (readFileSync(root + f).length / 1024).toFixed(0) + ' KB');

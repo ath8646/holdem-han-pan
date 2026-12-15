@@ -1,9 +1,9 @@
 // 테이블 하나의 자리와 판 진행. 시계·저장·통신이 없는 순수 로직이라 브라우저(데모)와 서버(Supabase)가 같은 코드를 쓴다.
 // room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
 import * as E from './engine.js';
-import { decide, STYLES, preflopPct } from './bots.js';
-import { SKINS, CROWN, SHOP_DECKS, leagueDeck, luckOf } from './skins.js';
-import { LEAGUES, leagueAt, isGem } from './leagues.js';
+import { decide, STYLES } from './bots.js';
+import { SKINS, CROWN, SHOP_DECKS, leagueDeck } from './skins.js';
+import { LEAGUES, leagueAt } from './leagues.js';
 
 const L0 = LEAGUES[0];
 // 기본값은 브론즈 리그. 가장 작은 칩 100, 블라인드 100/200.
@@ -65,14 +65,13 @@ export function crownTo(room, champ) {
   return ev;
 }
 
-export function addBot(room, name, style, stack, skin, set) {
-  const seat = room.seats.findIndex((s) => !s);
+export function addBot(room, name, style, stack, skin, set, at) {
+  const seat = at != null && !room.seats[at] ? at : room.seats.findIndex((s) => !s);
   return seat < 0 ? [] : sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
 }
-// AI 의 세트: 높은 리그일수록 자주 끼고(브론즈 다섯에 하나 … 마스터 열에 일곱), 그 리그에서 살 만한 세트만 낀다.
+// AI 의 세트: 높은 리그일수록 자주 끼고(브론즈 다섯에 하나 … 챌린저 열에 아홉), 그 리그에서 살 만한 세트만 낀다.
 // 그 리그에서 막 손이 닿기 시작한 비싼 세트는 드물다. w 는 상점 세트 순서(SHOP_DECKS: 종이학, 눈꽃, 체리, 반딧불, 번개, 톱니바퀴, 판화, 자개,
-// 수정 해골, 블랙홀)대로의 비중이다. 세트를 끼는 AI 열에 셋은 리그 세트를 낀다: 골드 리그에서는 그 리그(가끔 한 칸 아래)의 것,
-// 자수정 리그에서는 다이아 이상 리그의 것 (그 리그에 오른 사람처럼 보이게). 자수정 리그의 AI 는 거의 다 세트를 끼고, 비싼 세트가 흔하다.
+// 오페라, 수정 해골, 블랙홀, 불사조, 리볼버)대로의 비중이다. 세트를 끼는 AI 열에 셋은 그 리그(가끔 한 칸 아래)의 리그 세트를 낀다.
 const BOT_SETS = [
   { p: 0.2, w: [6, 3, 1.5] }, //                                   브론즈
   { p: 0.3, w: [5, 4, 2.5, 2] }, //                                실버
@@ -82,18 +81,25 @@ const BOT_SETS = [
   { p: 0.7, w: [1, 1, 1.5, 2, 3, 4, 3, 1.2] }, //                  마스터
   { p: 0.8, w: [0.5, 1, 1, 1, 2, 3, 3, 4, 3, 2] }, //              그랜드마스터
   { p: 0.9, w: [0.3, 0.6, 0.8, 1, 1.5, 2.5, 3, 4, 3.5, 3, 3, 3, 3] }, // 챌린저
-  { p: 0.9, w: [0.5, 0.8, 1, 1, 1.5, 2, 2.5, 2.5, 2.2, 2, 1.5, 1.5, 1.5] }, // Geode
-  { p: 0.95, w: [0.3, 0.5, 0.8, 1, 1.2, 2, 3, 3, 3, 3, 2.5, 2.5, 2.5] }, //  Cathedral
-  { p: 0.97, w: [0.2, 0.3, 0.5, 0.8, 1, 1.5, 3, 3.5, 3.5, 4, 4, 4, 4] }, // Empyrean
 ];
-const HIGH = [4, 5, 5, 6, 6, 6, 7, 7, 7, 7]; // 자수정 리그의 AI 가 끼는 리그 세트 (다이아~챌린저, 높을수록 흔하게)
 export function botSet(league, rng) {
   const lg = Math.max(0, Math.min(BOT_SETS.length - 1, Number(league) | 0)), b = BOT_SETS[lg];
   if (rng() >= b.p) return 'classic';
-  if (rng() < 0.3) return leagueDeck(isGem(lg) ? HIGH[Math.floor(rng() * HIGH.length)] : lg > 0 && rng() < 0.3 ? lg - 1 : lg).id;
+  if (rng() < 0.3) return leagueDeck(lg > 0 && rng() < 0.3 ? lg - 1 : lg).id;
   let t = rng() * b.w.reduce((a, x) => a + x, 0), i = 0;
   while (i < b.w.length - 1 && (t -= b.w[i]) >= 0) i++;
   return SHOP_DECKS[i];
+}
+
+// AI 의 캐릭터: 그 리그에 있는 사람이 살 만한 캐릭터를 고른다 (브론즈에 600만 골드짜리 로봇이 앉아 있으면 어색하다).
+// 리그를 연 골드의 두 배(브론즈는 1만)까지의 캐릭터가 보통이고, 그보다 한 단계 비싼 캐릭터는 가끔이다. 기본 캐릭터(감자)도 흔하다.
+export function botSkin(league, rng) {
+  const lg = Math.max(0, Math.min(LEAGUES.length - 1, Number(league) | 0)), cap = Math.max(10000, LEAGUES[lg].entry * 2);
+  const ok = SKINS.filter((k) => k.price <= cap), more = SKINS.find((k) => k.price > cap);
+  const x = rng();
+  if (x < 0.25) return SKINS[0].id; // 감자 (기본)
+  if (more && x > 0.93) return more.id;
+  return ok[1 + Math.floor(rng() * (ok.length - 1))].id;
 }
 
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
@@ -123,19 +129,33 @@ export function maintain(room, ctx) {
   }
   const nHumans = room.seats.filter((s) => s && !s.bot).length;
   if (!nHumans) return { events: ev, credits, dead: true };
+  // AI 도 사람처럼 오가고 칩을 다시 산다 (칩을 몰래 깎거나 채우지 않는다):
+  // 칩이 바닥나면 대개 다시 사고 가끔 일어나며, 많이 딴 AI 는 머지않아 일어난다. 그 밖에도 가끔 자리를 뜬다.
+  // 방금 비운 자리는 이번에는 채우지 않는다 (한 판쯤 비었다가 새 사람이 앉는다).
+  const rng = (ctx && ctx.rng) || Math.random, gone = new Set();
   room.seats.forEach((s, i) => {
     if (!s || !s.bot) return;
-    if (s.stack < room.bb * 10) { s.stack = room.botBuy; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); }
-    else if (s.stack > room.botBuy * 3) { s.stack = Math.round((room.botBuy * 1.5) / room.unit) * room.unit; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); }
+    const big = s.stack / room.botBuy;
+    let go = rng() < 0.025;
+    if (s.stack < room.bb * 10) {
+      if (rng() < 0.7) { s.stack = room.botBuy; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); go = false; } else go = true;
+    } else if (big > 4 || (big > 2.5 && rng() < 0.3)) go = true;
+    if (!go) return;
+    room.recent = [...(room.recent || []), s.name].slice(-12); // 나간 이름은 한동안 다시 쓰지 않는다
+    room.seats[i] = null; gone.add(i);
+    ev.push({ t: 'leave', seat: i });
   });
   if (ctx && ctx.fill !== false) {
     const w = leagueAt(room.league).bot.w, step = room.unit * 5;
-    while (room.seats.some((s) => !s)) {
+    // 사람 말고 앉은 사람이 하나도 없게 되면 그 자리도 바로 채운다 (혼자서는 판이 돌지 않는다)
+    const keep = room.seats.filter(Boolean).length >= 2 ? gone : new Set();
+    for (let i = 0; i < room.seats.length; i++) {
+      if (room.seats[i] || keep.has(i)) continue;
       // 성향은 리그의 비중대로 뽑는다 (낮은 리그일수록 잘 따라오고 잘 지는 성향이 많다)
       let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
       while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
       const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
-      ev.push(...addBot(room, ctx.name(room), style, stack, SKINS[Math.floor(ctx.rng() * SKINS.length)].id, botSet(room.league, ctx.rng)));
+      ev.push(...addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i));
     }
   }
   for (const e of ev) if (e.t === 'you') e.view = view(room, e.seat);
@@ -170,24 +190,7 @@ export function begin(room, rng, deck) {
   room.hand = r.hand; room.handNo = r.hand.handNo; room.button = r.hand.button;
   // 패를 못 받은 판 수를 센다 (오래 쉬면 자리를 비워 준다)
   room.seats.forEach((s, i) => { if (s && !s.bot) s.idle = r.hand.players[i].inHand ? 0 : s.idle + 1; });
-  if (!deck) applyLuck(room, r.hand, r.events, rng);
   return after(room, r.events);
-}
-
-// 카드 운(캐릭터 + 세트): 운이 든 판에는 시작 패를 한 벌 더 받아 좋은 쪽을 갖고, 나머지 두 장은 덱 아무 데나 다시 넣는다.
-// 사람에게만 적용하고, 가장 비싼 캐릭터에 가장 화려한 세트를 껴도 여덟 판에 한 판꼴이다.
-function applyLuck(room, hand, ev, rng) {
-  const deal = ev.find((e) => e.t === 'deal');
-  if (!deal) return;
-  for (const seat of deal.order) {
-    const s = room.seats[seat], luck = s && !s.bot ? luckOf(s.skin, s.set) : 0;
-    if (!(luck > 0) || rng() >= luck || hand.deck.length < 12) continue;
-    const p = hand.players[seat], d = hand.deck, alt = [d.pop(), d.pop()];
-    const better = preflopPct(alt) > preflopPct(p.hole), back = better ? p.hole : alt;
-    if (better) p.hole = alt;
-    for (const c of back) d.splice(Math.floor(rng() * (d.length + 1)), 0, c);
-  }
-  deal.holes = deal.order.map((s) => hand.players[s].hole.slice());
 }
 
 // 차례인 자리의 행동을 반영한다. 차례가 아니면 null.

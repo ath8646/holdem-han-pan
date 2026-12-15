@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import * as E from '../src/core/engine.js';
 import * as R from '../src/core/room.js';
 import { STYLES, preflopPct, decide } from '../src/core/bots.js';
-import { LEAGUES, rankFor, RANKS, GEM0, isGem, gemsFor, GEM_REWARDS } from '../src/core/leagues.js';
-const GOLDL = LEAGUES.slice(0, RANKS), GEML = LEAGUES.slice(RANKS);
-import { SKINS, DECKS, SHOP_DECKS, luckOf, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
+import { LEAGUES, rankFor, RANKS, gemsFor, GEM_REWARDS, FIRST_WIN_GEMS } from '../src/core/leagues.js';
+const GOLDL = LEAGUES.slice(0, RANKS);
+import { SKINS, DECKS, SHOP_DECKS, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
+import { BOT_NAMES, pickBotName, suggestNick } from '../src/core/names.js';
+import { NICK_RE, normNick, newRecovery, normRecovery, showRecovery } from '../src/core/social.js';
 
 const C = (s) => s.trim().split(/\s+/).map((x) => (E.RANKS.indexOf(x[0]) << 2) | 'shdc'.indexOf(x[1]));
 const cat = (s) => E.decode(E.evaluate(C(s))).cat;
@@ -244,15 +246,13 @@ const deckFor = (pops) => C(pops).reverse();
 {
   assert.deepEqual(GOLDL.map((l) => l.unit), [10, 50, 100, 500, 1000, 5000, 10000, 50000]);
   assert.deepEqual(GOLDL.map((l) => l.name).slice(-3), ['마스터', '그랜드마스터', '챌린저'], '마스터 위에 두 리그');
-  // 자수정 리그 셋: 골드 리그 뒤에 붙고(번호 8~10), 칩 1개 = 자수정 1개, 위로 갈수록 판이 커진다
-  assert.deepEqual([RANKS, GEM0, GEML.map((l) => l.name)], [8, 8, ['Geode', 'Cathedral', 'Empyrean']]);
-  assert.ok(GEML.every((l, i) => isGem(GEM0 + i) && l.gem) && !isGem(7) && !isGem(0));
-  assert.deepEqual(GEML.map((l) => [l.sb, l.bb, l.minBuy, l.maxBuy]), [[1, 2, 40, 200], [5, 10, 300, 1500], [10, 20, 800, 4000]]);
-  GEML.forEach((l, i) => { if (i) assert.ok(l.minBuy > GEML[i - 1].minBuy && l.bot.noise < GEML[i - 1].bot.noise); });
+  // 리그는 여덟 개뿐이다 (자수정 리그는 뺐다)
+  assert.deepEqual([RANKS, LEAGUES.length], [8, 8]);
+  assert.ok(LEAGUES.every((l) => !l.gem));
   // 리그에 처음 오를 때 받는 자수정: 브론즈 0 … 챌린저 800, 이미 받은 리그 다음부터만
   assert.deepEqual(GEM_REWARDS, [0, 50, 80, 120, 200, 300, 500, 800]);
   assert.deepEqual([gemsFor(0, 0), gemsFor(0, 1), gemsFor(0, 7), gemsFor(3, 5), gemsFor(5, 3), gemsFor(7, 7)], [0, 50, 2050, 500, 0, 0]);
-  assert.ok(GEM_REWARDS[1] >= GEML[0].minBuy, '실버에 오르면 받은 자수정으로 Geode 에 앉을 수 있다');
+  assert.equal(FIRST_WIN_GEMS, 20, '하루 첫 승리에 자수정 20개');
   assert.deepEqual([R.RULES.unit, R.RULES.sb, R.RULES.bb, R.RULES.minBuy, R.RULES.maxBuy], [10, 10, 20, 500, 2000]);
   assert.deepEqual([R.RULES.startGold, R.RULES.freeGold, R.RULES.freeMax], [10000, 500, 3]);
   assert.ok(R.RULES.freeGold >= LEAGUES[0].minBuy, '무료 골드 한 번이면 브론즈에 앉을 수 있다');
@@ -298,15 +298,15 @@ const deckFor = (pops) => C(pops).reverse();
   ok('리그: 칩 값·바이인·승급 / AI 는 보통 사람 수준에서 조금씩 단단해짐');
 }
 
-// 7. 캐릭터의 카드 운: 가장 비싼 캐릭터도 시작 패가 아주 조금 좋아질 뿐이고, 카드는 한 장도 늘거나 겹치지 않는다
+// 7. 캐릭터와 세트는 모습만 바꾼다: 가장 비싼 캐릭터에 가장 비싼 세트를 껴도 시작 패는 같고, 카드는 한 장도 늘거나 겹치지 않는다
 {
   const rng = E.rng32(21);
-  const room = R.createRoom('luck');
-  R.join(room, { uid: 'lucky', name: 'lucky', skin: 'robot', stack: 20000 });
+  const room = R.createRoom('look');
+  R.join(room, { uid: 'rich', name: 'rich', skin: 'robot', set: 'gun', stack: 20000 });
   R.join(room, { uid: 'plain', name: 'plain', skin: 'potato', stack: 20000 });
-  R.addBot(room, 'bot', 1, 20000, 'robot');
+  R.addBot(room, 'bot', 1, 20000, 'robot', 'phoenix');
   const sum = [0, 0, 0];
-  const N = 60000;
+  const N = 40000;
   for (let i = 0; i < N; i++) {
     room.seats.forEach((x) => { if (x) x.stack = 20000; });
     room.hand = null;
@@ -316,36 +316,10 @@ const deckFor = (pops) => C(pops).reverse();
     deal.order.forEach((seat, k) => { assert.deepEqual(deal.holes[k], h.players[seat].hole); sum[seat] += preflopPct(h.players[seat].hole); });
   }
   const avg = sum.map((x) => x / N);
-  console.log('    시작 패 평균 순위(0~1): 로봇 캐릭터', avg[0].toFixed(4), '· 감자', avg[1].toFixed(4), '· AI(로봇 모습)', avg[2].toFixed(4));
-  assert.ok(avg[0] - avg[1] > 0.008 && avg[0] - avg[1] < 0.026, '운의 크기가 예상(약 +0.017)에서 벗어났다: ' + (avg[0] - avg[1]));
-  assert.ok(Math.abs(avg[2] - avg[1]) < 0.006, 'AI 에게는 운이 없어야 한다');
-  assert.ok(SKINS.every((k) => k.luck >= 0 && k.luck <= 0.1) && SKINS[0].luck === 0);
-  // 세트의 운: 캐릭터의 운에 더한다. 아주 작고(최대 2.5%), 비싼 세트·높은 리그 세트일수록 조금 더 크다.
-  assert.ok(DECKS.every((d) => d.luck >= 0 && d.luck <= 0.025) && DECKS[0].luck === 0);
-  const shop = SHOP_DECKS.map((id) => DECKS.find((d) => d.id === id).luck), lgs = DECKS.filter((d) => d.league != null).map((d) => d.luck);
-  const price = SHOP_DECKS.map((id) => DECKS.find((d) => d.id === id).price);
-  assert.ok(shop.every((v, i) => !i || (price[i] > price[i - 1] ? v > shop[i - 1] : price[i] === price[i - 1] && v === shop[i - 1])) && lgs.every((v, i) => !i || v > lgs[i - 1]), '비싼 세트 · 높은 리그 세트일수록 운이 크다 (값이 같으면 운도 같다)');
-  assert.equal(luckOf('robot', 'hole'), 0.125);
-  assert.equal(luckOf('potato', 'classic'), 0);
-  // 세트의 운이 실제로 패에 닿는지: 세트의 운을 잠깐 크게 해서 본다
-  {
-    const hole = DECKS.find((d) => d.id === 'hole'), keep = hole.luck;
-    hole.luck = 0.6;
-    const rm = R.createRoom('luck2');
-    R.join(rm, { uid: 'a', name: 'a', skin: 'potato', set: 'hole', stack: 20000 });
-    R.join(rm, { uid: 'b', name: 'b', skin: 'potato', stack: 20000 });
-    const tot = [0, 0];
-    for (let i = 0; i < 20000; i++) {
-      rm.seats.forEach((x) => { if (x) x.stack = 20000; });
-      rm.hand = null;
-      R.begin(rm, rng);
-      rm.hand.players.forEach((p, k) => { if (p.inHand) tot[k] += preflopPct(p.hole); });
-    }
-    hole.luck = keep;
-    console.log('    세트 운을 0.6 으로 키웠을 때 시작 패 평균: 블랙홀 세트', (tot[0] / 20000).toFixed(4), '· 기본 세트', (tot[1] / 20000).toFixed(4));
-    assert.ok(tot[0] / 20000 - tot[1] / 20000 > 0.06, '세트의 운이 패에 닿아야 한다');
-  }
-  ok('카드 운: 캐릭터 최대 10% + 세트 최대 2.5% · 영향은 작게 · AI 제외 · 카드 52장 그대로');
+  console.log('    시작 패 평균 순위(0~1): 로봇+리볼버', avg[0].toFixed(4), '· 감자+기본', avg[1].toFixed(4), '· AI', avg[2].toFixed(4));
+  assert.ok(Math.abs(avg[0] - avg[1]) < 0.006 && Math.abs(avg[2] - avg[1]) < 0.006, '캐릭터·세트가 패에 닿으면 안 된다');
+  assert.ok(SKINS.every((k) => !('luck' in k)) && DECKS.every((d) => !('luck' in d)), '운 값이 남아 있으면 안 된다');
+  ok('캐릭터·세트는 모습만: 시작 패가 같고 카드 52장 그대로');
 }
 
 // 8. 경기 기록: 앉아 있는 동안 가져온 칩과 돌려받은 칩으로 결과를 낸다
@@ -404,14 +378,6 @@ const deckFor = (pops) => C(pops).reverse();
     const own = cnt['lg_' + LEAGUES[lg].id] || 0;
     assert.ok(own > N * worn * 0.15 && own < N * worn * 0.35, LEAGUES[lg].name + ': 리그 세트를 끼는 AI 가 알맞게 있다 ' + JSON.stringify(cnt));
     prev = worn;
-  }
-  // 자수정 리그의 AI: 거의 다 세트를 끼고, 리그 세트는 다이아 이상의 것만, 비싼 세트가 흔하다
-  for (let lg = GEM0; lg < LEAGUES.length; lg++) {
-    const cnt = {}, N = 4000;
-    for (let i = 0; i < N; i++) { const id = R.botSet(lg, rng); cnt[id] = (cnt[id] || 0) + 1; }
-    assert.ok((cnt.classic || 0) / N < 0.12, LEAGUES[lg].name + ': 거의 다 세트를 낀다 ' + JSON.stringify(cnt));
-    assert.ok(Object.keys(cnt).every((id) => { const d = DECKS.find((x) => x.id === id); return d && !d.top && (d.league == null || d.league >= 4); }), LEAGUES[lg].name + ': ' + JSON.stringify(cnt));
-    assert.ok((cnt.hole || 0) + (cnt.skull || 0) > (cnt.crane || 0) + (cnt.frost || 0), LEAGUES[lg].name + ': 비싼 세트가 흔하다 ' + JSON.stringify(cnt));
   }
   assert.equal(new Set(DECKS.map((d) => d.id)).size, DECKS.length);
   // 순서: 기본 → 리그 세트(리그 순서) → 상점 세트(값 순서) → 왕관
@@ -486,7 +452,7 @@ const deckFor = (pops) => C(pops).reverse();
 }
 // 15. 앤티: 높은 리그는 판마다 모두가 가장 작은 칩 하나를 먼저 낸다. 팟에 바로 들어가고(콜 금액에는 안 든다), 사이드 팟에도 맞게 나뉘며, 칩은 새지 않는다.
 {
-  assert.deepEqual(LEAGUES.map((l) => l.ante || 0), [0, 0, 0, 500, 1000, 5000, 10000, 50000, 0, 5, 10], '플래티넘~챌린저, Cathedral·Empyrean 만 앤티 (가장 작은 칩 하나)');
+  assert.deepEqual(LEAGUES.map((l) => l.ante || 0), [0, 0, 0, 500, 1000, 5000, 10000, 50000], '플래티넘~챌린저만 앤티 (가장 작은 칩 하나)');
   for (const l of LEAGUES) if (l.ante) assert.equal(l.ante, l.unit, l.id + ' 앤티 = 가장 작은 칩');
   // 판 하나: 4명, 앤티 500 → 팟 2,000 으로 시작, 블라인드는 따로
   const h0 = E.startHand({ n: 6, button: 0, sb: 500, bb: 1000, unit: 500, ante: 500, handNo: 1, seats: [{ seat: 0, stack: 20000 }, { seat: 1, stack: 20000 }, null, { seat: 3, stack: 300 }, { seat: 4, stack: 20000 }, null] }, E.rng32(5));
@@ -557,5 +523,59 @@ const deckFor = (pops) => C(pops).reverse();
   const L2 = E.legal(h2);
   if (R.active(r2) && L2.toCall * 2 > L2.pot) assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'fold' }, '비싸면 Claude 대로 접는다');
   ok('Claude 의 수 다듬기: 공짜면 체크 · 싸면 규칙대로 따라감');
+}
+// 17. AI 가 사람처럼 보이게: 사람 닉네임 규칙을 따르는 이름, 리그에 맞는 캐릭터, 칩을 몰래 깎지 않고 자리를 오간다
+{
+  assert.equal(new Set(BOT_NAMES).size, BOT_NAMES.length, 'AI 이름이 겹치면 안 된다');
+  assert.ok(BOT_NAMES.length >= 120, 'AI 이름이 넉넉해야 같은 이름이 자주 돌지 않는다');
+  assert.ok(BOT_NAMES.every((x) => NICK_RE.test(x)), '사람 닉네임 규칙을 따른다: ' + BOT_NAMES.filter((x) => !NICK_RE.test(x)));
+  assert.ok(BOT_NAMES.some((x) => /^[a-z0-9]+$/.test(x)) && BOT_NAMES.some((x) => /[가-힣][0-9]/.test(x)), '영문 이름과 한글+숫자 이름도 섞는다');
+  const rng = E.rng32(77);
+  for (let i = 0; i < 200; i++) assert.ok(NICK_RE.test(suggestNick(rng)));
+  // 이름: 한 테이블에서 겹치지 않고, 방금 나간 이름은 다시 쓰지 않는다
+  {
+    const room = R.createRoom('nm', { league: 0 });
+    R.join(room, { uid: 'h', name: '졸린판다', stack: 1000 });
+    const ctx = { rng, name: (rm) => pickBotName(rm, rng) };
+    R.maintain(room, ctx);
+    const seen = new Map();
+    let leaves = 0, rebuys = 0, joins = 0, shrink = 0;
+    for (let i = 0; i < 3000; i++) {
+      const before = room.seats.map((x) => (x ? { name: x.name, stack: x.stack } : null));
+      const m = R.maintain(room, ctx);
+      const names = room.seats.filter(Boolean).map((x) => x.name);
+      assert.equal(new Set(names).size, names.length, '한 테이블에 같은 이름이 둘이면 안 된다');
+      for (const e of m.events) {
+        if (e.t === 'leave') { leaves++; seen.set(before[e.seat].name, i); }
+        if (e.t === 'join') { joins++; const w = seen.get(e.name); assert.ok(w == null || i - w > 3, '방금 나간 이름이 바로 다시 앉으면 안 된다: ' + e.name); }
+        if (e.t === 'rebuy') { rebuys++; if (e.stack < before[e.seat].stack) shrink++; }
+      }
+      // 판 대신: AI 의 칩을 무작위로 바꾼다 (크게 따거나 다 잃은 AI 가 생기게)
+      room.seats.forEach((x) => { if (x && x.bot) { const r = rng(); x.stack = r < 0.1 ? 0 : r < 0.2 ? room.botBuy * 5 : Math.round((room.botBuy * (0.3 + 2.4 * rng())) / room.unit) * room.unit; } });
+    }
+    assert.equal(shrink, 0, '칩을 몰래 깎는 일은 없다');
+    assert.ok(leaves > 300 && joins > 300 && rebuys > 100, '자리를 오가고 다시 산다: 나감 ' + leaves + ' · 앉음 ' + joins + ' · 다시 삼 ' + rebuys);
+  }
+  // 캐릭터: 리그에 맞게 (브론즈에 비싼 캐릭터는 드물고, 챌린저에는 비싼 캐릭터도 있다)
+  {
+    const cnt = (lg) => { const c = {}; for (let i = 0; i < 4000; i++) { const id = R.botSkin(lg, rng); c[id] = (c[id] || 0) + 1; } return c; };
+    const b = cnt(0), top = cnt(7);
+    assert.ok(!b.robot && !b.ghost && !b.panda && !b.fox, '브론즈에 10만 골드 넘는 캐릭터는 없다: ' + JSON.stringify(b));
+    assert.ok(b.potato > 800, '감자도 흔하다: ' + JSON.stringify(b));
+    assert.ok(top.robot > 0 && top.ghost > 0, '챌린저에는 비싼 캐릭터도 있다: ' + JSON.stringify(top));
+    const price = (c) => Object.entries(c).reduce((s, [id, k]) => s + SKINS.find((x) => x.id === id).price * k, 0) / 4000;
+    assert.ok(price(top) > price(b) * 20, '높은 리그일수록 비싼 캐릭터');
+  }
+  ok('AI 이름·캐릭터·자리 오가기: 사람과 같은 규칙');
+}
+// 18. 닉네임 · 복구 코드
+{
+  assert.deepEqual(['졸린판다', ' abc1 ', 'a', 'abc_d', '가나다라마바사아', '가나다라마바사아자', '띄어 쓰기', '😀😀'].map(normNick), ['졸린판다', 'abc1', '', '', '가나다라마바사아', '', '', '']);
+  const rng = E.rng32(5), c = newRecovery(rng);
+  assert.equal(c.length, 12);
+  assert.equal(normRecovery(showRecovery(c).toLowerCase()), c, '소문자·줄표를 섞어 적어도 같은 코드');
+  assert.equal(normRecovery('ABCD-EFGH-JKL0'), '', '헷갈리는 글자(0·O·1·I)는 없다');
+  assert.equal(showRecovery('ABCDEFGHJKMN'), 'ABCD-EFGH-JKMN');
+  ok('닉네임 규칙 · 복구 코드');
 }
 console.log(n + ' groups passed');

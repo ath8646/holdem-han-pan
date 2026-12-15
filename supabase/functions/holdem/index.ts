@@ -6,8 +6,9 @@ import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
 import { SKINS, DECKS, CROWN, ownedDecks, canWearDeck } from '../../../src/core/skins.js';
-import { LEAGUES, rankFor, isGem, GEM_REWARDS } from '../../../src/core/leagues.js';
-import { GIFT, FRIEND_MAX, newCode, normCode, dayStart } from '../../../src/core/social.js';
+import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS } from '../../../src/core/leagues.js';
+import { GIFT, FRIEND_MAX, newCode, normCode, dayStart, normNick, newRecovery, normRecovery, showRecovery } from '../../../src/core/social.js';
+import { pickBotName } from '../../../src/core/names.js';
 
 declare const Deno: any;
 declare const EdgeRuntime: any;
@@ -16,10 +17,8 @@ const admin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_
 const CLAUDE_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
 const CLAUDE_MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-haiku-5-5';
 const MAIL_DOMAIN = 'id.holdem.invalid'; // 로그인용 내부 주소를 Supabase Auth 가 받는 이메일 모양으로 만들 때만 쓴다. 실제로는 없는 주소라 메일은 가지 않는다.
-const NAMES = ['민트초코', '새벽두시', '감자튀김', '주말농부', '달빛산책', '고양이발', '라면물', '솔방울', '비오는날', '늦잠꾸러기', '파란대문', '옥상정원', '두부한모', '귤껍질', '버스정류장', '모닥불', '겨울바다', '자전거', '호두과자', '종이비행기', '레몬사탕', '구름과자', '밤고구마', '첫눈', '수박씨'];
 const GRACE = 5000; //               화면의 제한 시간이 끝난 뒤 서버가 더 기다려 주는 시간
-const RENAME_MS = 7 * 86400000; //  아이디는 7일에 한 번
-const RESET_MS = 86400000; //       처음부터 다시는 하루에 한 번
+const RENAME_MS = 7 * 86400000; //  아이디·닉네임은 7일에 한 번
 const ADMIN_MAX = 1e12; //          개발자 도구로 정할 수 있는 골드의 위
 const GEM_MAX = 1e9; //             개발자 도구로 정할 수 있는 자수정의 위
 
@@ -35,7 +34,18 @@ const bg = (p: Promise<unknown>) => { const q = p.catch((e) => console.error('bg
 const mail = (login: string) => `${login}@${MAIL_DOMAIN}`;
 const norm = (u: unknown) => { const s = String(u || '').trim().toLowerCase(); return /^[a-z0-9_]{3,16}$/.test(s) ? s : ''; };
 const int = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.floor(Number(v)) || 0));
-const botName = (room: any) => { const used = room.seats.filter(Boolean).map((s: any) => s.name); const free = NAMES.filter((n) => !used.includes(n)); return free[Math.floor(Math.random() * free.length)]; };
+const botName = (room: any) => pickBotName(room, Math.random);
+// 비밀번호 복구 코드: 'salt$sha256(salt+코드)' 로만 남기고, 맞는지는 같은 길이의 문자열을 끝까지 비교한다
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const sha = async (t: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+const sealCode = async (code: string) => { const salt = hex(crypto.getRandomValues(new Uint8Array(16)).buffer); return salt + '$' + (await sha(salt + code)); };
+async function codeOk(sealed: string | null, code: string) {
+  if (!sealed || !code) return false;
+  const [salt, h] = sealed.split('$'), got = await sha(salt + code);
+  let d = got.length ^ (h || '').length;
+  for (let i = 0; i < got.length; i++) d |= got.charCodeAt(i) ^ (h || '').charCodeAt(i);
+  return d === 0;
+}
 const publicStats = (s: any) => ({ hands: Number(s?.hands) || 0, wins: Number(s?.wins) || 0, big: Number(s?.big) || 0, bestName: String(s?.bestName || '') });
 
 async function userOf(req: Request) {
@@ -63,10 +73,10 @@ async function champion() {
 }
 
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,reset_at,crown,free_day,free_n').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
-  // 리그에 처음 오르면 자수정을 받는다 (이미 오른 리그의 몫도 한 번). 처음부터 다시 해서 다시 올라도 두 번 받지 않는다.
+  // 리그에 처음 오르면 자수정을 받는다 (이미 오른 리그의 몫도 한 번).
   const rank = rankFor(Number(data.gold), data.league);
   if (rank > (data.league || 0) || (data.league || 0) > (data.gem_league || 0)) {
     const { data: up } = await admin.rpc('holdem_rank', { p_uid: uid, p_rank: Math.max(rank, data.league || 0), p_rewards: GEM_REWARDS });
@@ -76,7 +86,7 @@ async function profileOf(uid: string) {
   return data;
 }
 // 지금 끼는 세트: 관리자는 고른 그대로(왕관도), 랭킹 1등은 왕관(꺼 두지 않았으면), 그 밖에는 고른 세트 (왕관은 1등만)
-// 리그 세트는 그 리그에 올라 있을 때만 (처음부터 다시 하면 리그가 0 으로 돌아가므로 다시 오를 때까지 기본 세트)
+// 리그 세트는 그 리그에 올라 있을 때만
 const baseOf = (p: any) => (p.deck && p.deck !== CROWN && canWearDeck(p.deck, p.league) ? p.deck : 'classic');
 const deckIn = (p: any) => (p.role === 'admin' ? p.deck || 'classic' : p.champ && p.crown !== false ? CROWN : baseOf(p));
 const ALL_SKINS = SKINS.map((x) => x.id), ALL_DECKS = DECKS.map((x) => x.id);
@@ -87,10 +97,11 @@ const freeLeft = (p: any) => Math.max(0, R.RULES.freeMax - (p.free_day === kstDa
 const pub = (p: any) => {
   const boss = p.role === 'admin';
   return {
-    name: p.nickname, gold: Number(p.gold), gems: Number(p.gems) || 0, league: p.league || 0, role: boss ? 'admin' : 'player', stats: p.stats, settings: p.settings,
+    name: p.nickname, id: p.username, gold: Number(p.gold), gems: Number(p.gems) || 0, league: p.league || 0, role: boss ? 'admin' : 'player', stats: p.stats, settings: p.settings,
     skin: p.skin || 'potato', skins: boss ? ALL_SKINS : p.skins || ['potato'],
     deck: deckIn(p), decks: boss ? ALL_DECKS : ownedDecks(p.decks, p.league, p.champ ? [CROWN] : []), // 산 세트 + 오른 리그까지의 리그 세트 (+ 1등이면 왕관)
     champ: !!p.champ, rank: p.rank ?? null, free: freeLeft(p), ...(p.gemGot ? { gemGot: p.gemGot } : {}),
+    firstWin: p.win_day !== kstDay(), recovery: !!p.recovery, // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
   };
 };
 const seated = async (uid: string) => { const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid).limit(1); return data && data[0] ? (data[0].room_id as string) : null; };
@@ -105,18 +116,38 @@ async function check(b: any) {
   return { exists: !!data, email: data ? mail(data.login || u) : null }; // 로그인 주소가 비어 있는 예전 계정은 아이디가 곧 주소
 }
 
+// 가입: 아이디(로그인·친구 찾기) + 닉네임(테이블·랭킹에 보이는 이름) + 비밀번호. 비밀번호를 잊었을 때 쓸 복구 코드를 하나 만들어 돌려준다.
+// 닉네임을 안 보낸 예전 화면에서는 아이디를 닉네임으로 쓴다.
+const taken = async (name: string) => { const { data, error } = await admin.rpc('holdem_name_taken', { p_name: name }); if (error) throw error; return !!data; };
 async function signup(b: any) {
-  const u = norm(b.username), pw = String(b.password || '');
+  const u = norm(b.username), pw = String(b.password || ''), nick = b.nickname === undefined ? u : normNick(b.nickname);
   if (!u) throw new Fail('bad_username');
+  if (!nick) throw new Fail('bad_nick');
   if (pw.length < 6 || pw.length > 64) throw new Fail('bad_password');
   const { data: ex } = await admin.from('profiles').select('id').eq('username', u).maybeSingle();
-  if (ex) throw new Fail('taken');
+  if (ex || (await taken(u))) throw new Fail('taken');
+  if (nick !== u && (await taken(nick))) throw new Fail('nick_taken');
+  const code = newRecovery(E.cryptoRng()), recovery = await sealCode(code);
   const login = crypto.randomUUID().replace(/-/g, '');
   const { data, error } = await admin.auth.admin.createUser({ email: mail(login), password: pw, email_confirm: true, user_metadata: { username: u } });
   if (error || !data.user) { console.error('signup', error); throw new Fail('signup_failed', 500); }
-  const { error: pe } = await admin.from('profiles').insert({ id: data.user.id, username: u, nickname: u, login, gold: R.RULES.startGold });
-  if (pe) { await admin.auth.admin.deleteUser(data.user.id); throw new Fail('taken'); }
-  return { ok: true, email: mail(login) };
+  const { error: pe } = await admin.from('profiles').insert({ id: data.user.id, username: u, nickname: nick, login, recovery, gold: R.RULES.startGold });
+  if (pe) { await admin.auth.admin.deleteUser(data.user.id); throw new Fail(nick !== u && (await taken(nick)) ? 'nick_taken' : 'taken'); }
+  return { ok: true, email: mail(login), recovery: showRecovery(code) };
+}
+
+// 비밀번호를 잊었을 때: 아이디와 복구 코드가 맞으면 새 비밀번호로 바꾼다. 쓴 코드는 버리고 새 코드를 만들어 돌려준다.
+async function recover(b: any) {
+  const u = norm(b.username), code = normRecovery(b.code), pw = String(b.password || '');
+  if (pw.length < 6 || pw.length > 64) throw new Fail('bad_password');
+  if (!u || !code) throw new Fail('bad_code');
+  const { data: p } = await admin.from('profiles').select('id,login,recovery').eq('username', u).maybeSingle();
+  if (!p || !(await codeOk(p.recovery, code))) throw new Fail('bad_code');
+  const { error } = await admin.auth.admin.updateUserById(p.id, { password: pw });
+  if (error) { console.error('recover', error); throw new Fail('server', 500); }
+  const next = newRecovery(E.cryptoRng());
+  await admin.from('profiles').update({ recovery: await sealCode(next) }).eq('id', p.id);
+  return { ok: true, email: mail(p.login || u), recovery: showRecovery(next) };
 }
 
 /* ───────── 테이블 저장 ───────── */
@@ -144,10 +175,9 @@ async function commit(row: any, room: any, events: any[], extra: any = {}) {
   if (row.version % 50 === 0) await admin.from('room_events').delete().eq('room_id', row.id).lt('seq', row.version - 300);
   return true;
 }
-// 자수정 리그(8~10)의 칩은 자수정으로, 그 밖의 칩은 골드로 돌려준다
-const curOf = (room: any) => (isGem(room && room.league) ? 'gem' : 'gold');
-const settle = (c: any) => admin.rpc('holdem_settle_cur', { p_uid: c.uid, p_amount: Math.max(0, c.amount), p_game: c.game || null, p_cur: c.cur === 'gem' ? 'gem' : 'gold' });
-const credit = (c: any) => ({ uid: c.uid, amount: c.amount, ...(c.cur === 'gem' ? { cur: 'gem' } : {}), ...(c.game ? { game: c.game } : {}) });
+// 테이블의 칩은 골드로 돌려준다 (자수정 리그는 2026-12-15 뺐다)
+const settle = (c: any) => admin.rpc('holdem_settle_cur', { p_uid: c.uid, p_amount: Math.max(0, c.amount), p_game: c.game || null, p_cur: 'gold' });
+const credit = (c: any) => ({ uid: c.uid, amount: c.amount, ...(c.game ? { game: c.game } : {}) });
 
 // 판이 끝났으면 전적을 모으고, 다음 차례가 사람이면 제한 시간을 잡는다.
 function finish(room: any, ev: any[]) {
@@ -156,11 +186,27 @@ function finish(room: any, ev: any[]) {
     const sm = R.summarize(room.hand, ev);
     for (const [seat, x] of Object.entries(sm) as any) {
       const s = room.seats[+seat];
-      if (s && !s.bot && s.uid) out.stats.push({ uid: s.uid, net: x.net, won: isGem(room.league) ? 0 : x.won, score: x.score, name: x.name }); // 가장 큰 팟은 골드 리그만
+      if (s && !s.bot && s.uid) out.stats.push({ uid: s.uid, net: x.net, won: x.won, score: x.score, name: x.name });
     }
   }
   room.lag = (room.lag || 0) + R.estimateMs(ev);
   if (R.toAct(room) >= 0 && R.autoSeat(room) < 0) room.deadline = Date.now() + room.lag + room.turnMs + GRACE;
+  return out;
+}
+
+// 하루(한국 시간)의 첫 승리: 팟을 하나라도 가져간 사람에게 자수정을 준다. 오늘 이미 받았는지 여기서 보고 그 사람에게만 알리며,
+// 겹쳐 받지 않게 저장(holdem_commit)이 한 번 더 확인한다. 알림은 그 판이 끝난 뒤에 화면에 뜬다.
+async function firstWin(out: any) {
+  const won = (out.stats || []).filter((x: any) => x.won > 0);
+  if (!won.length) return out;
+  const day = kstDay();
+  const { data } = await admin.from('profiles').select('id,win_day').in('id', won.map((x: any) => x.uid));
+  for (const p of data || []) {
+    if (p.win_day === day) continue;
+    const st = won.find((x: any) => x.uid === p.id);
+    st.bonus = FIRST_WIN_GEMS; st.day = day;
+    out.events.push({ t: 'bonus', gems: FIRST_WIN_GEMS, only: p.id });
+  }
   return out;
 }
 
@@ -249,14 +295,14 @@ async function drive(roomId: string) {
       if (!a) a = rule;
       const ev = R.action(room, seat, a, { think: Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) });
       if (!ev) continue;
-      out = finish(room, ev);
+      out = await firstWin(finish(room, ev));
     } else {
       const champ = R.humans(room) ? await champion().catch(() => undefined) : undefined; // 판 사이에 왕관을 지금 1등에게 옮긴다
       const m = R.maintain(room, { rng: Math.random, name: botName });
       if (m.dead) {
         // 사람이 모두 떠났다: 테이블을 닫고, 남은 칩과 경기 기록을 정산한다
         const { data: del } = await admin.from('rooms').delete().eq('id', roomId).eq('version', row.version).select('id');
-        if (del && del.length) for (const c of m.credits) await settle({ ...c, cur: curOf(room) });
+        if (del && del.length) for (const c of m.credits) await settle(c);
         return;
       }
       const ev = m.events;
@@ -264,7 +310,7 @@ async function drive(roomId: string) {
       if (R.humanReady(room)) ev.push(...R.begin(room, E.cryptoRng()));
       if (!ev.length) return; // 사람이 칩을 바꿔 올 때까지 기다린다
       out = finish(room, ev);
-      out.credits = m.credits.map((c: any) => credit({ ...c, cur: curOf(room) }));
+      out.credits = m.credits.map((c: any) => credit(c));
       out.gone = m.credits.map((c: any) => c.uid);
     }
     room.driver = { id: me, at: Date.now() };
@@ -283,9 +329,9 @@ async function sweep() {
       if (!s || s.bot || !s.uid) return;
       const p = room.hand && !room.hand.done && room.hand.players[i].inHand ? room.hand.players[i] : null;
       const amount = p ? p.start : s.stack;
-      credits.push({ uid: s.uid, amount, game: R.gameOf(room, s, amount), cur: curOf(room) });
+      credits.push({ uid: s.uid, amount, game: R.gameOf(room, s, amount) });
     });
-    for (const q of room.queue || []) credits.push({ uid: q.uid, amount: q.stack, cur: curOf(room) });
+    for (const q of room.queue || []) credits.push({ uid: q.uid, amount: q.stack });
     const { data: del } = await admin.from('rooms').delete().eq('id', row.id).eq('version', row.version).select('id');
     if (del && del.length) for (const c of credits) await settle(c);
   }
@@ -302,23 +348,23 @@ async function leaveRoom(uid: string, roomId: string, wait = false) {
     const r = R.leave(row.state, uid);
     row.state.driver = null;
     done = r.done;
-    if (await commit(row, row.state, r.events, { credits: r.done && (r.credit > 0 || r.game) ? [credit({ uid, amount: r.credit, game: r.game, cur: curOf(row.state) })] : [], gone: r.done ? [uid] : [] })) break;
+    if (await commit(row, row.state, r.events, { credits: r.done && (r.credit > 0 || r.game) ? [credit({ uid, amount: r.credit, game: r.game })] : [], gone: r.done ? [uid] : [] })) break;
   }
   if (done) await admin.from('room_members').delete().eq('room_id', roomId).eq('user_id', uid);
   const d = drive(roomId);
   bg(d);
   if (!done && wait) { let t: any; await Promise.race([d, new Promise((r) => { t = setTimeout(r, 4000); })]); clearTimeout(t); }
 }
-// 일어났지만 아직 판에 걸려 있는 내 칩 (그 판이 끝나면 골드로, 자수정 리그면 자수정으로 돌아온다)
+// 일어났지만 아직 판에 걸려 있는 내 칩 (그 판이 끝나면 골드로 돌아온다)
 async function pendingChips(uid: string) {
   const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid);
-  const n = { gold: 0, gems: 0 };
+  let n = 0;
   for (const m of data || []) {
     const row = await load(m.room_id);
     const st = row && row.state, i = st ? R.seatOf(st, uid) : -1;
     if (i < 0) continue;
     const p = R.active(st) && st.hand.players[i].inHand ? st.hand.players[i] : null;
-    n[isGem(st.league) ? 'gems' : 'gold'] += p ? p.stack : st.seats[i].stack;
+    n += p ? p.stack : st.seats[i].stack;
   }
   return n;
 }
@@ -332,9 +378,9 @@ const since = () => new Date(dayStart(Date.now())).toISOString();
 async function byName(u: unknown) {
   const n = norm(u);
   if (!n) throw new Fail('no_user', 404);
-  const { data } = await admin.from('profiles').select('id,username,skin,gold,gems,league,stats').eq('username', n).maybeSingle();
+  const { data } = await admin.from('profiles').select('id,username,nickname,skin,gold,gems,league,stats').eq('username', n).maybeSingle();
   if (!data) throw new Fail('no_user', 404);
-  return data as { id: string; username: string; skin: string; gold: number; league: number; stats: any };
+  return data as { id: string; username: string; nickname: string; skin: string; gold: number; gems: number; league: number; stats: any };
 }
 async function linksOf(uid: string) {
   const [x, y] = await Promise.all([
@@ -376,7 +422,7 @@ async function targetRoom(user: any, b: any, rank: number): Promise<{ id: string
   }
   if (!room) throw new Fail('no_room', 404);
   if (room.full) throw new Fail('room_full', 409);
-  if (!isGem(room.league) && room.league > rank) throw new Fail('league_locked', 403); // 자수정 리그는 자수정만 있으면 된다
+  if (room.league > rank) throw new Fail('league_locked', 403);
   return { id: room.id, league: room.league };
 }
 async function giftLeft(uid: string) {
@@ -412,15 +458,14 @@ async function match(user: any, b: any) {
   const p = await profileOf(user.id);
   // 들어갈 방과 리그는 골드를 떼기 전에 확인한다
   const target = mode === 'code' ? await targetRoom(user, { code: b.code }, p.league) : mode === 'friend' ? await targetRoom(user, { username: b.username }, p.league) : null;
-  const lg = target ? target.league : int(b.league, 0, LEAGUES.length - 1), L = LEAGUES[lg], gem = isGem(lg);
-  if (!gem && lg > p.league) throw new Fail('league_locked', 403);
+  const lg = target ? target.league : int(b.league, 0, LEAGUES.length - 1), L = LEAGUES[lg];
+  if (lg > p.league) throw new Fail('league_locked', 403);
   const buyIn = Math.round(Number(b.buyIn) / L.unit) * L.unit;
   if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy)) throw new Fail('bad_buyin');
-  // 골드 리그는 골드를, 자수정 리그는 자수정을 칩으로 바꾼다
-  const pay = gem ? 'holdem_gems' : 'holdem_gold';
+  const pay = 'holdem_gold';
   const { data: left } = await admin.rpc(pay, { p_uid: user.id, p_delta: -buyIn });
-  if (left == null) { const pc = await pendingChips(user.id); throw new Fail((gem ? pc.gems : pc.gold) > 0 ? 'pending' : gem ? 'gems' : 'gold', 409); } // 앞 판에 걸린 칩이 아직 안 돌아왔다
-  const wallet = gem ? { gems: Number(left) } : { gold: Number(left) };
+  if (left == null) throw new Fail((await pendingChips(user.id)) > 0 ? 'pending' : 'gold', 409); // 앞 판에 걸린 칩이 아직 안 돌아왔다
+  const wallet = { gold: Number(left) };
   // set = 지금 끼는 세트. base·crown·free 는 판 사이에 왕관(랭킹 1등 전용)을 다시 정할 때 쓴다 (R.crownTo)
   const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', set: deckIn(p), base: p.role === 'admin' ? p.deck || 'classic' : baseOf(p), crown: p.crown !== false, free: p.role === 'admin', stack: buyIn, at: Date.now() };
   try {
@@ -470,8 +515,8 @@ async function handle(op: string, user: any, b: any) {
       const r = await ranking(user.id, 1).catch(() => null); // 내 순위도 함께 (홈의 랭킹 줄)
       const p = await profileOf(user.id);
       p.rank = r && r.me ? Number(r.me.rank) : null;
-      const room = await seated(user.id), pc = room ? await pendingChips(user.id) : { gold: 0, gems: 0 };
-      return { profile: pub(p), room, pending: pc.gold, pendingGems: pc.gems }; // 판 도중에 일어나 아직 판에 걸려 있는 칩 (골드 · 자수정)
+      const room = await seated(user.id), pc = room ? await pendingChips(user.id) : 0;
+      return { profile: pub(p), room, pending: pc }; // 판 도중에 일어나 아직 판에 걸려 있는 칩
     }
     case 'ranking': {
       // 랭킹 50위까지와 내 순위. 관리자는 랭킹에 없다.
@@ -521,13 +566,14 @@ async function handle(op: string, user: any, b: any) {
       const links = await linksOf(user.id);
       const other = (l: any) => (l.a === user.id ? l.b : l.a);
       const ids = links.map(other);
-      const { data: ps } = ids.length ? await admin.from('profiles').select('id,username,skin,gold,league,stats').in('id', ids) : { data: [] as any[] };
+      const { data: ps } = ids.length ? await admin.from('profiles').select('id,username,nickname,skin,gold,league,stats').in('id', ids) : { data: [] as any[] };
       const rooms = await friendRooms(links.filter((l) => l.status === 'accepted').map(other));
       const list = links.map((l) => {
         const id = other(l), p = (ps || []).find((q: any) => q.id === id);
         if (!p) return null;
         const state = l.status === 'accepted' ? 'friend' : l.asker === user.id ? 'out' : 'in';
-        const row: any = { name: p.username, skin: p.skin || 'potato', state, room: !!(rooms[id] && !rooms[id].full) };
+        // id: 아이디(친구 동작에 쓴다) · name: 닉네임(화면에 보인다)
+        const row: any = { id: p.username, name: p.nickname || p.username, skin: p.skin || 'potato', state, room: !!(rooms[id] && !rooms[id].full) };
         // 가장 높이 올라간 리그와 전적은 친구가 된 뒤에만 보여 준다
         if (state === 'friend') { row.league = rankFor(Number(p.gold), p.league); row.stats = publicStats(p.stats); }
         return row;
@@ -575,11 +621,7 @@ async function handle(op: string, user: any, b: any) {
     }
     case 'match': return await match(user, b);
     case 'history': {
-      // 처음부터 다시 한 뒤의 기록만 보여 준다
-      const p = await profileOf(user.id);
-      let qy = admin.from('games').select('league,friends,ended_at,hands,net,best_name').eq('user_id', user.id);
-      if (p.reset_at) qy = qy.gt('ended_at', p.reset_at);
-      const { data } = await qy.order('ended_at', { ascending: false }).limit(50);
+      const { data } = await admin.from('games').select('league,friends,ended_at,hands,net,best_name').eq('user_id', user.id).order('ended_at', { ascending: false }).limit(50);
       return { list: (data || []).map((g: any) => ({ at: Date.parse(g.ended_at), league: g.league || 0, friends: !!g.friends, hands: g.hands, net: Number(g.net), best: g.best_name || '' })) };
     }
     case 'rename': {
@@ -589,15 +631,23 @@ async function handle(op: string, user: any, b: any) {
       sqlResult(data, error);
       return { profile: pub(await profileOf(user.id)) };
     }
-    case 'reset': {
-      const { data, error } = await admin.rpc('holdem_reset', { p_uid: user.id, p_gold: R.RULES.startGold, p_since: new Date(Date.now() - RESET_MS).toISOString() });
+    case 'nickname': {
+      const n = normNick(b.nickname);
+      if (!n) throw new Fail('bad_nick');
+      const { data, error } = await admin.rpc('holdem_nick', { p_uid: user.id, p_nick: n, p_since: new Date(Date.now() - RENAME_MS).toISOString() });
       sqlResult(data, error);
       return { profile: pub(await profileOf(user.id)) };
+    }
+    case 'recovery_new': {
+      // 복구 코드를 새로 만든다 (전에 만든 코드는 더 쓸 수 없다). 코드는 이 답에서 한 번만 보여 준다.
+      const code = newRecovery(E.cryptoRng());
+      await admin.from('profiles').update({ recovery: await sealCode(code) }).eq('id', user.id);
+      return { recovery: showRecovery(code) };
     }
     case 'admin_find': {
       await mustAdmin(user.id);
       const t = await byName(b.username);
-      return { name: t.username, gold: Number(t.gold), gems: Number(t.gems) || 0, league: rankFor(Number(t.gold), t.league), stats: publicStats(t.stats) };
+      return { name: t.username, nick: t.nickname || t.username, gold: Number(t.gold), gems: Number(t.gems) || 0, league: rankFor(Number(t.gold), t.league), stats: publicStats(t.stats) };
     }
     case 'admin_gold': {
       await mustAdmin(user.id);
@@ -631,7 +681,7 @@ async function handle(op: string, user: any, b: any) {
         room.seats[seat].away = 0; room.lag = 0; room.driver = null; // 사람이 움직였으니 AI 진행을 새로 맡긴다
         const a = b.action || {};
         // muck: 카드를 일부러 던져 접었다 (체크가 공짜여도 접는다)
-        return finish(room, R.action(room, seat, { type: String(a.type || ''), to: Number(a.to) || 0, muck: a.muck === true }) || []);
+        return firstWin(finish(room, R.action(room, seat, { type: String(a.type || ''), to: Number(a.to) || 0, muck: a.muck === true }) || []));
       });
       bg(drive(roomId));
       return { ok: true };
@@ -645,7 +695,7 @@ async function handle(op: string, user: any, b: any) {
         if (Date.now() < (room.deadline || 0)) return { ok: true, wait: room.deadline - Date.now() };
         const ev = R.timeout(room);
         room.driver = null;
-        if (ev) { const out = finish(room, ev); await commit(row, room, out.events, out); }
+        if (ev) { const out = await firstWin(finish(room, ev)); await commit(row, room, out.events, out); }
       }
       bg(drive(roomId));
       return { ok: true };
@@ -663,14 +713,13 @@ async function handle(op: string, user: any, b: any) {
         const r = R.setStack(row.state, user.id, target);
         if (!r) throw new Fail('bad_exchange');
         row.state.driver = null;
-        // 골드 리그는 골드와, 자수정 리그는 자수정과 칩을 바꾼다
-        const cur = curOf(row.state), pay = cur === 'gem' ? 'holdem_gems' : 'holdem_gold';
+        const pay = 'holdem_gold';
         let left: any = null;
         if (r.delta > 0) {
           ({ data: left } = await admin.rpc(pay, { p_uid: user.id, p_delta: -r.delta }));
-          if (left == null) throw new Fail(cur === 'gem' ? 'gems' : 'gold');
+          if (left == null) throw new Fail('gold');
         }
-        const okc = await commit(row, row.state, r.events, { credits: r.delta < 0 ? [credit({ uid: user.id, amount: -r.delta, cur })] : [] });
+        const okc = await commit(row, row.state, r.events, { credits: r.delta < 0 ? [credit({ uid: user.id, amount: -r.delta })] : [] });
         if (!okc) { if (r.delta > 0) await admin.rpc(pay, { p_uid: user.id, p_delta: r.delta }); continue; }
         bg(drive(roomId));
         const p = await profileOf(user.id);
@@ -681,7 +730,7 @@ async function handle(op: string, user: any, b: any) {
     case 'leave': {
       await leaveRoom(user.id, roomId, true);
       const p = await profileOf(user.id), pc = await pendingChips(user.id);
-      return { gold: Number(p.gold), gems: Number(p.gems) || 0, profile: pub(p), pending: pc.gold, pendingGems: pc.gems }; // 아직 판에 걸려 있어 그 판이 끝나면 돌아올 칩 (골드 · 자수정)
+      return { gold: Number(p.gold), gems: Number(p.gems) || 0, profile: pub(p), pending: pc }; // 아직 판에 걸려 있어 그 판이 끝나면 돌아올 칩
     }
   }
   throw new Fail('bad_op');
@@ -694,6 +743,7 @@ Deno.serve(async (req: Request) => {
     const op = String(b.op || '');
     if (op === 'check') return json(await check(b));
     if (op === 'signup') return json(await signup(b));
+    if (op === 'recover') return json(await recover(b));
     const user = await userOf(req);
     if (!user) throw new Fail('auth', 401);
     return json(await handle(op, user, b));
