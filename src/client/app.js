@@ -222,8 +222,10 @@ function hideX(stay) {
 }
 function dropX() {
   el.table.classList.remove('xmode');
-  show(el.xpanel, false);
-  el.bar.classList.add('off');
+  // 매칭 화면으로 넘어가는 중이면 교환 화면이 마저 흐려진 뒤에 숨긴다 (자리가 빨리 잡혀도 툭 사라지지 않게)
+  // 아래 버튼 줄도 패널과 함께 흐려진 뒤에 끈다 (그사이 내 차례가 오면 그대로 둔다)
+  if (M.on) setTimeout(() => { if (X.on) return; show(el.xpanel, false); if (!K.on) el.bar.classList.add('off'); }, 260);
+  else { show(el.xpanel, false); el.bar.classList.add('off'); }
 }
 function xAdd(v) {
   if (X.wait) return;
@@ -885,7 +887,7 @@ async function toHome(msg) {
   TB.reset();
   await bloom(false);
   if (xs) dropX();
-  matchEnd(false);
+  matchEnd();
   S.screen = 'home'; S.busy = false;
   renderHome(msg || '');
 }
@@ -970,45 +972,89 @@ async function trialDone(now) {
 // → 매칭 잡을 때 매칭 대기 화면. 게임 시작은 칩을 고른 뒤부터 자리가 잡힐 때까지 이 화면으로 기다린다.
 // 판 도중이라 줄을 섰으면 판이 끝나 자리에 앉을 때까지 이어지고(테이블은 앉은 뒤에 보인다), 바로 앉으면 잠깐 보였다가 테이블로 바뀐다.
 // 코드 · 친구로 들어간 방이 꽉 차 줄을 섰을 때도 같은 화면으로 기다린다 (「자리가 나길 기다리고 있어요」).
-const M = { on: false, t0: 0, timer: 0, ask: false, stop: false, queued: false, done: '', bye: '', closing: false };
+// 움직임 (2026-12-16 사용자: "매칭 애니메이션 좀 더 매끄럽게"): 모두 transform · opacity 만 쓴다.
+//  들어올 때 — 교환 화면이 사라지는 동안 점이 살짝 커지며 나타나고, 고리 · 아래 글자가 뒤따른다(CSS transition).
+//  기다릴 때 — 꼬리가 흐려지는 고리가 일정하게 돈다(합성 층에서 돌아 화면이 바빠도 끊기지 않는다).
+//  잡혔을 때 — 점이 펠트 자리로 커지며 사라지고, 그 자리에 펠트가 살짝 커지며 나타난 뒤 카드 · 칩 · 아래 패널이 뒤따른다.
+const M = { on: false, t0: 0, timer: 0, ask: false, stop: false, queued: false, done: '', bye: '', closing: false, anims: [], seq: 0 };
+const OUT = 'cubic-bezier(.23,1,.32,1)', SETTLE = 'cubic-bezier(.32,.72,0,1)';
 function matchOn(title, stopText, done, bye) {
   const m = $('#match');
+  if (M.anims.length) { M.seq++; for (const a of M.anims.splice(0)) a.cancel(); } // 테이블로 걷던 중이면 그만두고 매칭 화면을 그대로 쓴다
   if (!M.on) { M.t0 = Date.now(); M.stop = false; }
   M.on = true; M.queued = false; M.done = done; M.bye = bye || '매칭을 취소했어요';
   $('#mStop').textContent = stopText; $('#mStop').disabled = false;
   m.style.top = el.stage.offsetTop + 'px';
   el.table.classList.add('mmode');
-  show(m, true);
-  requestAnimationFrame(() => { if (M.on) m.classList.add('on'); });
-  TB.say(title, true);
+  if (m.hidden) { show(m, true); m.classList.remove('on'); void m.offsetWidth; } // 처음 그린 모습(작고 투명)에서 시작해야 커지며 나타난다
+  m.classList.add('on');
+  sayIn(title);
   tickMatch();
   clearInterval(M.timer); M.timer = setInterval(tickMatch, 1000);
+}
+// 위 문장을 바꾸며 살짝 떠오르게 한다 (같은 문장이면 그대로)
+function sayIn(text) {
+  const key = Array.isArray(text) ? text.join('\n') : text;
+  if (!key || el.say.dataset.k === key) return;
+  TB.say(text, true);
+  if (!A.reduced && el.say.animate) el.say.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: OUT });
 }
 function tickMatch() {
   const s = Math.max(0, Math.floor((Date.now() - M.t0) / 1000));
   $('#mTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
-// 자리를 잡았다: 매칭 화면을 걷고 테이블을 보인다. 너무 빨리 잡혀도 매칭 화면이 번쩍 지나가지 않게 조금은 보여 준다.
+// 자리를 잡았다: 매칭 화면을 걷고 테이블을 보인다. 너무 빨리 잡혀도 점이 나타나 고리가 한 바퀴쯤 돈 뒤에 넘어간다.
 async function matchOff(say) {
   if (!M.on || M.closing) return;
   M.closing = true;
-  const rest = 900 - (Date.now() - M.t0);
+  const rest = 1000 - (Date.now() - M.t0);
   if (rest > 0) await A.wait(rest);
   M.closing = false;
   if (!M.on) return; // 그사이 취소했다
-  matchEnd(true);
+  M.on = false; M.queued = false; M.ask = false; clearInterval(M.timer);
+  $('#mStop').disabled = true;
   // 「매칭됐어요」를 보인다. 다만 이미 내 차례면 테이블이 미뤄 둔 물음(「체크할까요, 걸까요?」)을 보인다
   const g = TB.heldSay();
-  TB.say(K.on && g ? g : say || g || '');
+  sayIn(K.on && g ? g : say || g || '');
+  await matchReveal();
+  const later = TB.heldSay(); // 걷는 동안 테이블이 미뤄 둔 문장 (판이 벌써 움직였다)
+  if (later) TB.say(later);
 }
-// 매칭 화면을 치운다. soft 면 테이블이 서서히 나타나고, 아니면(홈으로 가는 길 · 오류) 바로 치운다.
-function matchEnd(soft) {
-  if (!M.on) return;
-  M.on = false; M.queued = false; M.ask = false; clearInterval(M.timer);
+// 점이 테이블이 된다: 고리 · 시간 · 글자를 먼저 걷고, 점이 펠트 자리로 커지며 사라지는 동안 펠트 · 자리가 나타나고(펠트는 살짝 커지며),
+// 그 위의 카드 · 칩 · 아래 패널이 뒤따른다. 자리 · 카드의 위치는 건드리지 않는다(펠트만 커진다): 그동안 놓이는 카드가 어긋나지 않게.
+function matchReveal() {
+  const m = $('#match'), dot = $('.m-dot', m), id = ++M.seq;
+  const done = () => {
+    if (M.seq !== id) return;
+    el.table.classList.add('m-still'); // 걷은 뒤 CSS 로 되돌아갈 때 다시 사라졌다 나타나지 않게
+    el.table.classList.remove('mmode');
+    m.classList.remove('on'); show(m, false);
+    void el.table.offsetWidth;
+    for (const a of M.anims.splice(0)) a.cancel();
+    requestAnimationFrame(() => el.table.classList.remove('m-still'));
+  };
+  if (A.reduced || !dot.animate) { done(); return Promise.resolve(); }
+  const f = el.felt.getBoundingClientRect(), d = dot.getBoundingClientRect();
+  const dx = f.left + f.width / 2 - (d.left + d.width / 2), dy = f.top + f.height / 2 - (d.top + d.height / 2);
+  const s = Math.max(1, (0.9 * Math.min(f.width, f.height)) / Math.max(1, d.width)); // 펠트 레일 안쪽까지만 커진다
+  const go = (node, frames, o) => { M.anims.push(node.animate(frames, { fill: 'both', ...o })); };
+  for (const n of m.querySelectorAll('.m-spin, .m-time, .m-suit, .m-sub, .m-stop')) go(n, [{ opacity: getComputedStyle(n).opacity }, { opacity: 0 }], { duration: 150, easing: 'ease-out' });
+  // 점이 커지며 흐려지는 동안 같은 자리에서 펠트가 나타난다 (두 모습이 겹쳐 머무는 때가 짧게)
+  go(dot, [{ transform: 'none' }, { transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')' }], { duration: 520, easing: SETTLE });
+  go(dot, [{ opacity: 1 }, { opacity: 0 }], { duration: 230, delay: 150, easing: 'ease-out' });
+  go(el.stage, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 150, easing: 'ease-out' });
+  go(el.felt, [{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 480, delay: 150, easing: OUT });
+  [el.Lcards, el.Lstage, el.Lfx, el.Lrail, el.panel].forEach((n, i) => go(n, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 340 + i * 24, easing: 'ease-out' }));
+  return Promise.all(M.anims.map((a) => a.finished.catch(() => {}))).then(done);
+}
+// 매칭 화면을 바로 치운다 (홈으로 가는 길 · 오류 · 취소). 걷는 중이던 움직임도 멈춘다.
+function matchEnd() {
+  M.on = false; M.queued = false; M.ask = false; M.closing = false; M.seq++; clearInterval(M.timer);
+  for (const a of M.anims.splice(0)) a.cancel();
   const m = $('#match');
-  m.classList.remove('on');
+  m.classList.remove('on'); show(m, false);
   el.table.classList.remove('mmode');
-  if (soft) setTimeout(() => { if (!M.on) show(m, false); }, 200); else { show(m, false); TB.heldSay(); }
+  TB.heldSay();
 }
 // 매칭 취소. 서버에 묻는 중이면 답이 온 뒤에 일어난다 (답이 오기 전에 화면만 나가면 잡힌 자리가 그대로 남는다)
 function matchStop() {
@@ -1068,7 +1114,7 @@ async function enter(target) {
     } catch (e) {
       M.ask = false;
       const stop = M.stop;
-      matchEnd(false);
+      matchEnd();
       if (stop) { await toHome('매칭을 취소했어요'); return; }
       if (['no_room', 'room_full', 'not_friend', 'demo_code', 'league_locked'].includes(e.code)) { await toHome(errText(e)); return; }
       amount = await rearmX(errSay(e));
@@ -1092,7 +1138,7 @@ async function leave(msg) {
   await A.wait(300);
   TB.reset();
   await bloom(false);
-  matchEnd(false); // 매칭 화면이었으면 테이블이 가려진 뒤에 치운다
+  matchEnd(); // 매칭 화면이었으면 테이블이 가려진 뒤에 치운다
   S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
   const back = backOf(), d = purse() + back - S.startGold; // 아직 판에 걸려 돌아오는 칩도 내 것으로 센다
   renderHome(msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
