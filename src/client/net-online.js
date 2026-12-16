@@ -45,6 +45,7 @@ export function createOnline(cfg, opt) {
   const setMe = (p) => {
     me.name = p.name; me.id = p.id || me.id || ''; me.gold = p.gold; me.gems = Number(p.gems) || 0; me.league = p.league || 0; me.role = p.role || 'player';
     me.firstWin = p.firstWin !== false; me.recovery = !!p.recovery; // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
+    me.tut = p.tut === undefined ? 'old' : p.tut; // 홀덤 배우기: null 이면 아직 안 물었다 (가입하고 처음)
     if (Number(p.gemGot) > 0) me.gemGot = (me.gemGot || 0) + Number(p.gemGot); // 리그에 올라 막 받은 자수정 (홈이 한 번 알리고 지운다)
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
@@ -218,6 +219,8 @@ export function createOnline(cfg, opt) {
     rankCached() { return uid ? load(keyRank(uid)) : null; },
     async rename(username) { await profiled('rename', { username }); },
     async nickname(nickname) { await profiled('nickname', { nickname }); },
+    // 홀덤 배우기를 끝까지 했거나(done) 건너뛰었다: 처음 한 번만 적히고, 끝까지 했으면 자수정을 받는다
+    async tutorial(done) { const r = await call('tutorial', { done: !!done }); me.gems = Number(r.gems) || 0; me.tut = r.tut; persist(); return r; },
     async recoveryNew() { const r = await call('recovery_new'); me.recovery = true; persist(); return r.recovery; },
     async adminFind(username) { return call('admin_find', { username }); },
     async adminGold(username, mode, amount, cur) { return call('admin_gold', { username, mode, amount, cur: cur || 'gold' }); },

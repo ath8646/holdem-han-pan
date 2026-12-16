@@ -6,7 +6,7 @@ import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
 import { SKINS, DECKS, CROWN, ownedDecks, canWearDeck } from '../../../src/core/skins.js';
-import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS } from '../../../src/core/leagues.js';
+import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS } from '../../../src/core/leagues.js';
 import { GIFT, FRIEND_MAX, newCode, normCode, dayStart, normNick, newRecovery, normRecovery, showRecovery } from '../../../src/core/social.js';
 import { pickBotName } from '../../../src/core/names.js';
 
@@ -73,7 +73,7 @@ async function champion() {
 }
 
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery,tut').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
   // 리그에 처음 오르면 자수정을 받는다 (이미 오른 리그의 몫도 한 번).
@@ -102,6 +102,7 @@ const pub = (p: any) => {
     deck: deckIn(p), decks: boss ? ALL_DECKS : ownedDecks(p.decks, p.league, p.champ ? [CROWN] : []), // 산 세트 + 오른 리그까지의 리그 세트 (+ 1등이면 왕관)
     champ: !!p.champ, rank: p.rank ?? null, free: freeLeft(p), ...(p.gemGot ? { gemGot: p.gemGot } : {}),
     firstWin: p.win_day !== kstDay(), recovery: !!p.recovery, // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
+    tut: p.tut ?? null, // 홀덤 배우기: null 이면 아직 안 물었다 (가입하고 처음) · done · skip · old(이 기능 전에 가입)
   };
 };
 const seated = async (uid: string) => { const { data } = await admin.from('room_members').select('room_id').eq('user_id', uid).limit(1); return data && data[0] ? (data[0].room_id as string) : null; };
@@ -745,6 +746,12 @@ async function handle(op: string, user: any, b: any) {
         return { gold: Number(p.gold), gems: Number(p.gems) || 0, stack: row.state.seats[r.seat].stack };
       }
       throw new Fail('busy', 409);
+    }
+    case 'tutorial': {
+      // 홀덤 배우기를 끝까지 했거나(done: true) 건너뛰었다(false): 처음 한 번만 적고, 끝까지 했으면 자수정을 준다 (건너뛰면 보상 없음)
+      const { data, error } = await admin.rpc('holdem_tutorial', { p_uid: user.id, p_done: b.done === true, p_gems: TUT_GEMS });
+      if (error || !data) { console.error('tutorial', error); throw new Fail('server', 500); }
+      return { gems: Number(data.gems) || 0, tut: data.tut ?? null, got: Number(data.got) || 0 };
     }
     case 'leave': {
       await leaveRoom(user.id, roomId, true);

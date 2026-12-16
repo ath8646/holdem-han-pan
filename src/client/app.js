@@ -14,6 +14,7 @@ import { SKINS, skinOf, DECKS, deckOf } from '../core/skins.js';
 import { LEAGUES, FIRST_WIN_GEMS } from '../core/leagues.js';
 import { GIFT, normCode, normNick, normRecovery } from '../core/social.js';
 import { suggestNick } from '../core/names.js';
+import { createTutor } from './tutorial.js';
 
 let conn;
 // booting: 서버에서 내 정보를 아직 못 받았다. warm: 그동안 이 기기에 남겨 둔 내 정보로 홈을 보여 주고 있다. ready: 받으면 끝나는 약속
@@ -429,6 +430,7 @@ function closeSheet(now) {
   if (!sh) return;
   sheet = null;
   show($('#scrim'), false);
+  if (!now && S.screen === 'home') setTimeout(askTut, 320); // 복구 코드 시트를 닫으면 (가입하고 처음) 홀덤 배우기를 묻는다
   if (now || A.reduced) { show(sh, false); return; }
   A.to(sh, { y: sh.offsetHeight + 20 }, A.FLAT);
   A.wait(240).then(() => { if (sheet !== sh) show(sh, false); });
@@ -887,6 +889,50 @@ async function toHome(msg) {
   renderHome(msg || '');
 }
 
+/* ───────── 홀덤 배우기 (튜토리얼) ───────── */
+// 2026-12-16 사용자: "처음 가입했을 때 홀덤 규칙 자세하게 알려 주는 튜토리얼" — 연습 한 판 따라 하기 · 끝까지 하면 자수정 20 · 가입한 사람만 · 건너뛰면 보상 없음.
+// 가입하고 처음(서버의 tut 이 null)이면 홈에서 한 번 묻는다. 설정의 「홀덤 배우기」로 언제든 다시 할 수 있다 (보상은 처음 한 번).
+const TU = { run: null, asked: false, got: 0 };
+function askTut() {
+  if (TU.asked || TU.run || sheet || S.busy || S.booting || S.trial || S.screen !== 'home' || !online() || conn.me.tut !== null) return;
+  TU.asked = true;
+  openSheet('shTut');
+}
+async function tutSkip() {
+  closeSheet();
+  try { await conn.tutorial(false); } catch (e) { /* 다음에 다시 묻는다 */ TU.asked = false; }
+  renderHome('설정의 「홀덤 배우기」에서 언제든 연습할 수 있어요');
+}
+async function tutStart() {
+  closeSheet(true);
+  if (S.busy || S.screen !== 'home' || TU.run) return;
+  Snd.unlock();
+  S.busy = true; TU.got = 0;
+  T.skin = conn.me.skin;
+  TB.reset(); TB.setLeague(0); T.me = 0;
+  const keep = { send: T.send, onEnd: T.onEnd, timed: T.timed, canThrow: T.canThrow };
+  T.onEnd = null; T.timed = false; T.canThrow = () => false;
+  el.table.classList.add('tut');
+  const tutor = createTutor({
+    TB, T, A, me: conn.me,
+    mode: (m) => { el.table.dataset.tut = m || ''; },
+    guide: () => openSheet('shGuide'),
+    finish: async () => { const r = await conn.tutorial(true); TU.got = r.got || 0; if (TU.got) Snd.win(true); return r; },
+  });
+  TU.run = tutor;
+  await bloom(true, () => TB.layout());
+  S.screen = 'table'; S.busy = false;
+  let end = 'quit';
+  try { end = await tutor.run(); } catch (e) { console.error(e); }
+  TU.run = null;
+  if (K.on) kDone(null);
+  Object.assign(T, keep);
+  el.table.classList.remove('tut'); el.table.dataset.tut = '';
+  closeSheet(true);
+  S.busy = true;
+  await toHome(end !== 'done' ? '설정의 「홀덤 배우기」에서 언제든 처음부터 다시 할 수 있어요' : TU.got ? '자수정 ' + TU.got + '개를 받았어요. 게임 시작을 눌러 볼까요?' : '게임 시작을 눌러 진짜 테이블에 앉아 봐요');
+}
+
 // target: 없으면 내 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로 들어가기, { friend } 친구가 있는 방으로.
 // 친구 방에 들어갈 때는 그 방의 리그(target.league)를 따른다.
 // 가입 없이 한 판: 교환 화면 없이 브론즈 리그에 바로 앉는다 (칩은 최대 바이인)
@@ -1108,6 +1154,7 @@ async function authGo() {
     applySettings();
     renderHome(st === 'code' ? '비밀번호를 바꿨어요' : AU.exists ? '' : '가입했어요. 시작 골드 ' + fmt(conn.me.gold) + '을 받았어요');
     if (got) openCode(got, st === 'code' ? '쓴 복구 코드는 이제 못 써요. 새 코드를 캡처하거나 적어 두세요.' : ''); // 가입하면 받는 복구 코드는 이때 한 번만 보인다
+    else setTimeout(askTut, 500);
     return;
   } catch (e) {
     AU.busy = false;
@@ -1134,6 +1181,9 @@ function bind() {
   tap('#lgList', (e) => { const b = e.target.closest('button[data-lg]'); if (b) { Snd.tap(); chooseLeague(Number(b.dataset.lg)); renderLeagues(); } });
   open('#btnGuide', () => openSheet('shGuide'));
   open('#btnGuide2', () => openSheet('shGuide'));
+  open('#btnTut', tutStart);
+  tap('#tutGo', () => { Snd.tap(); tutStart(); });
+  tap('#tutSkip', () => { Snd.tap(); tutSkip(); });
   tap('#scrim', () => closeSheet());
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => closeSheet());
   tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome('골드 ' + fmt(RULES.freeGold) + '을 받았어요. 한 판 할까요?'); } catch (e) { renderHome(ERR[e.code] || '연결이 고르지 않아요. 한 번 더 눌러 주세요'); } });
@@ -1159,7 +1209,7 @@ function bind() {
   tap('#admMode', (e) => { const b = e.target.closest('button'); if (b) { AD.mode = b.dataset.v; Snd.tap(); renderAdmin(); } });
   tap('#admCur', (e) => { const b = e.target.closest('button'); if (b) { AD.cur = b.dataset.v; Snd.tap(); renderAdmin(); } });
   tap('#admBack', openSettings);
-  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false; showAuth(); });
+  tap('#btnLogout', async () => { closeSheet(true); TU.asked = false; await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false; showAuth(); });
   // 상점
   tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); playDeck(); } });
   tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) { SH.sel[SH.tab] = b.dataset.id; Snd.unlock(); Snd.tap(); renderShop(); playDeck(); } });
@@ -1194,6 +1244,7 @@ function bind() {
   // 테이블
   tap('#btnLeave', () => {
     Snd.tap();
+    if (TU.run) { TU.run.quit(); return; } // 홀덤 배우기를 그만한다 (홈으로)
     if (X.on && X.first) { if (X.res && !X.wait) { const r = X.res; X.res = null; r(null); } return; }
     const s = T.seats[T.me];
     if (T.live && s && s.inHand && !s.folded) { $('#leaveSay').textContent = '지금 일어나면 이 판은 접게 돼요'; openSheet('shLeave'); } else leave();
@@ -1278,7 +1329,7 @@ export async function start(make, o) {
     };
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
-    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, D, SE, Snd, conn, enter, leave, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openMine, openFriends, openHist, openRank, openCode, openSettings, renderHome, renderLeagues, chooseLeague };
+    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, D, SE, Snd, conn, enter, leave, tutStart, TU, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openMine, openFriends, openHist, openRank, openCode, openSettings, renderHome, renderLeagues, chooseLeague };
     if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
     if (!online()) { // 혼자 하는 연습: 이 기기 안에 다 있어서 바로 준비된다
       try { await conn.init(); } catch (e) { /* 남겨 둔 값이 깨졌으면 새로 시작한 것으로 친다 */ }
@@ -1303,6 +1354,7 @@ export async function start(make, o) {
     } else if (S.screen === 'home') goHome(S.msg === NOTE ? '' : undefined);
     reveal();
     if (ok) setTimeout(() => { const c = conn.histCached(); if (!c || Date.now() - c.at > 60000) prefetchHist(); }, 1200);
+    if (ok) setTimeout(askTut, 700);
   };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 }

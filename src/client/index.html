@@ -545,9 +545,29 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   </div>
   <div class="layer" id="Lcards"></div><div class="layer" id="Lfx"></div><div class="layer" id="Lstage"></div><div class="layer" id="Lrail"></div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <i class="tut-ring" id="tutRing" hidden></i>
+  <div class="tut" id="tut" hidden role="status" aria-live="polite">
+    <p id="tutText"></p>
+    <div class="tut-row"><span class="tut-no" id="tutNo"></span><button class="txt press" id="tutAlt" hidden></button><button class="pill press" id="tutNext">다음</button></div>
+  </div>
 </section>
 
 <style>
+/* 홀덤 배우기: 윗줄 아래에 안내 말풍선, 눌러야 할 곳에 깜빡이는 고리. 내 차례에는 눌러야 할 버튼만 남긴다 */
+.tut{position:absolute;left:12px;right:12px;top:48px;z-index:12;max-width:496px;margin:0 auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:20px;padding:14px 16px 10px;box-shadow:0 0 0 1px var(--line),0 10px 28px rgba(0,0,0,.2)}
+.tut p{margin:0;font:500 15px/22px var(--font);white-space:pre-line;word-break:keep-all}
+.tut-row{display:flex;align-items:center;gap:4px;margin-top:8px;min-height:40px}
+.tut-no{margin-right:auto;font:600 13px/18px var(--font);color:var(--ink-sub);font-variant-numeric:tabular-nums}
+.tut .pill{height:40px;min-width:88px;padding:0 20px;font-size:15px}
+.tut .txt{min-height:40px;font-size:14px}
+.tut.tight{padding:10px 14px 6px}.tut.tight p{font-size:14px;line-height:20px}.tut.tight .tut-row{margin-top:4px;min-height:36px}.tut.tight .pill{height:36px}.tut.tight .txt{min-height:36px}
+.tut-ring{position:absolute;z-index:11;border-radius:14px;box-shadow:0 0 0 3px #FFC83D,0 0 14px 2px rgba(255,200,61,.55);pointer-events:none;animation:tutRing 1.4s ease-in-out infinite}
+@keyframes tutRing{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.tut-ring{animation:none}}
+#table.tut #btnX{visibility:hidden}
+#table[data-tut=call] #aLeft,#table[data-tut=call] #aRight,#table[data-tut=check] #aLeft,#table[data-tut=check] #aRight,#table[data-tut=bet] #aLeft{visibility:hidden!important;pointer-events:none}
+#table[data-tut=call] #presets,#table[data-tut=check] #presets{visibility:hidden}
+#table[data-tut=call] #cols,#table[data-tut=check] #cols{pointer-events:none}
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.36);z-index:29}
 .sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;max-width:520px;margin:0 auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:28px 28px 0 0;padding:24px 24px calc(20px + env(safe-area-inset-bottom));overflow:auto;z-index:30;will-change:transform;display:flex;flex-direction:column;gap:16px}
 .sheet h2{font:700 24px/30px var(--font);letter-spacing:-.02em;margin:0;text-wrap:balance}
@@ -689,6 +709,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     <div class="opt"><span>소리</span><div class="seg" data-set="sound"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="opt"><span>진동</span><div class="seg" data-set="haptic"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
     <div class="opt"><span>족보</span><button class="txt press" id="btnGuide2">보기</button></div>
+    <div class="opt"><span>홀덤 배우기</span><button class="txt press" id="btnTut">연습 한 판</button></div>
     <div class="opt"><span id="nickNow">닉네임</span><button class="txt press" id="btnNick">바꾸기</button></div>
     <div class="opt" id="optId" hidden><span id="nameNow">아이디</span><button class="txt press" id="btnName">바꾸기</button></div>
     <div class="opt" id="optCode" hidden><span id="codeNow">복구 코드</span><button class="txt press" id="btnCode">새로 만들기</button></div>
@@ -730,6 +751,12 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   <form class="frow" id="nickForm"><input id="nickIn" spellcheck="false" maxlength="8" placeholder="새 닉네임" aria-label="새 닉네임"><button class="txt press">바꾸기</button></form>
   <p class="err" id="nickErr" role="alert"></p>
   <button class="txt press" id="nickBack">돌아가기</button>
+</div>
+<div class="sheet" id="shTut" hidden role="dialog" aria-label="홀덤 배우기">
+  <h2>홀덤을 처음 해 보나요?</h2>
+  <p>연습 한 판을 따라 하며 규칙을 배워요. 2~3분이면 끝나고, 끝까지 하면 자수정 20개를 받아요.</p>
+  <div class="row2"><button class="pill press" id="tutGo">배워 볼게요</button><button class="txt press" id="tutSkip">이미 알아요, 건너뛸게요</button></div>
+  <p class="fine2">건너뛰면 자수정은 받지 않아요. 설정의 「홀덤 배우기」에서 언제든 다시 할 수 있어요.</p>
 </div>
 <div class="sheet" id="shCode" hidden role="dialog" aria-label="복구 코드">
   <h2>복구 코드</h2>

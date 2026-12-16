@@ -344,5 +344,31 @@ console.log('  ok 자수정: 오를 때 한 번씩 · 다시 해도 두 번 안 
   await as('postgres');
 }
 console.log('  ok 하루 첫 승리 자수정: 저장과 함께 · 그날 한 번 · 다음 날 다시 · 상한');
+// 홀덤 배우기: 서버만 · 끝까지 하면 한 번만 자수정 · 건너뛰면 보상 없음 · 한 번 적히면 바뀌지 않는다
+{
+  await as('authenticated', U[0]);
+  await fails(`select public.holdem_tutorial('${U[0]}', true, 20)`, /permission denied/);
+  await as('postgres');
+  await fails(`select public.holdem_tutorial('${U[0]}', true, 20)`, /forbidden/);
+  await as('service_role');
+  const tut = async (i, done, n = 20) => (await q('select public.holdem_tutorial($1, $2, $3) as r', [U[i], done, n]))[0].r;
+  const g0 = Number(await one('select gems from public.profiles where id = $1', [U[1]]));
+  assert.equal(await one('select tut from public.profiles where id = $1', [U[1]]), null, '가입하고 처음에는 비어 있다');
+  let r = await tut(1, true);
+  assert.deepEqual([r.tut, Number(r.got), Number(r.gems)], ['done', 20, g0 + 20], '끝까지 하면 자수정 20');
+  r = await tut(1, true);
+  assert.deepEqual([r.tut, Number(r.got), Number(r.gems)], ['done', 0, g0 + 20], '두 번은 받지 않는다');
+  r = await tut(1, false);
+  assert.equal(r.tut, 'done', '이미 끝낸 뒤 건너뛰기는 아무것도 바꾸지 않는다');
+  const g3 = Number(await one('select gems from public.profiles where id = $1', [U[3]]));
+  r = await tut(3, false);
+  assert.deepEqual([r.tut, Number(r.got), Number(r.gems)], ['skip', 0, g3], '건너뛰면 보상 없음');
+  r = await tut(3, true);
+  assert.deepEqual([r.tut, Number(r.got), Number(r.gems)], ['skip', 0, g3], '건너뛴 뒤에 끝까지 해도 보상 없음');
+  r = await tut(2, true, 99999);
+  assert.equal(Number(r.got), 100, '많아도 100 개');
+  await as('postgres');
+}
+console.log('  ok 홀덤 배우기: 서버만 · 끝까지 하면 한 번 · 건너뛰면 보상 없음 · 상한');
 console.log('DB 시험 통과');
 await db.close();

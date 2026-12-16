@@ -3,7 +3,7 @@
 import * as R from '../core/room.js';
 import { cryptoRng, rng32 } from '../core/engine.js';
 import { SKINS, DECKS, ownedDecks, canWearDeck } from '../core/skins.js';
-import { LEAGUES, rankFor, gemsFor, FIRST_WIN_GEMS } from '../core/leagues.js';
+import { LEAGUES, rankFor, gemsFor, FIRST_WIN_GEMS, TUT_GEMS } from '../core/leagues.js';
 import { GIFT, newCode, dayStart, normNick } from '../core/social.js';
 import { pickBotName } from '../core/names.js';
 
@@ -18,7 +18,7 @@ const RANKS = [['왕관수집가', 'robot', 92000000], ['새벽두시', 'ghost',
   ['하늘', 'cat', 245000], ['솔방울', 'frog', 98000], ['두부한모', 'bear', 41200], ['라면물', 'chick', 15800], ['소라', 'rabbit', 6400]];
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
-const fresh = () => ({ name: '나', gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0 });
+const fresh = () => ({ name: '나', gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0, tut: null });
 const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.every((id) => list.some((x) => x.id === id));
 
 // 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
@@ -40,6 +40,7 @@ function restore(d, s) {
   if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50).map((g) => (k === 1 ? g : { ...g, net: Math.trunc((Number(g.net) || 0) / k) }));
   d.giftDay = s.giftDay || 0; d.giftSent = Math.floor((s.giftSent || 0) / k); d.winDay = s.winDay || 0;
   d.freeDay = s.freeDay || 0; d.freeN = s.freeN || 0;
+  d.tut = ['done', 'skip', 'old'].includes(s.tut) ? s.tut : null;
   d.league = rankFor(d.gold, s.league);
   return d;
 }
@@ -56,7 +57,7 @@ export function createLocal(opt) {
   // 연습 모드의 비공개 방: 방 코드를 받은 예시 친구들(pals)이 몇 초 간격으로 하나씩 들어온다 (palAt = 다음 친구가 오는 때)
   let pals = [], palAt = 0;
   const pal = (f) => R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
-  const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, winDay: me.winDay });
+  const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, winDay: me.winDay, tut: me.tut });
   const save = () => { if (opt.trial) return; try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
   // 리그 세트: 오른 리그까지의 세트를 가진다
   const decks = () => { me.decks = ownedDecks(me.decks, me.league); if (!me.decks.includes(me.deck) || !canWearDeck(me.deck, me.league)) me.deck = 'classic'; };
@@ -189,6 +190,12 @@ export function createLocal(opt) {
       room = null; pals = [];
       save();
       return { gold: me.gold, gems: me.gems };
+    },
+    // 홀덤 배우기를 끝까지 했거나(done) 건너뛰었다: 처음 한 번만 적고, 끝까지 했으면 자수정 (건너뛰면 없음). 서버의 holdem_tutorial 과 같다
+    async tutorial(done) {
+      let got = 0;
+      if (me.tut == null) { me.tut = done ? 'done' : 'skip'; if (done) { got = TUT_GEMS; me.gems += got; } save(); }
+      return { gems: me.gems, tut: me.tut, got };
     },
     // 칩과 골드가 다 떨어졌을 때(가장 낮은 리그에도 못 앉을 만큼), 앉아 있지 않으면 하루(한국 시간) 3번까지 500 골드
     async free() {

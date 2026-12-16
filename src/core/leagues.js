@@ -29,3 +29,5 @@ export const GEM_REWARDS = LEAGUES.map((l) => l.gems || 0);
 export const gemsFor = (got, rank) => { let s = 0; for (let k = Math.max(0, Number(got) | 0) + 1; k <= Math.min(RANKS - 1, Number(rank) | 0); k++) s += GEM_REWARDS[k]; return s; };
 // 하루(한국 시간)의 첫 승리 — 판에서 팟을 하나라도 가져가면 — 에 받는 자수정
 export const FIRST_WIN_GEMS = 20;
+// 홀덤 배우기(튜토리얼)를 처음 끝까지 하면 받는 자수정 (건너뛰면 없음) — 2026-12-16 사용자: "끝까지 하면 자수정 20"
+export const TUT_GEMS = 20;

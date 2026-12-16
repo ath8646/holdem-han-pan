@@ -746,4 +746,27 @@ console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기�
   assert.equal(st.seats[bi] && st.seats[bi].uid, guest.id, 'AI 가 비운 그 자리에 앉는다');
   assert.ok(!st.wait || !st.wait[bi], '앉은 자리는 기다림이 풀린다');
   console.log('  ok 매칭: 사람 있는 테이블 중 AI 가 비운 자리부터');
+
+// 홀덤 배우기: 가입하고 처음에는 묻고(tut = null), 끝까지 하면 자수정 20 을 한 번만 · 건너뛰면 보상 없음
+{
+  const mk2 = async (name) => {
+    assert.equal((await call('anon', 'signup', { username: name, password: 'secret1' })).ok, true);
+    const id = db.profiles.find((p) => p.username === name).id;
+    return { id, tok: 'tok-' + id };
+  };
+  const tu = await mk2('tutor1'), sk = await mk2('tutor2');
+  assert.equal((await call(tu.tok, 'me', {})).profile.tut, null, '가입하고 처음에는 아직 안 물었다');
+  const g0 = (await call(tu.tok, 'me', {})).profile.gems;
+  let t = await call(tu.tok, 'tutorial', { done: true });
+  assert.deepEqual([t.tut, t.got, t.gems], ['done', 20, g0 + 20], '끝까지 하면 자수정 20');
+  t = await call(tu.tok, 'tutorial', { done: true });
+  assert.deepEqual([t.got, t.gems], [0, g0 + 20], '한 번만');
+  assert.equal((await call(tu.tok, 'me', {})).profile.tut, 'done');
+  t = await call(sk.tok, 'tutorial', { done: false });
+  assert.deepEqual([t.tut, t.got], ['skip', 0], '건너뛰면 보상 없음');
+  t = await call(sk.tok, 'tutorial', { done: true });
+  assert.deepEqual([t.tut, t.got], ['skip', 0], '건너뛴 뒤에는 끝까지 해도 보상 없음');
+  assert.equal((await call('anon', 'tutorial', { done: true })).error, 'auth', '로그인해야 한다');
+  console.log('  ok 홀덤 배우기: 처음엔 묻고 · 끝까지 하면 자수정 20 한 번 · 건너뛰면 보상 없음');
+}
 }
