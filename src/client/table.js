@@ -34,7 +34,7 @@ const LAY = {
 
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
-  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', skin: 'potato', deck: 'classic', timed: false,
+  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', skin: 'potato', deck: 'classic', timed: false,
   ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, bonus: 0,
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
   // 판이 끝나 팟을 하나씩 나눠 줄 때 가운데 팟 글자에 보일 것, 사이드 팟이 생겼다고 알린 팟 수
@@ -281,6 +281,7 @@ export function layout() {
   el.xpanel.style.top = el.stage.offsetTop + 6 + 'px';
   el.xpanel.style.maxHeight = el.stage.offsetHeight - 6 + 'px';
   fitLbls();
+  meta(); // 화면 폭이 바뀌면 윗줄 글자도 다시 맞춘다
   epoch++;
   snap();
 }
@@ -455,9 +456,14 @@ export function toast(text) {
 function bonusNow() { const n = T.bonus; T.bonus = 0; if (n > 0 && T.onBonus) T.onBonus(n); }
 // 테이블 위의 한 줄: 리그 이름과 블라인드 (방이면 방 코드), 몇 번째 판인지
 function meta() {
-  const stakes = LEAGUES[T.league].name + ' ' + blinds(T.rules.sb, T.rules.bb, T.rules.ante);
-  const text = T.code ? '방 ' + T.code + ' · ' + stakes : stakes + (T.handNo ? ' · ' + fmt(T.handNo) + '판째' : '');
-  el.tMeta.textContent = text;
+  const lg = LEAGUES[T.league].name, bl = blinds(T.rules.sb, T.rules.bb), stakes = lg + ' ' + blinds(T.rules.sb, T.rules.bb, T.rules.ante);
+  // 사람이 만든 방은 공개·비공개와 방 코드를 앞에 (누르면 코드를 복사한다). 오른쪽 버튼(족보·칩 바꾸기·소리)을 밀어내지 않게,
+  // 한 줄에 안 들어가면 짧은 것으로 바꾼다 (높은 리그의 긴 이름 · 앤티 · 좁은 화면)
+  const room = T.code ? (T.kind === 'open' ? '공개 방 ' : '비공개 방 ') + T.code : '';
+  const list = room ? [room + ' · ' + stakes, room + ' · ' + lg + ' ' + bl, room + ' · ' + bl, room, T.code]
+    : [stakes + (T.handNo ? ' · ' + fmt(T.handNo) + '판째' : ''), stakes, lg + ' ' + bl, bl];
+  const m = el.tMeta;
+  for (const t of list) { m.textContent = t; if (!m.clientWidth || m.scrollWidth <= m.clientWidth + 1) break; }
   el.tMeta.disabled = !T.code;
   el.tMeta.setAttribute('aria-label', T.code ? '방 코드 ' + T.code + '를 복사해요' : '블라인드와 판 수');
 }
@@ -749,6 +755,17 @@ async function collectCards() {
 
 const who = (seat) => (seat === T.me ? '' : (T.seats[seat] ? T.seats[seat].name : '상대') + ' 님이 ');
 
+// 판을 시작할 사람이 모자라 기다리는 중인지: 판이 없고, 칩이 있는 사람이 둘이 안 된다 (혼자 만든 방에서 사람을 기다릴 때)
+export function waiting() {
+  if (T.live || !T.seats.length || !T.seats[T.me] || !(T.seats[T.me].stack > 0)) return false;
+  return T.seats.filter((s) => s && s.stack > 0).length < 2;
+}
+// 기다리는 동안 위 문장: 비공개 방은 친구에게 알려 줄 방 코드를, 공개 방은 사람이 오길 기다린다고
+export function waitLine() {
+  if (T.kind === 'private' && T.code) return ['친구를 기다려요 · 방 코드 ' + T.code, '방 코드 ' + T.code];
+  return T.kind === 'open' ? ['사람이 들어오길 기다려요', '사람을 기다려요'] : '다른 사람을 기다려요';
+}
+
 // 지금까지 낸 금액으로 본 팟들 (사이드 팟이 있을 때만). 판을 처음부터 보지 못했으면 알 수 없으니 null.
 // 서버가 판 끝에 나누는 규칙(engine.js buildPots)과 같다: 나간 자리는 접은 것으로 본다.
 function livePots(pot) {
@@ -992,7 +1009,7 @@ const H = {
       label(e.seat, '들어왔어요'); // 다음 판이 시작되면 지워진다
     }
     stackText(e.seat);
-    await W(140);
+    await W(e.seat === T.me ? 140 : 800); // 바로 새 판이 시작돼도 누가 들어왔는지 보이게 잠깐 둔다
   },
   async leave(e) {
     if (e.seat === T.me) return;
@@ -1058,7 +1075,7 @@ function wipe() {
   for (const c of [...el.Lcards.children, ...el.Lfx.children]) { A.drop(c); c.remove(); }
   deck = null;
   for (const f of el.Lrail.querySelectorAll('.floater')) { A.drop(f); f.remove(); }
-  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.bonus = 0;
+  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.kind = 'auto'; T.bonus = 0;
   T.paidOk = false; T.pots = null; T.potShow = null; // 판 도중에 들어오면 누가 얼마 냈는지 모르니 그 판은 「팟 N」 하나로만 보인다
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
   if (el.toast) { el.toast.hidden = true; toastN++; }
@@ -1082,7 +1099,7 @@ export function applyView(view) {
   P.stack[0].chips = keep;
   if ((view.league || 0) !== T.league || view.unit !== C.UNIT) setLeague(view.league || 0);
   T.me = Math.max(0, view.you); T.n = view.size; T.rules = { sb: view.sb, bb: view.bb, unit: view.unit, ante: view.ante || 0, minBuy: view.minBuy, maxBuy: view.maxBuy };
-  T.handNo = view.handNo; T.button = view.button; T.code = view.code || '';
+  T.handNo = view.handNo; T.button = view.button; T.code = view.code || ''; T.kind = view.kind || (T.code ? 'private' : 'auto');
   T.seats = view.seats.map((s) => (s ? { name: s.name, skin: s.skin, set: s.set || 'classic', stack: s.stack, bet: s.bet, folded: s.folded, allIn: s.allIn, inHand: s.inHand } : null));
   epoch++;
   meta();

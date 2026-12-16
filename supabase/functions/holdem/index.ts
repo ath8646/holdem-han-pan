@@ -394,15 +394,15 @@ async function linkOf(x: string, y: string) {
   const { data } = await admin.from('friends').select('a,b,asker,status').eq('a', p.a).eq('b', p.b).maybeSingle();
   return data as any;
 }
-// 이 사람들이 앉아 있는 친구 방(코드가 있는 방)
+// 이 사람들이 앉아 있는, 친구가 따라 들어갈 수 있는 방: 사람이 만든 공개 방만 (비공개 방은 방 코드를 아는 사람만 들어온다)
 async function friendRooms(uids: string[]) {
   const out: Record<string, { id: string; full: boolean; league: number }> = {};
   if (!uids.length) return out;
   const { data: mem } = await admin.from('room_members').select('room_id,user_id').in('user_id', uids);
   const ids = [...new Set((mem || []).map((m: any) => m.room_id))];
   if (!ids.length) return out;
-  const { data: rooms } = await admin.from('rooms').select('id,code,humans,league').in('id', ids);
-  const priv = new Map((rooms || []).filter((r: any) => r.code).map((r: any) => [r.id, r]));
+  const { data: rooms } = await admin.from('rooms').select('id,code,humans,league,open').in('id', ids);
+  const priv = new Map((rooms || []).filter((r: any) => r.code && r.open).map((r: any) => [r.id, r]));
   for (const m of mem || []) { const r: any = priv.get(m.room_id); if (r) out[m.user_id] = { id: r.id, full: r.humans >= R.RULES.size, league: r.league || 0 }; }
   return out;
 }
@@ -448,7 +448,7 @@ async function sitDown(id: string, who: any, wallet: any) {
   return null;
 }
 
-// mode: public(내 리그의 아무나 만나는 테이블) · create(친구 방 만들기) · code(코드로 들어가기) · friend(친구가 있는 방으로)
+// mode: public(게임 시작: 내 리그의 아무나 만나는 테이블) · create(방 만들기, open = 공개 방) · code(코드로 들어가기) · friend(친구가 있는 공개 방으로)
 // 리그는 public·create 에서는 요청한 리그(열어 둔 리그까지만), code·friend 에서는 그 방의 리그를 따른다.
 async function match(user: any, b: any) {
   const mode = String(b.mode || 'public');
@@ -475,19 +475,25 @@ async function match(user: any, b: any) {
       return out;
     }
     if (mode !== 'create') {
-      // 같은 리그의 사람이 있는 테이블부터, 그중 AI 가 일어나 비어 있는 자리가 있는 테이블부터 앉는다 (빈자리가 없으면 할 만큼 한 AI 가 비킨다)
+      // 게임 시작: 같은 리그에서 사람이 만든 공개 방부터(사람이 많은 방 먼저), 다음은 게임 시작으로 열린 테이블(사람이 많은 방 먼저).
+      // 같으면 AI 가 일어나 비어 있는 자리가 있는 방부터 앉는다 (빈자리가 없으면 할 만큼 한 AI 가 비킨다). 비공개 방에는 가지 않는다.
       const cutoff = new Date(Date.now() - 3 * 60_000).toISOString();
-      const { data: rows } = await admin.from('rooms').select('id,humans,state').is('code', null).eq('league', lg).lt('humans', R.RULES.size).gt('updated_at', cutoff).order('humans', { ascending: false }).limit(8);
-      const open = (r: any) => ((r.state && r.state.seats) || []).filter((x: any) => !x).length;
-      const list = (rows || []).sort((a: any, b: any) => (b.humans - a.humans) || (open(b) > 0 ? 1 : 0) - (open(a) > 0 ? 1 : 0));
+      const pick = (q: any) => q.eq('league', lg).lt('humans', R.RULES.size).gt('updated_at', cutoff).order('humans', { ascending: false }).limit(8);
+      const [opened, auto] = await Promise.all([
+        pick(admin.from('rooms').select('id,humans,state,open').eq('open', true)),
+        pick(admin.from('rooms').select('id,humans,state,open').is('code', null)),
+      ]);
+      const free = (r: any) => ((r.state && r.state.seats) || []).filter((x: any) => !x).length;
+      const list = [...(opened.data || []), ...(auto.data || [])].sort((a: any, b: any) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (b.humans - a.humans) || (free(b) > 0 ? 1 : 0) - (free(a) > 0 ? 1 : 0));
       for (const r of list) { const out = await sitDown(r.id, who, wallet); if (out) return out; }
     }
+    const open = mode === 'create' && b.open === true;
     for (let i = 0; i < 5; i++) {
       const id = crypto.randomUUID(), code = mode === 'create' ? newCode(E.cryptoRng()) : null;
-      const room = R.createRoom(id, code ? { league: lg, code } : { league: lg });
+      const room = R.createRoom(id, code ? { league: lg, code, kind: open ? 'open' : 'private' } : { league: lg });
       R.join(room, who);
-      R.maintain(room, { rng: Math.random, name: botName });
-      const { error } = await admin.from('rooms').insert({ id, state: room, version: 0, humans: 1, code, league: lg });
+      R.maintain(room, { rng: Math.random, name: botName }); // 게임 시작 테이블은 AI 가 바로 채우고, 공개 방은 첫 AI 가 올 때를 정한다
+      const { error } = await admin.from('rooms').insert({ id, state: room, version: 0, humans: 1, code, league: lg, open });
       if (error) { if (code && String(error.code) === '23505') continue; throw error; } // 코드가 겹치면 다시 뽑는다
       await admin.from('room_members').insert({ room_id: id, user_id: user.id });
       bg(drive(id));
@@ -700,6 +706,8 @@ async function handle(op: string, user: any, b: any) {
         room.driver = null;
         if (ev) { const out = await firstWin(finish(room, ev)); await commit(row, room, out.events, out); }
       }
+      // 판이 없는 방(혼자 사람을 기다리는 방)은 기다리는 동안 닫히지 않게 1분마다 살아 있다고 적어 둔다 (8분 동안 소식이 없는 방은 닫힌다)
+      if (!R.active(room)) await admin.from('rooms').update({ updated_at: new Date().toISOString() }).eq('id', roomId).lt('updated_at', new Date(Date.now() - 60_000).toISOString());
       bg(drive(roomId));
       return { ok: true };
     }

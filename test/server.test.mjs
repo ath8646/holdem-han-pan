@@ -322,33 +322,79 @@ assert.equal((await call(ann.tok, 'friend_remove', { username: 'dan' })).ok, tru
 assert.equal((await call(dan.tok, 'gift', { username: 'ann', amount: 100 })).error, 'not_friend', '친구를 끊으면 선물할 수 없다');
 console.log('  ok 친구: 요청·수락·거절·서로 요청·끊기 / 선물: 친구만·단위·보내는 한도·받는 한도·남길 골드');
 
-// ───── 친구 방: 코드로 만들고 들어오기 ─────
+// ───── 방 만들기: 비공개 방(코드를 아는 사람만 · AI 없음) · 공개 방(처음엔 혼자 · AI 가 사람이 오는 빈도로 · 게임 시작으로도 온다) ─────
+const realNow = Date.now;
+let skew = 0;
+Date.now = () => realNow() + skew; // 시험용 시계: 공개 방에 AI 가 오는 때를 앞당겨 본다
+const roomOf = (id) => db.rooms.find((x) => x.id === id);
+const bots = (id) => roomOf(id).state.seats.filter((x) => x && x.bot).length;
+// 판을 굴린다: 사람 차례면 접고(공짜면 체크), 아니면 서버를 깨운다
+const spin = async (id, users, n) => {
+  for (let i = 0; i < n && roomOf(id); i++) {
+    const st = roomOf(id).state, h = st.hand && !st.hand.done ? st.hand : null;
+    const u = h && h.toAct >= 0 && st.seats[h.toAct] && users.find((x) => x.id === st.seats[h.toAct].uid);
+    if (u) await call(u.tok, 'act', { roomId: id, action: { type: 'fold' } });
+    else { st.deadline = 0; if (st.driver) st.driver.at = 0; await call(users[0].tok, 'tick', { roomId: id }); }
+  }
+};
 assert.equal((await call(ann.tok, 'peek', { code: 'ZZZZZZ' })).error, 'no_room');
-r = await call(ann.tok, 'match', { buyIn: 1000, mode: 'create' });
-assert.match(r.code, /^[A-Z2-9]{6}$/); assert.equal(r.view.code, r.code);
+r = await call(ann.tok, 'match', { buyIn: 1000, mode: 'create' }); // open 을 주지 않으면 비공개 방
+assert.match(r.code, /^[A-Z2-9]{6}$/); assert.equal(r.view.code, r.code); assert.equal(r.view.kind, 'private');
 const priv = r.roomId, code = r.code;
-assert.equal(db.rooms.find((x) => x.id === priv).code, code);
+assert.equal(roomOf(priv).code, code); assert.equal(roomOf(priv).open, false);
+assert.equal(r.view.seats.filter(Boolean).length, 1, '비공개 방은 처음에 만든 사람 혼자');
 assert.ok(!JSON.stringify(db.room_events.filter((e) => e.room_id === priv)).includes(code), '방 코드는 이벤트로 흘리지 않는다');
 fl = await call(ben.tok, 'friends', {});
-assert.equal(fl.list.find((f) => f.name === 'ann').room, true, '친구가 방에 있으면 목록에 보인다');
-assert.equal((await call(dan.tok, 'peek', { username: 'ann' })).error, 'not_friend');
-assert.equal((await call(dan.tok, 'match', { buyIn: 800, mode: 'friend', username: 'ann' })).error, 'not_friend');
-assert.equal(prof(dan).gold, 10000, '못 들어가면 골드가 빠지지 않는다');
-assert.deepEqual(await call(ben.tok, 'peek', { username: 'ann' }), { ok: true, league: 0 });
-r = await call(ben.tok, 'match', { buyIn: 900, mode: 'friend', username: 'ann' });
-assert.equal(r.roomId, priv); assert.equal(r.code, code);
-{ const st = db.rooms.find((x) => x.id === priv).state; assert.ok(st.queue.some((q) => q.uid === ben.id && q.set === 'classic') || st.seats.some((x) => x && x.uid === ben.id && x.set === 'classic'), '기다리는 자리에도 세트가 실린다'); }
+assert.equal(fl.list.find((f) => f.name === 'ann').room, false, '비공개 방은 친구 목록에 안 보인다');
+{ const g0 = prof(ben).gold;
+  assert.equal((await call(ben.tok, 'match', { buyIn: 900, mode: 'friend', username: 'ann' })).error, 'no_room', '친구여도 방 코드 없이는 비공개 방에 못 들어온다');
+  assert.equal(prof(ben).gold, g0, '못 들어가면 골드가 빠지지 않는다'); }
+skew += 90_000; await spin(priv, [ann], 6);
+assert.equal(bots(priv), 0, '비공개 방에는 시간이 지나도 AI 가 오지 않는다');
+assert.ok(!(roomOf(priv).state.hand && !roomOf(priv).state.hand.done), '혼자서는 판이 시작되지 않는다');
 r = await call(dan.tok, 'match', { buyIn: 800, mode: 'code', code: code.toLowerCase() });
-assert.equal(r.roomId, priv, '코드를 알면 친구가 아니어도 들어온다');
+assert.equal(r.roomId, priv, '방 코드를 알면 친구가 아니어도 들어온다');
 r = await call(shopper.tok, 'match', { buyIn: 800 });
-assert.notEqual(r.roomId, priv, '아무나 만나는 매칭은 친구 방에 들어가지 않는다');
+assert.notEqual(r.roomId, priv, '게임 시작은 비공개 방에 들어가지 않는다');
 await call(shopper.tok, 'leave', { roomId: r.roomId });
-assert.equal((await call(cho.tok, 'match', { buyIn: 800, mode: 'code', code: 'ZZZZZZ' })).error, 'no_room');
-assert.equal(prof(cho).gold, 8000);
-for (const u of [ann, ben, dan]) await call(u.tok, 'leave', { roomId: priv });
+skew += 60_000; await spin(priv, [ann, dan], 60);
+assert.equal(bots(priv), 0, '둘이서 쳐도 AI 는 오지 않는다');
+assert.ok(roomOf(priv).state.handNo >= 1, '사람이 둘이면 판이 돈다');
+for (const u of [ann, dan]) await call(u.tok, 'leave', { roomId: priv });
+await spin(priv, [ann], 20);
+assert.ok(!roomOf(priv), '비공개 방도 사람이 다 나가면 닫힌다');
+// 게임 시작으로 열린 테이블에 사람 둘
+const [gs1, gs2, gs3] = [await mk('gs1'), await mk('gs2'), await mk('gs3')];
+const autoId = (await call(gs1.tok, 'match', { buyIn: 800 })).roomId;
+assert.equal((await call(gs2.tok, 'match', { buyIn: 800 })).roomId, autoId);
+assert.equal(roomOf(autoId).state.kind, 'auto'); assert.ok(bots(autoId) >= 3, '게임 시작 테이블은 AI 가 바로 채운다');
+// 공개 방: 처음엔 혼자, 5~15초 뒤에 첫 사람(AI)
+r = await call(ann.tok, 'match', { buyIn: 1000, mode: 'create', open: true });
+const pub = r.roomId;
+assert.equal(r.view.kind, 'open'); assert.match(r.code, /^[A-Z2-9]{6}$/); assert.equal(roomOf(pub).open, true);
+assert.equal(r.view.seats.filter(Boolean).length, 1, '공개 방도 처음엔 혼자');
+{ const a0 = roomOf(pub).state.arrive - Date.now(); assert.ok(a0 >= 4000 && a0 <= 15000, '첫 사람은 5~15초 뒤: ' + a0); }
+await spin(pub, [ann], 3);
+assert.equal(bots(pub), 0, '아직은 아무도 안 온다');
+fl = await call(ben.tok, 'friends', {});
+assert.equal(fl.list.find((f) => f.name === 'ann').room, true, '공개 방은 친구 목록에서 같이 할 수 있다');
+skew += 16_000; await spin(pub, [ann], 4);
+assert.equal(bots(pub), 1, '시간이 되면 한 명이 온다');
+{ const gap = roomOf(pub).state.arrive - Date.now(); assert.ok(gap >= 6000 && gap <= 50000, '다음 사람은 한 간격 뒤: ' + gap); }
+// 게임 시작을 누른 사람은 사람이 만든 공개 방에 먼저 온다 (게임 시작 테이블에 사람이 더 많아도)
+r = await call(gs3.tok, 'match', { buyIn: 800 });
+assert.equal(r.roomId, pub, '게임 시작은 공개 방부터: ' + r.roomId);
+r = await call(ben.tok, 'match', { buyIn: 900, mode: 'friend', username: 'ann' });
+assert.equal(r.roomId, pub, '친구가 있는 공개 방으로 들어간다');
+// 시간이 지나면 사람(AI)이 하나둘 더 와서, 정한 인원(4~6명)까지만 찬다
+for (let k = 0; k < 12; k++) { skew += 12_000; await spin(pub, [ann, gs3, ben], 25); }
+{ const st = roomOf(pub).state; assert.ok(bots(pub) >= 1 && st.seats.filter(Boolean).length + st.queue.length <= Math.max(st.cap, 3 + 1), '정한 인원까지만: ' + bots(pub) + ' / ' + st.cap); }
+for (const u of [ann, gs3, ben]) await call(u.tok, 'leave', { roomId: pub });
+for (const u of [gs1, gs2]) await call(u.tok, 'leave', { roomId: autoId });
 for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(ann.tok, 'tick', { roomId: rm.id }); }
-assert.equal(db.rooms.length, 0);
-console.log('  ok 친구 방: 만들기·친구 목록에서 들어가기·코드로 들어가기·공개 매칭과 분리');
+assert.equal(db.rooms.length, 0, '사람이 없는 방은 모두 닫힌다');
+Date.now = realNow;
+console.log('  ok 방 만들기: 비공개 방(코드만 · AI 없음 · 둘부터 판) · 공개 방(혼자 시작 · AI 가 사람 빈도로 · 게임 시작이 먼저 옴 · 친구 목록) · 다 나가면 닫힘');
 
 // ───── 골드 보존: 사람 여섯이 친구 방에서 무작위로 친다. AI 가 없는 동안에는 골드 + 칩의 합이 한 푼도 달라지면 안 된다 ─────
 const six = [];

@@ -19,6 +19,9 @@ export function createOnline(cfg, opt) {
   const subs = [];
   const buf = new Map();
   let roomId = null, seq = 0, chan = null, timer = 0, lastRow = 0, nextTick = 0, draining = false, queued = false, handNo = 0, mailOf = '', mailFor = '';
+  // 혼자 사람을 기다리는 방(판을 시작할 사람이 모자람)이면 4초마다 서버를 깨운다: 공개 방에 AI 가 오는 때를 놓치지 않게, 방이 닫히지 않게
+  let lonely = false;
+  const gap = () => (lonely ? 4000 : 12000);
   let uid = null, paint = null; // 지금 계정, 첫 화면의 점 색
   const emit = (ev) => { if (ev.length) for (const f of subs) f(ev); };
 
@@ -83,7 +86,7 @@ export function createOnline(cfg, opt) {
   }
 
   function onRow(r) {
-    lastRow = Date.now(); nextTick = lastRow + 12000;
+    lastRow = Date.now(); nextTick = lastRow + gap();
     if (r.user_id) {
       for (const e of r.events) { if (e.t === 'you') resync().catch(() => {}); else emit([e]); }
       return;
@@ -100,14 +103,14 @@ export function createOnline(cfg, opt) {
     // 한참 소식이 없으면 서버에 확인을 부탁한다 (시간 초과 처리, 멈춘 AI 깨우기).
     // 아직 누군가의 제한 시간이 남았으면 서버가 남은 시간을 알려 주고, 그 시간이 지나자마자 다시 묻는다.
     if (roomId && !queued && Date.now() >= nextTick) {
-      nextTick = Date.now() + 12000;
+      nextTick = Date.now() + gap();
       call('tick', { roomId }).then((r) => { if (r && r.wait > 0) nextTick = Math.min(nextTick, Date.now() + r.wait + 400); }).catch(() => {});
     }
   }
 
   function watch() {
     stop();
-    lastRow = Date.now(); nextTick = lastRow + 12000;
+    lastRow = Date.now(); nextTick = lastRow + gap();
     chan = sb.channel('room-' + roomId)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_events', filter: 'room_id=eq.' + roomId }, (p) => onRow(p.new))
       .subscribe();
@@ -173,20 +176,21 @@ export function createOnline(cfg, opt) {
     // 로그아웃하면 이 기기에 남겨 둔 내 정보와 기록도 지운다
     async logout() { stop(); roomId = null; mailOf = ''; mailFor = ''; forget(); await sb.auth.signOut(); },
     async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; },
-    // target: { league } 그 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로, { friend } 친구가 있는 방으로
+    // target: { league } 그 리그의 아무나 만나는 테이블(게임 시작), { create, open } 방 만들기(공개 · 비공개), { code } 코드로, { friend } 친구가 있는 공개 방으로
     async match(buyIn, target) {
       const body = { buyIn, league: Number(target && target.league) || 0 };
-      if (target && target.create) body.mode = 'create';
+      if (target && target.create) { body.mode = 'create'; body.open = target.open === true; } // 방 만들기: 공개 방 · 비공개 방
       else if (target && target.code) { body.mode = 'code'; body.code = target.code; }
       else if (target && target.friend) { body.mode = 'friend'; body.username = target.friend; }
       const r = await call('match', body);
-      roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; buf.clear();
+      roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; lonely = false; buf.clear();
       if (r.gold != null) me.gold = r.gold; // 골드를 칩으로 바꿨다
       watch();
       return { view: r.view, queued: r.queued, code: r.code };
     },
     async peek(target) { return call('peek', target.code ? { code: target.code } : { username: target.friend }); },
     ready() {},
+    waiting(on) { lonely = !!on; if (lonely && roomId && nextTick > Date.now() + 4000) nextTick = Date.now() + 4000; },
     act(a) { call('act', { roomId, action: a }).catch((e) => { if (e.code === 'not_turn' || e.code === 'busy') resync().catch(() => {}); }); },
     async sitOut(on) { if (roomId) await call('sitout', { roomId, on }).catch(() => {}); },
     async exchange(target) { const r = await call('exchange', { roomId, target }); me.gold = r.gold; if (r.gems != null) me.gems = r.gems; return r; },

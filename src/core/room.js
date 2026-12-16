@@ -16,9 +16,16 @@ export function createRoom(id, cfg) {
   return {
     id, league: LEAGUES.indexOf(lg), size: c.size, sb: c.sb, bb: c.bb, unit: c.unit, ante: c.ante || 0, minBuy: c.minBuy, maxBuy: c.maxBuy, botBuy: c.botBuy, turnMs: c.turnMs,
     seats: Array.from({ length: c.size }, () => null), button: -1, handNo: 0, hand: null, queue: [], deadline: 0,
-    code: c.code || null, // 친구 방이면 6자리 코드, 아무나 만나는 테이블이면 null
+    code: c.code || null, // 사람이 만든 방(공개·비공개)이면 6자리 코드, 게임 시작으로 열린 테이블이면 null
+    kind: c.kind || (c.code ? 'private' : 'auto'),
   };
 }
+// 방 종류 (2026-12-16 사용자: "방 만들 때 비공개 방, 공개 방 구분해서"):
+//  auto    게임 시작으로 열린 테이블. AI 가 바로 채우고, 사람처럼 오간다.
+//  open    사람이 만든 공개 방. 처음엔 만든 사람 혼자이고, AI 가 사람이 들어오는 빈도로 하나씩 온다. 게임 시작을 누른 사람도 여기로 먼저 온다.
+//  private 사람이 만든 비공개 방. 방 코드를 아는 사람만 온다 (게임 시작으로도, AI 도 안 온다). 사람이 둘 이상이어야 판이 돈다.
+// 어느 방이든 사람이 다 나가면 닫는다. 이 규칙 전에 만든 방은 코드가 있으면 비공개로 본다.
+export const kindOf = (room) => room.kind || (room.code ? 'private' : 'auto');
 
 export const active = (room) => !!(room.hand && !room.hand.done);
 export const humans = (room) => room.seats.filter((s) => s && !s.bot).length + room.queue.length;
@@ -121,16 +128,43 @@ export function botSkin(league, rng) {
 // 비운 자리를 1~3판 비워 둔다 (그동안 자리를 찾는 사람이 앉을 수 있다)
 function vacate(room, i, rng) { room.wait = room.wait || {}; room.wait[i] = 1 + Math.floor(rng() * 3); }
 
+// 새 AI 한 명을 i 자리에: 성향은 리그의 비중대로 뽑고(낮은 리그일수록 잘 따라오고 잘 지는 성향이 많다), 칩은 리그 기준의 0.7~1.3배
+function newBot(room, ctx, i) {
+  const w = leagueAt(room.league).bot.w, step = room.unit * 5;
+  let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
+  while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
+  const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
+  return addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i, ctx.rng);
+}
+// 공개 방에 사람이 들어오는 간격(ms): 8초 + 평균 12초쯤(지수 분포), 길어도 50초. 가운데 16초쯤, 가끔 둘이 잇달아 오고 가끔 한참 안 온다.
+export const arriveGap = (rng) => Math.round(Math.min(50000, 8000 - 12000 * Math.log(1 - rng() * 0.98)));
+// 공개 방의 AI: 사람이 들어오는 빈도로 한 명씩 온다. 방이 열리면 5~15초 뒤에 첫 사람, 그 뒤로는 arriveGap 마다 한 명.
+// 이 방이 차오를 사람 수(cap, 만든 사람 포함 4~6명)까지만 오고, 누가 나가면 그 자리도 바로 채우지 않고 한 간격을 기다린다.
+// 판과 판 사이에만 앉는다 (판 도중에 온 사람이 다음 판부터 하는 것과 같다). now 는 ctx.now 또는 지금 시각.
+function arrivals(room, ctx, ev, left) {
+  const rng = ctx.rng || Math.random, now = ctx.now ?? Date.now();
+  if (room.cap == null) room.cap = 4 + Math.floor(rng() * 3);
+  if (room.arrive == null) { room.arrive = now + 5000 + Math.floor(rng() * 10000); return; }
+  if (left) room.arrive = Math.max(room.arrive, now + arriveGap(rng));
+  if (now < room.arrive || room.seats.filter(Boolean).length >= room.cap || !ctx.name) return;
+  const i = room.seats.findIndex((s) => !s);
+  if (i < 0) return;
+  ev.push(...newBot(room, ctx, i));
+  room.arrive = now + arriveGap(rng);
+}
+
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
-// ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지 }
+// ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지(게임 시작 테이블), now: 지금 시각 ms(공개 방에 AI 가 오는 때, 없으면 Date.now()) }
 // credits: 자리에서 나간 사람에게 돌려줄 칩 { uid, amount, reason, game } — game 은 그 자리의 경기 기록
 export function maintain(room, ctx) {
   const ev = [], credits = [];
   if (active(room)) return { events: ev, credits, dead: false };
   room.hand = null;
+  let left = 0;
   room.seats.forEach((s, i) => {
     if (!s || s.bot) return;
     if (s.leaving || s.away >= 2 || s.idle > 4) {
+      left++;
       credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
       room.seats[i] = null;
       vacate(room, i, (ctx && ctx.rng) || Math.random);
@@ -166,25 +200,24 @@ export function maintain(room, ctx) {
     } else if (big > 4 || (big > 2.5 && rng() < 0.3)) go = true;
     else if (!quit && seated() > 3 && ((played >= (s.plan || 50) && rng() < 0.5) || rng() < 0.008)) { go = true; quit++; }
     if (!go) return;
+    left++;
     room.recent = [...(room.recent || []), s.name].slice(-12); // 나간 이름은 한동안 다시 쓰지 않는다
     room.seats[i] = null;
     vacate(room, i, rng);
     ev.push({ t: 'leave', seat: i });
   });
-  if (ctx && ctx.fill !== false) {
-    const w = leagueAt(room.league).bot.w, step = room.unit * 5;
+  const kind = kindOf(room);
+  if (kind === 'open' && ctx) arrivals(room, ctx, ev, left);
+  else if (kind === 'auto' && ctx && ctx.fill !== false) {
     for (let i = 0; i < room.seats.length; i++) {
       if (room.seats[i]) continue;
       // 비워 둔 자리는 기다린다 (세 명 이하로 줄면 바로 채운다: 판이 너무 작아지지 않게)
       const wt = (room.wait && room.wait[i]) || 0;
       if (wt > 0 && seated() > 3) { room.wait[i] = wt - 1; continue; }
-      // 성향은 리그의 비중대로 뽑는다 (낮은 리그일수록 잘 따라오고 잘 지는 성향이 많다)
-      let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
-      while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
-      const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
-      ev.push(...addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i, ctx.rng));
+      ev.push(...newBot(room, ctx, i));
     }
   }
+  // 비공개 방(private)에는 AI 가 오지 않는다
   for (const e of ev) if (e.t === 'you') e.view = view(room, e.seat);
   return { events: ev, credits, dead: false };
 }
@@ -311,6 +344,7 @@ export function leave(room, uid) {
   if (p && p.inHand) { p.gone = true; if (s.sess) s.sess.hands++; } // 접고 일어난 판도 한 판으로 센다
   const game = gameOf(room, s, credit);
   room.seats[i] = null;
+  if (kindOf(room) === 'open' && room.arrive != null) room.arrive = Math.max(room.arrive, Date.now() + arriveGap(Math.random)); // 공개 방: 나간 자리도 한 간격 뒤에 찬다
   return { events: [{ t: 'leave', seat: i }], credit, done: true, game };
 }
 
@@ -346,7 +380,7 @@ export function view(room, seat) {
   const h = active(room) ? room.hand : null;
   return {
     id: room.id, size: room.size, sb: room.sb, bb: room.bb, unit: room.unit, ante: room.ante || 0, minBuy: room.minBuy, maxBuy: room.maxBuy,
-    handNo: room.handNo, button: room.button, you: seat, turnMs: room.turnMs, code: room.code || null, league: room.league || 0,
+    handNo: room.handNo, button: room.button, you: seat, turnMs: room.turnMs, code: room.code || null, kind: kindOf(room), league: room.league || 0,
     seats: room.seats.map((s, i) => {
       if (!s) return null;
       const p = h && h.players[i].inHand ? h.players[i] : null;

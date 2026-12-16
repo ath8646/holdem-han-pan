@@ -53,6 +53,9 @@ export function createLocal(opt) {
   const me = opt.trial ? fresh() : opt.snap && (opt.snap.v === 2 || opt.snap.v === 3) ? restore(fresh(), opt.snap) : load();
   const subs = [];
   let room = null, busy = false, token = 0;
+  // 연습 모드의 비공개 방: 방 코드를 받은 예시 친구들(pals)이 몇 초 간격으로 하나씩 들어온다 (palAt = 다음 친구가 오는 때)
+  let pals = [], palAt = 0;
+  const pal = (f) => R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
   const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, winDay: me.winDay });
   const save = () => { if (opt.trial) return; try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
   // 리그 세트: 오른 리그까지의 세트를 가진다
@@ -113,10 +116,14 @@ export function createLocal(opt) {
         } else {
           await opt.idle(); // 화면이 앞 판을 다 보여 준 뒤에 다음 판을 시작한다
           if (tk !== token || !room) break;
-          const m = R.maintain(room, { rng, name });
+          const now = Date.now();
+          const m = R.maintain(room, { rng, name, now }); // 공개 방이면 AI 가 사람이 들어오는 빈도로 하나씩 온다
           emit(m.events);
           if (m.dead || !R.humanReady(room)) break;
-          emit(R.begin(room, rng));
+          if (pals.length && now >= palAt && room.seats.some((x) => !x)) { emit(pal(pals.shift())); palAt = now + 4000 + rng() * 8000; }
+          const ev = R.begin(room, rng);
+          if (ev.length) emit(ev);
+          else await new Promise((r) => setTimeout(r, 1000)); // 판을 시작할 사람이 모자라다: 누가 올 때까지 기다린다
         }
       }
     } finally { busy = false; }
@@ -126,7 +133,7 @@ export function createLocal(opt) {
     mode: 'local', me,
     on(f) { subs.push(f); },
     async init() { return true; },
-    // target: { league } 내 리그의 테이블, { create } 또는 { friend } 면 친구 방(예시 친구가 함께 앉는다)
+    // target: { league } 내 리그의 테이블(게임 시작), { create, open } 방 만들기(공개 · 비공개), { friend } 친구 방
     async match(buyIn, target) {
       const lg = Math.max(0, Math.min(LEAGUES.length - 1, Number(target && target.league) || 0)), L = LEAGUES[lg];
       if (target && target.code) throw fail('demo_code');
@@ -134,12 +141,16 @@ export function createLocal(opt) {
       if (!(buyIn >= L.minBuy && buyIn <= L.maxBuy) || buyIn % L.unit) throw fail('bad_buyin');
       if (buyIn > me.gold) throw fail('gold');
       token++;
-      const priv = !!(target && (target.create || target.friend));
-      room = R.createRoom('local', priv ? { league: lg, code: newCode(rng) } : { league: lg });
+      // 공개 방: 처음엔 혼자, AI 가 사람이 들어오는 빈도로 온다. 비공개 방: 예시 친구(방 코드를 받은 친구)만 온다 — 내가 만든 방이면 하나씩,
+      // 친구 방으로 들어갈 때는 이미 앉아 있다. 게임 시작 테이블은 AI 가 바로 채운다.
+      const made = !!(target && target.create), kind = made && target.open === true ? 'open' : made || (target && target.friend) ? 'private' : 'auto';
+      room = R.createRoom('local', kind === 'auto' ? { league: lg } : { league: lg, code: newCode(rng), kind });
       me.gold -= buyIn;
       R.join(room, { uid: 'me', name: me.name, skin: me.skin, set: me.deck, stack: buyIn, at: Date.now() });
-      if (priv) for (const f of me.friends.filter((x) => x.state === 'friend').slice(0, 5)) R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
-      R.maintain(room, { rng, name });
+      pals = kind === 'private' ? me.friends.filter((x) => x.state === 'friend').slice(0, 5) : [];
+      palAt = Date.now() + 3000 + rng() * 4000;
+      if (!made) { for (const f of pals) pal(f); pals = []; }
+      R.maintain(room, { rng, name, now: Date.now() });
       save();
       return { view: R.view(room, 0), code: room.code, gold: me.gold };
     },
@@ -174,7 +185,7 @@ export function createLocal(opt) {
         record(R.gameOf(room, s, credit));
         rank();
       }
-      room = null;
+      room = null; pals = [];
       save();
       return { gold: me.gold, gems: me.gems };
     },

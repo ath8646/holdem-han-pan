@@ -121,6 +121,11 @@ console.log('  ok 선물: 친구만 · 보내는 한도 · 받는 한도 · 남�
 // 6) 테이블 저장: 버전이 맞을 때만, 이벤트·정산·전적까지 한 번에
 const room = await one("insert into public.rooms (state, code) values ('{}', 'K7M2QX') returning id");
 await fails("insert into public.rooms (state, code) values ('{}', 'K7M2QX')", /unique|duplicate/);
+// 방 종류: 사람이 만든 공개 방만 open (게임 시작 매칭에 들어간다). 따로 주지 않으면 false (비공개 방 · 게임 시작 테이블)
+assert.equal((await q('select open from public.rooms where id = $1', [room]))[0].open, false);
+{ const pubRoom = await one("insert into public.rooms (state, code, open) values ('{}', 'PUB222', true) returning id");
+  assert.equal((await q('select count(*)::int as n from public.rooms where open')).at(0).n, 1);
+  await db.query('delete from public.rooms where id = $1', [pubRoom]); }
 const commit = (ver, ev, cr, st) => one('select public.holdem_commit($1, $2, $3, 2, $4, $5, $6)', [room, ver, JSON.stringify({ n: 1 }), JSON.stringify(ev), JSON.stringify(cr), JSON.stringify(st)]);
 const before = await gold(2);
 assert.equal(Number(await commit(0, [{ to: '', events: [{ t: 'hand' }] }, { to: U[2], events: [{ t: 'you', seat: 1 }] }], [{ uid: U[2], amount: 1234 }], [{ uid: U[2], net: 500, won: 900, score: 77, name: '원페어' }])), 1);

@@ -190,7 +190,8 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 /* 테이블 화면: 바탕은 무채색, 초록은 테이블 위에만. 아래 패널에 내 카드·칩·버튼. */
 #table{position:absolute;inset:0;background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);display:flex;flex-direction:column;z-index:6}
 .t-head{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 0;min-height:44px}
-.t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.t-head>.ibtn,.t-tools{flex:none}
+.t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden}
 .t-meta:disabled{cursor:default;color:var(--ink-sub);opacity:1}
 .t-tools{display:flex}
 .ibtn{width:44px;height:44px;border:0;background:none;color:inherit;border-radius:999px;display:grid;place-items:center;cursor:pointer;padding:0}
@@ -661,7 +662,13 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   <p class="err" id="frErr" role="alert"></p>
   <ul class="flist" id="frList"></ul>
   <form class="frow" id="frJoin"><input id="frCode" placeholder="방 코드 6자리" autocapitalize="characters" spellcheck="false" maxlength="6" aria-label="들어갈 방 코드"><button class="txt press">들어가기</button></form>
-  <div class="row2 stick"><button class="pill press" id="frRoom">친구와 할 방 만들기</button><button class="txt press" data-close>닫기</button></div>
+  <div class="row2 stick"><button class="pill press" id="frRoom">방 만들기</button><button class="txt press" data-close>닫기</button></div>
+</div>
+<div class="sheet" id="shRoom" hidden role="dialog" aria-label="방 만들기">
+  <h2>어떤 방을 만들까요?</h2>
+  <div class="seg" id="roomKind"><button data-v="open" aria-pressed="true">공개 방</button><button data-v="private" aria-pressed="false">비공개 방</button></div>
+  <p id="roomSub"></p>
+  <div class="row2 stick"><button class="pill press" id="roomGo">공개 방 만들기</button><button class="txt press" id="roomBack">돌아가기</button></div>
 </div>
 <div class="sheet" id="shFriend" hidden role="dialog" aria-label="친구 프로필">
   <div class="prof"><span id="fpAv"></span><div><h2 id="fpName"></h2><p id="fpTier"></p></div></div>

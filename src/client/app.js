@@ -657,6 +657,18 @@ async function friendDo(fn, note, errAt) {
   try { await fn(); F.note = note || ''; await loadFriends(); } catch (e) { err.textContent = errText(e); Snd.nope(); }
   F.busy = false;
 }
+// 방 만들기 (2026-12-16 사용자: "방 만들 때 비공개 방, 공개 방 구분해서"): 고른 종류는 다음에 열 때도 그대로
+const RM = { kind: 'open' };
+const ROOM_SUB = {
+  open: '누구나 들어올 수 있어요. 게임 시작을 누른 사람도 이 방에 먼저 와요. 처음엔 혼자고, 사람이 하나둘 들어와요.',
+  private: '방 코드를 아는 사람만 들어와요. 게임 시작으로는 아무도 오지 않고, 친구가 들어와야 판이 시작돼요.',
+};
+function renderRoom() {
+  for (const b of $('#roomKind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === RM.kind));
+  $('#roomSub').textContent = ROOM_SUB[RM.kind];
+  $('#roomGo').textContent = RM.kind === 'open' ? '공개 방 만들기' : '비공개 방 만들기';
+}
+function openRoom() { renderRoom(); openSheet('shRoom'); }
 const joinFriend = (name, errAt) => friendDo(async () => { const r = await conn.peek({ friend: name }); closeSheet(true); enter({ friend: name, league: r.league }); }, '', errAt);
 function friendAct(act, name) {
   Snd.tap();
@@ -925,11 +937,11 @@ async function enter(target) {
   TB.reset();
   TB.setLeague(lg);
   T.me = 0;
-  X.waitText = !target ? '자리를 찾고 있어요' : target.create ? '방을 만들고 있어요' : '방에 들어가고 있어요';
+  X.waitText = !target ? '자리를 찾고 있어요' : target.create ? (target.open ? '공개 방을 만들고 있어요' : '비공개 방을 만들고 있어요') : '방에 들어가고 있어요';
   // 테이블이 보이자마자(점이 아직 덮고 있을 때) 교환 화면으로 바꿔 둔다: 테이블이 잠깐 보였다 바뀌지 않게
   el.table.classList.add('xmode');
   let pick = null;
-  await bloom(true, () => { pick = openX(true, !target ? '' : target.create ? '방에 가져갈 칩을 골라요' : '친구 방에 가져갈 칩을 골라요', true); });
+  await bloom(true, () => { pick = openX(true, !target ? '' : target.create ? (target.open ? '공개 방에 가져갈 칩을 골라요' : '비공개 방에 가져갈 칩을 골라요') : target.code ? '방에 가져갈 칩을 골라요' : '친구 방에 가져갈 칩을 골라요', true); });
   S.screen = 'table';
   let amount = await pick;
   for (;;) {
@@ -939,7 +951,10 @@ async function enter(target) {
     try {
       const r = await conn.match(amount, { ...(target || {}), league: lg });
       hideX();
-      if (r.view) { TB.push([{ t: 'sync', view: r.view }]); TB.say(target && target.create && r.code ? ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code] : '자리에 앉았어요'); } else TB.say('다음 판부터 함께해요');
+      if (r.view) {
+        TB.push([{ t: 'sync', view: r.view }]);
+        TB.say(target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : '자리에 앉았어요');
+      } else TB.say('다음 판부터 함께해요');
       conn.ready();
       break;
     } catch (e) {
@@ -1152,7 +1167,20 @@ function bind() {
   tap('#frList', (e) => { const b = e.target.closest('button[data-act]'); if (b) friendAct(b.dataset.act, b.dataset.name); });
   $('#frAdd').addEventListener('submit', (e) => { e.preventDefault(); friendAdd(); });
   $('#frJoin').addEventListener('submit', (e) => { e.preventDefault(); joinByCode(); });
-  tap('#frRoom', () => { Snd.tap(); closeSheet(true); enter({ create: true }); });
+  tap('#frRoom', () => { Snd.tap(); openRoom(); });
+  tap('#roomKind', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== RM.kind) { RM.kind = b.dataset.v; Snd.tap(); renderRoom(); } });
+  tap('#roomGo', () => { Snd.tap(); closeSheet(true); enter({ create: true, open: RM.kind === 'open' }); });
+  tap('#roomBack', () => { Snd.tap(); openFriends(); });
+  // 판을 시작할 사람이 모자라 기다리는 방(혼자 만든 공개 · 비공개 방): 서버를 자주 깨우고(공개 방에 사람이 오는 때를 놓치지 않게, 방이 닫히지 않게),
+  // 조금 기다려도 그대로면 위 문장으로 무엇을 기다리는지 알려 준다 (비공개 방은 친구에게 알려 줄 방 코드)
+  let lonelyAt = 0, lonelySaid = false;
+  setInterval(() => {
+    const w = S.screen === 'table' && !S.leaving && !S.busy && TB.waiting();
+    if (conn && conn.waiting) conn.waiting(w);
+    if (!w) { lonelyAt = 0; lonelySaid = false; return; }
+    if (!lonelyAt) lonelyAt = Date.now();
+    if (!lonelySaid && Date.now() - lonelyAt >= 3500) { lonelySaid = true; TB.say(TB.waitLine()); }
+  }, 1000);
   tap('#fpGift', () => { Snd.tap(); openGift(); });
   tap('#fpJoin', () => { Snd.tap(); joinFriend(F.to, '#fpErr'); });
   tap('#fpBack', () => openFriends());

@@ -699,4 +699,56 @@ const deckFor = (pops) => C(pops).reverse();
   assert.deepEqual(['트리플', '스트레이트', '로열 플러시', '풀하우스', '원페어'].map((w) => josa(w, '이라', '라')), ['이라', '라', '라', '라', '라']);
   ok(`메인·사이드 팟과 무승부: 판 도중 셈 = 판 끝 서버 셈 (쇼다운 ${checked}판, 사이드 팟 ${side}, 무승부 ${ties}) · 큰 효과 한 사람 · 이름과 조사`);
 }
+// 22. 방 종류: 게임 시작 테이블(auto)은 AI 가 바로 채운다. 공개 방(open)은 처음엔 혼자였다가 AI 가 사람이 오는 빈도로 하나씩 와서
+//     정한 인원(4~6)까지 찬다. 비공개 방(private)에는 AI 가 오지 않고, 사람이 둘이 되어야 판이 시작된다.
+{
+  const who = (uid) => ({ uid, name: uid, stack: 2000 });
+  const seated = (r) => r.seats.filter(Boolean).length, botsIn = (r) => r.seats.filter((x) => x && x.bot).length;
+  let r = R.createRoom('a', { league: 0 });
+  R.join(r, who('h'));
+  R.maintain(r, { rng: E.rng32(1), name: () => 'ai', now: 0 });
+  assert.equal(R.kindOf(r), 'auto'); assert.equal(seated(r), 6, '게임 시작 테이블은 바로 찬다');
+  assert.equal(R.kindOf({ code: 'ABCDEF' }), 'private', '이 규칙 전에 만든 코드 방은 비공개');
+  assert.equal(R.kindOf({ code: null }), 'auto');
+  // 비공개 방: 10분이 지나도 AI 는 안 오고, 혼자서는 판이 안 열린다. 사람이 오면 둘이서 친다.
+  r = R.createRoom('p', { league: 0, code: 'ABCDEF', kind: 'private' });
+  R.join(r, who('h'));
+  for (let t = 0; t <= 600000; t += 5000) R.maintain(r, { rng: E.rng32(t + 1), name: () => 'ai', now: t });
+  assert.equal(seated(r), 1, '비공개 방에는 AI 가 오지 않는다');
+  assert.equal(R.view(r, 0).kind, 'private');
+  assert.equal(R.begin(r, E.rng32(2)).length, 0, '혼자서는 판이 시작되지 않는다');
+  R.join(r, who('h2'));
+  assert.ok(R.begin(r, E.rng32(2)).some((e) => e.t === 'hand'), '둘이 되면 판이 시작된다');
+  // 공개 방: 10분 동안 1초마다 판 사이 정리를 돌려, AI 가 오는 때를 본다 (판은 돌리지 않는다)
+  let firsts = [], allGaps = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    r = R.createRoom('o', { league: 0, code: 'ABCDEG', kind: 'open' });
+    R.join(r, who('h'));
+    const c = { rng: E.rng32(seed), name: () => 'ai', now: 0 };
+    R.maintain(r, c);
+    assert.equal(seated(r), 1, '공개 방은 처음엔 혼자');
+    assert.ok(r.cap >= 4 && r.cap <= 6, '차오를 인원 4~6: ' + r.cap);
+    let last = -1;
+    for (let t = 1000; t <= 600000; t += 1000) {
+      c.now = t;
+      const m = R.maintain(r, c);
+      assert.ok(seated(r) <= r.cap, '정한 인원을 넘지 않는다');
+      if (m.events.some((e) => e.t === 'join')) { if (last < 0) firsts.push(t); else allGaps.push(t - last); last = t; }
+    }
+    assert.ok(botsIn(r) >= 1, '10분이면 누군가는 와 있다');
+    assert.equal(R.view(r, 0).kind, 'open');
+  }
+  assert.ok(firsts.length === 40 && Math.min(...firsts) >= 5000 && Math.max(...firsts) <= 16000, '첫 사람은 5~15초 뒤: ' + [Math.min(...firsts), Math.max(...firsts)]);
+  assert.ok(allGaps.length > 80 && Math.min(...allGaps) >= 8000, '사람과 사람 사이는 8초 이상: ' + Math.min(...allGaps));
+  const g = Array.from({ length: 20000 }, (_, i) => R.arriveGap(E.rng32(i + 9))).sort((a, b) => a - b);
+  assert.ok(g[0] >= 8000 && g[g.length - 1] <= 50000 && g[10000] > 12000 && g[10000] < 21000, '간격: 8~50초, 가운데 16초쯤 ' + [g[0], g[10000], g[g.length - 1]]);
+  // 공개 방에서 누가 나가면 그 자리도 바로 채우지 않고 한 간격을 기다린다
+  r = R.createRoom('o2', { league: 0, code: 'ABCDEH', kind: 'open' });
+  R.join(r, who('h')); R.join(r, who('h2'));
+  R.maintain(r, { rng: E.rng32(3), name: () => 'ai' });
+  r.arrive = Date.now() - 1000;
+  R.leave(r, 'h2');
+  assert.ok(r.arrive >= Date.now() + 7000, '나간 뒤 한 간격 기다린다');
+  ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 비공개 방은 AI 없이 둘부터`);
+}
 console.log(n + ' groups passed');
