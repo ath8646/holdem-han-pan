@@ -14,6 +14,12 @@ Date.now = () => realNow() + skew;
 let handler; const pending = [];
 globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k' }[k]) }, serve: (h) => { handler = h; } };
 globalThis.EdgeRuntime = { waitUntil: (p) => pending.push(p) };
+// 방 채널의 종(Realtime Broadcast)은 시험에서 적어 두기만 한다. 그 밖의 바깥 연결은 없다
+const bells = [];
+globalThis.fetch = async (url, init) => {
+  if (String(url) === 'http://x/realtime/v1/api/broadcast') { bells.push(JSON.parse(init.body)); return new Response('{}', { status: 202 }); }
+  throw new Error('no network in tests: ' + url);
+};
 await import(root + 'test/.server.bundle.mjs');
 const { db } = await import(root + 'test/mock-supabase.mjs');
 const { SKINS, DECKS } = await import(root + 'src/core/skins.js');
@@ -71,11 +77,35 @@ assert.ok(evs.length && !JSON.stringify(evs).includes('holes') && !JSON.stringif
 assert.deepEqual(evs.map((e) => e.seq), evs.map((_, i) => i + 1), 'seq must be gapless');
 const mine = await call(users[0].tok, 'mine', { roomId: room.id });
 assert.equal(mine.cards.length, 2);
-console.log('  ok 매칭·첫 판·정보 가림');
+// 내 패는 판 시작과 함께 나에게만 가는 줄로도 온다 (화면이 패를 받으려고 따로 묻지 않게). 모두가 보는 줄에는 없다
+{
+  const hole = db.room_events.filter((e) => e.room_id === room.id && e.user_id === users[0].id).flatMap((e) => e.events).filter((e) => e.t === 'hole' && e.hand === room.state.handNo);
+  assert.equal(hole.length, 1, '내 패가 나에게만 가는 줄로 온다');
+  assert.deepEqual(hole[0].cards, mine.cards);
+  assert.ok(!JSON.stringify(evs).includes('"t":"hole"'), '모두가 보는 줄에는 패가 없다');
+  // 저장할 때마다 방 채널로 종(새 줄 번호)만 울린다: 내용은 싣지 않는다
+  const rung = bells.flatMap((b) => b.messages).filter((m) => m.topic === 'room-' + room.id);
+  assert.ok(rung.length >= evs.length - 1, '줄마다 종이 울린다: ' + rung.length + ' / ' + evs.length);
+  assert.ok(rung.every((m) => m.event === 'seq' && Object.keys(m.payload).join() === 'seq' && Number.isInteger(m.payload.seq)), '종에는 줄 번호만');
+  assert.equal(Math.max(...rung.map((m) => m.payload.seq)), db.rooms.find((x) => x.id === room.id).version, '마지막 종은 마지막 줄 번호');
+}
+console.log('  ok 매칭·첫 판·정보 가림 · 내 패는 나에게만 가는 줄로');
 
-// 둘째 사람이 들어오면 같은 테이블로
-r = await call(users[1].tok, 'match', { buyIn: 900 });
-assert.equal(r.roomId, room.id); users[1].room = r.roomId;
+// 둘째 사람이 들어오면 같은 테이블로. 판 도중이어도 빈자리(이번 판에 들어가 있지 않은 자리)가 있으면 바로 앉아 지켜본다 (줄을 서면 나만 보이는 빈 테이블이 된다)
+{
+  const st0 = db.rooms.find((x) => x.id === room.id).state, h0 = st0.hand && !st0.hand.done ? st0.hand : null;
+  const freeNow = st0.seats.some((x, i) => !x && !(h0 && h0.players[i].inHand));
+  r = await call(users[1].tok, 'match', { buyIn: 900 });
+  assert.equal(r.roomId, room.id); users[1].room = r.roomId;
+  const i1 = db.rooms.find((x) => x.id === room.id).state.seats.findIndex((x) => x && x.uid === users[1].id);
+  if (!h0 || freeNow) {
+    assert.equal(r.queued, false, '빈자리가 있으면 줄을 서지 않는다');
+    assert.ok(i1 >= 0 && r.view && r.view.you === i1, '바로 앉아 테이블을 받는다');
+    if (h0) assert.equal(r.view.hand.mine, null, '판 도중에 앉으면 이번 판은 패 없이 지켜본다');
+    const you = db.room_events.filter((e) => e.room_id === room.id && e.user_id === users[1].id).flatMap((e) => e.events).filter((e) => e.t === 'you');
+    assert.equal(you.length, 0, '바로 앉으면 답에 테이블이 가니 나에게 가는 you 는 보내지 않는다');
+  } else assert.equal(r.queued, true, '빈자리가 없으면 줄을 선다');
+}
 const rng = (() => { let a = 5; return () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }; })();
 let acts = 0, hands = 0, joined3 = false;
 const seen = { raise: false, bet: false, freeFold: 0, muck: 0 };

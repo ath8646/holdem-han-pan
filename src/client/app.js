@@ -1002,7 +1002,7 @@ async function enter(target) {
         // 판 도중에 앉았으면(이번 판에 패가 없다) 이번 판은 지켜보고 다음 판부터 한다
         const watch = r.view.hand && !r.view.hand.mine;
         TB.say(target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : watch ? ['이번 판은 지켜보고 다음 판부터 함께해요', '다음 판부터 함께해요'] : '자리에 앉았어요');
-      } else TB.say('다음 판부터 함께해요');
+      } else TB.say(['자리가 꽉 차 있어요. 이번 판이 끝나면 앉아요', '이번 판이 끝나면 앉아요']); // 빈자리가 없어 줄을 섰다 (빈자리가 있으면 바로 앉아 지켜본다)
       conn.ready();
       break;
     } catch (e) {
@@ -1281,7 +1281,15 @@ function bind() {
   });
   let rz = 0;
   window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (S.screen === 'table') TB.layout(); }); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && conn.resync && S.screen === 'table' && !X.on) conn.resync().catch(() => {}); });
+  // 다른 탭·창을 보다가 돌아오면: 잠깐이었고 밀린 장면이 적으면 이어서 보여 주고(새 줄만 바로 읽는다),
+  // 오래 비웠거나 밀린 장면이 많으면 지금 테이블로 한 번에 맞춘다 (화면이 통째로 다시 그려지는 일을 줄인다)
+  let hidAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hidAt = Date.now(); return; }
+    if (S.screen !== 'table' || X.on) return;
+    if (conn.resync && (Date.now() - hidAt > 3000 || TB.backlog() > 4)) conn.resync().catch(() => {});
+    else if (conn.poke) conn.poke();
+  });
 }
 
 /* ───────── 시작 ───────── */

@@ -184,11 +184,16 @@ export function busy(room, ctx) {
   if (!active(room)) { room.hand = null; begin(room, rng); }
 }
 // 판 도중에도 빈자리에 바로 앉힌다 (이번 판에는 끼지 않고 지켜보다가 다음 판부터): AI 가 치고 있는 방(busy)에 처음 들어올 때
+// 판 도중에 빈자리에 바로 앉는다: 이번 판은 패 없이 지켜보고 다음 판부터 받는다 (줄을 서면 판이 끝날 때까지 테이블이 비어 보인다).
+// 이번 판에 들어가 있던 자리(접고 일어난 사람의 자리)는 판이 끝날 때까지 쓰지 않는다 — 그 자리의 판 정보(패 · 칩)가 남아 있다.
+// 앉을 자리가 없으면 null (줄을 서서 판이 끝나면 앉는다)
 export function sitIn(room, who) {
-  if (seatOf(room, who.uid) >= 0) return null;
-  const seat = room.seats.findIndex((s) => !s);
+  if (seatOf(room, who.uid) >= 0 || room.queue.some((q) => q.uid === who.uid)) return null;
+  const h = active(room) ? room.hand : null;
+  const seat = room.seats.findIndex((s, i) => !s && !(h && h.players[i] && h.players[i].inHand));
   if (seat < 0) return null;
   if (room.wait) delete room.wait[seat];
+  bumpArrive(room);
   return { events: sit(room, seat, who), seat };
 }
 

@@ -812,6 +812,35 @@ const deckFor = (pops) => C(pops).reverse();
   }
   assert.deepEqual([...sizes].sort(), [4, 5]);
   assert.ok(streets.has(0) && streets.has(1), '판 하나를 몇 수 진행해 둔다 (프리플랍 · 플랍): ' + [...streets]);
+  // 사람이 있는 방에 판 도중에 들어온 사람: 빈자리에 바로 앉되, 접고 일어난 사람의 자리(이번 판의 패 · 칩이 남아 있다)는 판이 끝날 때까지 쓰지 않는다
+  let checked = 0;
+  for (let seed = 1; seed <= 60 && checked < 20; seed++) {
+    const rng = E.rng32(seed * 13 + 5);
+    r = R.createRoom('m' + seed, { league: 0, code: 'ABCDEM', kind: 'auto' });
+    R.join(r, who('a'));
+    for (let k = 0; k < 4; k++) R.addBot(r, 'b' + k, 1, 2000, 'cat', 'classic', null, rng);
+    R.begin(r, rng);
+    const ia = R.seatOf(r, 'a');
+    for (let k = 0; k < 60 && R.active(r) && r.hand.toAct !== ia; k++) { const t = r.hand.toAct; R.action(r, t, R.botAction(r, t, rng)); }
+    if (!R.active(r)) continue; // 내 차례가 오기 전에 판이 끝났다: 다른 판으로
+    R.action(r, ia, { type: 'fold', muck: true });
+    if (!R.active(r)) continue;
+    const gone = R.leave(r, 'a');
+    assert.ok(gone.done && r.seats[ia] === null && r.hand.players[ia].inHand, '접고 일어난 자리는 비었지만 이번 판에 들어가 있다');
+    const c = R.sitIn(r, who('c'));
+    assert.ok(c && c.seat !== ia && r.hand.players[c.seat].inHand === false, '이번 판에 들어가 있지 않은 빈자리에 앉는다: ' + (c && c.seat));
+    assert.ok(c.events.some((e) => e.t === 'join' && e.seat === c.seat));
+    assert.equal(R.view(r, c.seat).hand.mine, null, '남의 패를 받지 않는다');
+    assert.equal(R.sitIn(r, who('d')), null, '남은 빈자리는 이번 판에 들어가 있던 자리뿐: 앉지 않는다');
+    assert.equal(R.join(r, who('d')).queued, true, '줄을 서서 판이 끝나면 앉는다');
+    assert.equal(R.sitIn(r, who('d')), null, '줄을 선 사람은 다시 앉히지 않는다');
+    for (let k = 0; k < 200 && R.active(r); k++) { const t = r.hand.toAct; assert.notEqual(t, c.seat); R.action(r, t, R.botAction(r, t, rng)); }
+    assert.equal(r.seats[c.seat].stack, 2000, '판 끝 정산이 새로 앉은 사람의 칩을 건드리지 않는다');
+    R.maintain(r, { rng, name: () => 'ai', fill: false, now: 0 });
+    assert.ok(R.seatOf(r, 'd') >= 0, '판이 끝나면 줄 선 사람이 앉는다');
+    checked++;
+  }
+  assert.ok(checked >= 10, '판 도중 들어오기를 충분히 시험했다: ' + checked);
   ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 사람이 오면 다음 AI 는 한 간격 뒤 · 인원이 넘치면 AI 가 비킨다 · 사람이 없는 리그의 게임 시작은 AI 넷·다섯이 치고 있는 방에 앉아 이번 판은 지켜보고 다음 판부터 · 비공개 방은 AI 없이 둘부터`);
 }
 console.log(n + ' groups passed');

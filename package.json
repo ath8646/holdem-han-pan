@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/core.test.mjs && node test/server.test.mjs && node test/sql.test.mjs",
+    "test": "node test/core.test.mjs && node test/server.test.mjs && node test/net.test.mjs && node test/sql.test.mjs",
     "build": "node tools/build.mjs && node tools/pack-function.mjs"
   },
   "dependencies": {

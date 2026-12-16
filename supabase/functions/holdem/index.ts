@@ -162,8 +162,15 @@ async function load(id: string) {
 // extra.credits 의 각 줄은 { uid, amount, game? } — 자리에서 일어나며 돌려받는 칩과, 그 자리의 경기 기록.
 async function commit(row: any, room: any, events: any[], extra: any = {}) {
   const priv: Record<string, any[]> = {};
-  for (const e of events) if (e.only !== undefined) (priv[e.only] = priv[e.only] || []).push(e);
-  const rows = Object.entries(priv).map(([to, ev]) => ({ to, events: ev }));
+  const to = (uid: string, e: any) => (priv[uid] = priv[uid] || []).push(e);
+  let hand = room.handNo;
+  for (const e of events) {
+    if (e.only !== undefined) to(e.only, e);
+    // 내 패는 나에게만 가는 줄로 판 시작과 같이 보낸다: 화면이 패를 받으려고 서버에 따로 묻지 않아도 돼서 카드가 바로 나간다
+    if (e.t === 'hand') hand = e.handNo;
+    if (e.t === 'deal') e.order.forEach((seat: number, k: number) => { const s = room.seats[seat]; if (s && !s.bot && s.uid) to(s.uid, { t: 'hole', hand, cards: e.holes[k] }); });
+  }
+  const rows = Object.entries(priv).map(([uid, ev]) => ({ to: uid, events: ev }));
   rows.push({ to: '', events: R.mask(events, -1, null) });
   const { data, error } = await admin.rpc('holdem_commit', {
     p_room: row.id, p_version: row.version, p_state: room, p_humans: R.humans(room),
@@ -172,10 +179,28 @@ async function commit(row: any, room: any, events: any[], extra: any = {}) {
   if (error) throw error;
   if (data == null) return false;
   row.version = Number(data);
+  bg(ring(row.id, row.version));
   if (extra.gone && extra.gone.length) await admin.from('room_members').delete().eq('room_id', row.id).in('user_id', extra.gone);
   if (row.version % 50 === 0) await admin.from('room_events').delete().eq('room_id', row.id).lt('seq', row.version - 300);
   return true;
 }
+// 저장했으면 방 채널로 종(새 줄 번호)을 울린다 (Realtime Broadcast): 화면은 종을 듣자마자 데이터베이스에서 새 줄을 읽어 간다.
+// 종에는 내용이 없다 (내용은 권한이 걸린 데이터베이스에서만). 2026-12-16: 데이터베이스 변경 알림(postgres_changes)이 화면에 오지 않아
+// 2.5초마다 직접 읽은 것만으로 판이 굴러 "게임 중에 갑자기 끊긴다"고 했다. 종이 빠지면 화면이 짧은 간격으로 직접 읽는다.
+const BELL = (Deno.env.get('SUPABASE_URL') || '') + '/realtime/v1/api/broadcast';
+const BELL_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+async function ring(roomId: string, seq: number) {
+  try {
+    const r = await fetch(BELL, {
+      method: 'POST',
+      headers: { apikey: BELL_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic: 'room-' + roomId, event: 'seq', payload: { seq } }] }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) console.error('ring', r.status, (await r.text()).slice(0, 160));
+  } catch (e) { console.error('ring', e); }
+}
+
 // 테이블의 칩은 골드로 돌려준다 (자수정 리그는 2026-12-15 뺐다)
 const settle = (c: any) => admin.rpc('holdem_settle_cur', { p_uid: c.uid, p_amount: Math.max(0, c.amount), p_game: c.game || null, p_cur: 'gold' });
 const credit = (c: any) => ({ uid: c.uid, amount: c.amount, ...(c.game ? { game: c.game } : {}) });
@@ -294,7 +319,8 @@ async function drive(roomId: string) {
       if (a && a.type === 'raise' && room.hand.street > 0 && seen.eq != null && seen.eq < 0.3) a = null;
       a = R.steady(room, a, rule, seen); // Claude 가 규칙 AI 보다 자주 접지 않게 (공짜면 체크, 규칙이 따라가면 규칙대로), 큰 금액을 빈손으로 따라가지 않게
       if (!a) a = rule;
-      const ev = R.action(room, seat, a, { think: Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) });
+      // 생각하는 시간은 AI 만: 판 도중에 일어난 사람의 접기 · 체크는 바로 보여 준다 (남은 사람이 몇 초씩 기다리지 않게)
+      const ev = R.action(room, seat, a, { think: s && s.bot ? Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) : 300 });
       if (!ev) continue;
       out = await firstWin(finish(room, ev));
     } else {
@@ -436,11 +462,16 @@ async function sitDown(id: string, who: any, wallet: any) {
   for (let i = 0; i < 3; i++) {
     const row = await load(id);
     if (!row || R.humans(row.state) >= row.state.size) return null;
-    const j = R.join(row.state, who);
+    // 판 도중이면 빈자리(이번 판에 들어가 있지 않은 자리)에 바로 앉아 이번 판을 지켜본다. 줄을 서면 판이 끝날 때까지 나만 보이는 빈 테이블이 된다
+    // (2026-12-16 사용자: "실제 플레이어 있는 방에 들어가면 나 혼자만 보이는 거 의도된 거야?"). 빈자리가 없을 때만 줄을 서고, 판이 끝나면 할 만큼 한 AI 가 비킨다.
+    const now = R.active(row.state) ? R.sitIn(row.state, who) : null;
+    const j = now ? { events: now.events, queued: false } : R.join(row.state, who);
     if (!j || j.already) return null;
+    // 바로 앉았으면 답에 테이블이 같이 가니, 나에게 가는 「앉았어요(you)」는 빼서 화면이 한 번 더 그리지 않게 한다
+    const ev = j.queued ? j.events : j.events.filter((e: any) => !(e.t === 'you' && e.only === who.uid));
     row.state.driver = null;
     await admin.from('room_members').upsert({ room_id: id, user_id: who.uid });
-    if (await commit(row, row.state, j.events)) {
+    if (await commit(row, row.state, ev)) {
       bg(drive(id));
       return { roomId: id, queued: j.queued, ...wallet, seq: row.version, code: row.state.code || null, view: j.queued ? null : R.view(row.state, R.seatOf(row.state, who.uid)) };
     }
@@ -484,8 +515,11 @@ async function match(user: any, b: any) {
         pick(admin.from('rooms').select('id,humans,state,open').eq('open', true)),
         pick(admin.from('rooms').select('id,humans,state,open').is('code', null)),
       ]);
-      const free = (r: any) => ((r.state && r.state.seats) || []).filter((x: any) => !x).length;
-      const list = [...(opened.data || []), ...(auto.data || [])].sort((a: any, b: any) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (b.humans - a.humans) || (free(b) > 0 ? 1 : 0) - (free(a) > 0 ? 1 : 0));
+      // 빈자리: now 면 지금 바로 앉을 수 있는 자리만 (이번 판에 들어가 있던 자리는 판이 끝나야 빈다)
+      const free = (r: any, now: boolean) => { const st = r.state || {}, h = st.hand && !st.hand.done ? st.hand : null; return (st.seats || []).filter((x: any, i: number) => !x && !(now && h && h.players && h.players[i] && h.players[i].inHand)).length; };
+      const has = (r: any, now: boolean) => (free(r, now) > 0 ? 1 : 0);
+      // 같은 사람 수면 지금 바로 앉을 수 있는 방 → 판이 끝나면 빌 자리가 있는 방 → 꽉 찬 방(판이 끝나면 할 만큼 한 AI 가 비킨다) 순서
+      const list = [...(opened.data || []), ...(auto.data || [])].sort((a: any, b: any) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (b.humans - a.humans) || has(b, true) - has(a, true) || has(b, false) - has(a, false));
       for (const r of list) { const out = await sitDown(r.id, who, wallet); if (out) return out; }
     }
     // 새 방: 방 만들기면 고른 대로(공개 · 비공개) — 처음엔 혼자, 공개 방은 AI 가 사람 빈도로 온다.

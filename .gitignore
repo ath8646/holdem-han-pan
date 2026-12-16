@@ -7,3 +7,5 @@ test/.server.bundle.mjs
 .env.*
 .DS_Store
 __pycache__/
+test/.net-mock.mjs
+test/.net.bundle.mjs

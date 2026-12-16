@@ -14,11 +14,19 @@ const drop = (k) => { try { store.removeItem(k); } catch (e) { /* 없으면 그�
 const storedUid = () => { try { const s = JSON.parse(store.getItem(AUTH_KEY) || 'null'); return s && s.refresh_token && s.user && s.user.id ? String(s.user.id) : null; } catch (e) { return null; } };
 
 export function createOnline(cfg, opt) {
-  const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY } });
+  // 실시간 연결의 심장 박동은 워커에서 보낸다: 다른 탭을 보고 있어도 연결이 끊기지 않게 (탭이 뒤로 가면 타이머가 느려진다)
+  const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY }, realtime: { worker: true } });
   const me = { name: '', id: '', firstWin: true, recovery: false, gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
   const subs = [];
   const buf = new Map();
   let roomId = null, seq = 0, chan = null, timer = 0, lastRow = 0, nextTick = 0, draining = false, queued = false, handNo = 0, mailOf = '', mailFor = '';
+  // 방 소식: 서버는 저장할 때마다 방 채널로 종(새 줄 번호)을 울린다 (Realtime Broadcast). 종이 울리면 바로 데이터베이스에서 새 줄을 읽는다.
+  // 종에는 내용을 싣지 않는다: 누가 가짜 종을 울려도 한 번 더 읽을 뿐이고, 내용(내 패 포함)은 늘 권한이 걸린 데이터베이스에서 온다.
+  // (2026-12-16: 데이터베이스 변경 알림(postgres_changes)이 오지 않아 2.5초마다 읽어 온 것만으로 판이 굴러 "게임 중에 갑자기 끊긴다"고 했다)
+  // live = 종이 들린다. 종이 안 들리면(연결이 끊겼거나 종이 빠졌다) 짧은 간격으로 직접 읽는다.
+  let live = false, retry = 0, pollGen = 0, pulling = null, again = false, closing = Promise.resolve();
+  const holes = new Map(); // 판 번호 → 내 패 (나에게만 오는 줄로 판 시작과 같이 온다)
+  let mySeat = -1; // 내 자리 (모르면 -1)
   // 혼자 사람을 기다리는 방(판을 시작할 사람이 모자람)이면 4초마다 서버를 깨운다: 공개 방에 AI 가 오는 때를 놓치지 않게, 방이 닫히지 않게
   let lonely = false;
   const gap = () => (lonely ? 4000 : 12000);
@@ -57,11 +65,12 @@ export function createOnline(cfg, opt) {
 
   async function resync() {
     if (!roomId) return;
-    const r = await call('sync', { roomId });
+    const r = await call('sync', { roomId }, 8000);
     seq = r.seq;
     for (const k of [...buf.keys()]) if (k <= seq) buf.delete(k);
     if (r.queued) { queued = true; return; }
     queued = false;
+    if (r.view) mySeat = r.view.you;
     opt.flush();
     emit([{ t: 'sync', view: r.view }]);
   }
@@ -77,7 +86,9 @@ export function createOnline(cfg, opt) {
         for (const e of ev) {
           if (e.t === 'hand') handNo = e.handNo;
           if (e.t !== 'deal') continue;
-          const m = await call('mine', { roomId }).catch(() => null);
+          if (holes.has(handNo)) { e.mine = holes.get(handNo); continue; } // 나에게만 오는 줄로 이미 받았다
+          if (mySeat >= 0 && !e.order.includes(mySeat)) continue; // 이번 판에 들어가 있지 않다 (판 도중에 앉아 지켜보는 중)
+          const m = await call('mine', { roomId }, 4000).catch(() => null); // 답이 늦어도 4초 넘게 붙잡지 않는다 (그동안 소식 처리가 멈춘다)
           if (m && m.handNo === handNo) e.mine = m.cards;
           else if (m && m.handNo > handNo) { await resync(); return; } // 화면이 너무 뒤처졌다
         }
@@ -89,7 +100,10 @@ export function createOnline(cfg, opt) {
   function onRow(r) {
     lastRow = Date.now(); nextTick = lastRow + gap();
     if (r.user_id) {
-      for (const e of r.events) { if (e.t === 'you') resync().catch(() => {}); else emit([e]); }
+      for (const e of r.events) {
+        if (e.t === 'hole') { holes.set(e.hand, e.cards); if (holes.size > 6) holes.delete(holes.keys().next().value); continue; }
+        if (e.t === 'you') { mySeat = e.seat; resync().catch(() => {}); } else emit([e]);
+      }
       return;
     }
     if (r.seq <= seq) return;
@@ -97,10 +111,15 @@ export function createOnline(cfg, opt) {
     drain();
   }
 
-  async function poll() {
+  async function poll(bell) {
     if (!roomId) return;
-    const { data } = await sb.from('room_events').select('seq,user_id,events').eq('room_id', roomId).gt('seq', seq).order('seq').order('id').limit(200);
-    if (data && data.length) for (const r of data) onRow(r);
+    const id = roomId, from = seq;
+    const { data } = await sb.from('room_events').select('seq,user_id,events').eq('room_id', id).gt('seq', from).order('seq').order('id').limit(200);
+    if (roomId !== id) return;
+    if (data && data.length) {
+      for (const r of data) onRow(r);
+      if (!bell && data.some((r) => !r.user_id && r.seq > from)) live = false; // 종 없이 새 줄이 와 있었다: 종이 안 들린다 → 짧은 간격으로 읽는다
+    }
     // 한참 소식이 없으면 서버에 확인을 부탁한다 (시간 초과 처리, 멈춘 AI 깨우기).
     // 아직 누군가의 제한 시간이 남았으면 서버가 남은 시간을 알려 주고, 그 시간이 지나자마자 다시 묻는다.
     if (roomId && !queued && Date.now() >= nextTick) {
@@ -109,18 +128,52 @@ export function createOnline(cfg, opt) {
     }
   }
 
+  // 읽기는 한 번에 하나만: 읽는 중에 종이 또 울리면 끝나고 한 번 더 읽는다
+  function pull(bell) {
+    if (pulling) { again = true; return pulling; }
+    pulling = (async () => {
+      try { do { again = false; await poll(bell); } while (again && roomId); } catch (e) { /* 다음 종이나 다음 차례에 다시 읽는다 */ }
+    })().finally(() => { pulling = null; });
+    return pulling;
+  }
   function watch() {
     stop();
     lastRow = Date.now(); nextTick = lastRow + gap();
-    chan = sb.channel('room-' + roomId)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_events', filter: 'room_id=eq.' + roomId }, (p) => onRow(p.new))
-      .subscribe();
-    timer = setInterval(() => poll().catch(() => {}), 2500);
-    poll().catch(() => {});
+    listen(roomId);
+    const g = ++pollGen;
+    // 종이 들리면 가끔(놓친 종 대비), 안 들리면 자주 직접 읽는다
+    const loop = () => { timer = setTimeout(() => { pull(false).finally(() => { if (g === pollGen) loop(); }); }, live ? 3000 : 700); };
+    loop();
+    pull(false);
+  }
+  // 방 채널의 종을 듣는다. 같은 방 채널이 아직 닫히는 중이면 닫힌 뒤에 연다 (닫히는 채널을 돌려받아 종이 안 들리는 일이 없게).
+  // 듣기가 안 되거나 끊기면 잠시 뒤 다시 연다.
+  async function listen(id) {
+    await closing;
+    if (roomId !== id || chan) return;
+    const c = sb.channel('room-' + id);
+    chan = c; live = false;
+    const redo = (ms) => {
+      clearTimeout(retry);
+      retry = setTimeout(() => { if (chan !== c || roomId !== id) return; chan = null; closing = sb.removeChannel(c).catch(() => {}); listen(id); }, ms);
+    };
+    c.on('broadcast', { event: 'seq' }, (m) => {
+      if (chan !== c) return;
+      live = true;
+      const n = Number(m && m.payload && m.payload.seq);
+      if (!(n <= seq)) pull(true); // 새 줄이 있다: 바로 읽는다
+    }).subscribe((status) => {
+      if (chan !== c) return;
+      if (status === 'SUBSCRIBED') { live = true; clearTimeout(retry); pull(true); return; } // 듣기 전에 생긴 줄을 놓치지 않게 한 번 읽는다
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { live = false; redo(2000); }
+    });
+    redo(10000); // 10초 안에 듣기가 되지 않으면 다시
   }
   function stop() {
-    if (chan) { sb.removeChannel(chan); chan = null; }
-    if (timer) { clearInterval(timer); timer = 0; }
+    pollGen++; clearTimeout(retry);
+    if (chan) { const c = chan; chan = null; closing = sb.removeChannel(c).catch(() => {}); }
+    live = false;
+    if (timer) { clearTimeout(timer); timer = 0; }
   }
   const profiled = async (op, body) => { const r = await call(op, body); if (r.profile) fresh(r.profile); return r; };
 
@@ -184,7 +237,8 @@ export function createOnline(cfg, opt) {
       else if (target && target.code) { body.mode = 'code'; body.code = target.code; }
       else if (target && target.friend) { body.mode = 'friend'; body.username = target.friend; }
       const r = await call('match', body);
-      roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; lonely = false; buf.clear();
+      roomId = r.roomId; seq = r.seq; queued = r.queued; handNo = 0; lonely = false; buf.clear(); holes.clear();
+      mySeat = r.view ? r.view.you : -1;
       if (r.gold != null) me.gold = r.gold; // 골드를 칩으로 바꿨다
       watch();
       return { view: r.view, queued: r.queued, code: r.code };
@@ -227,5 +281,6 @@ export function createOnline(cfg, opt) {
     saveSettings() { call('settings', { settings: me.settings }).catch(() => {}); },
     async sync() { await resync(); return null; },
     resync,
+    poke() { if (roomId) pull(false); }, // 새 줄만 바로 읽는다 (탭으로 돌아왔을 때)
   };
 }
