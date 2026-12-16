@@ -70,7 +70,17 @@ export function createLocal(opt) {
     decks();
   };
   rank();
-  const emit = (ev) => { if (ev && ev.length) { const m = R.mask(ev, 0, 'me'); for (const f of subs) f(m); } };
+  // 판에서 칩을 따 받은 자수정('gem' 줄, room.js)은 화면에 보내기 전에 내 자수정에 더한다 (서버가 저장할 때 더하는 것과 같다).
+  // 가입 없이 해 보는 한 판(trial)은 남지 않으니 자수정도 주지 않는다
+  const emit = (ev) => {
+    if (!ev || !ev.length) return;
+    let m = R.mask(ev, 0, 'me');
+    if (opt.trial) m = m.filter((e) => e.t !== 'gem');
+    let got = 0;
+    for (const e of m) if (e.t === 'gem') got += Number(e.n) || 0;
+    if (got > 0) { me.gems += got; save(); }
+    for (const f of subs) f(m);
+  };
   const name = (rm) => pickBotName(rm, rng);
   const roll = () => { const d = dayStart(Date.now()); if (me.giftDay !== d) { me.giftDay = d; me.giftSent = 0; } };
   const freeRoll = () => { const d = dayStart(Date.now()); if (me.freeDay !== d) { me.freeDay = d; me.freeN = 0; } };

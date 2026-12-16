@@ -310,6 +310,15 @@ console.log('  ok 무료 골드: 모자랄 때만 · 하루 3번 · 날이 바�
   assert.equal(Number(await one(`select public.holdem_settle_cur('${U[0]}', 5, null, 'gold')`)), g0 + 12);
   assert.deepEqual((await q('select league, net from public.games where user_id = $1 order by id desc limit 2', [U[0]])).map((x) => [x.league, Number(x.net)]), [[10, -40], [9, 120]]);
   assert.equal(Number(await one('select count(*) from public.games where user_id = $1', [U[0]])), games0 + 2);
+  // 판에서 칩을 따 받은 자수정 (2026-12-17): 테이블을 저장하는 같은 호출에서 경기 기록 없이 자수정만 더한다
+  {
+    const g1 = await gold(0), m1 = await gemsOf(0), n1 = Number(await one('select count(*) from public.games where user_id = $1', [U[0]]));
+    const cr2 = JSON.stringify([{ uid: U[0], amount: 3, cur: 'gem' }]);
+    assert.equal(Number(await one(`select public.holdem_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, '{}', 0, '[]', '${cr2}', '[]')`)), 2);
+    assert.deepEqual([await gold(0) - g1, await gemsOf(0) - m1, Number(await one('select count(*) from public.games where user_id = $1', [U[0]])) - n1], [0, 3, 0], '자수정만 더하고 골드·경기 기록은 그대로');
+    assert.equal(await one(`select public.holdem_commit('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 1, '{}', 0, '[]', '${cr2}', '[]')`), null, '버전이 맞지 않으면 저장도 자수정도 없다');
+    assert.equal(await gemsOf(0) - m1, 3);
+  }
   // 개발자 도구 (자수정)
   assert.deepEqual(await one(`select public.holdem_admin_gems('${U[0]}', '${U[2]}', 'set', 77)`), { error: 'not_admin' });
   assert.deepEqual(await one(`select public.holdem_admin_gems('${U[1]}', '${U[2]}', 'set', 77)`), { ok: true, before: 0, after: 77 });

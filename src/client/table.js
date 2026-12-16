@@ -35,7 +35,8 @@ const LAY = {
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', skin: 'potato', deck: 'classic', timed: false,
-  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, bonus: 0,
+  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, onGem: null, bonus: 0,
+  gemDue: 0, gemShown: -1, // 판에서 칩을 따 받은 자수정: 내 팟을 받을 때 띄울 몫 · 띄운 판 번호
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
   // 판이 끝나 팟을 하나씩 나눠 줄 때 가운데 팟 글자에 보일 것, 사이드 팟이 생겼다고 알린 팟 수
   paid: [], paidOk: false, pots: null, potShow: null, potsSaid: 1,
@@ -574,6 +575,20 @@ function floater(seat, amount, tag, tie) {
   A.fade(f, 1, 140); A.to(f, { y: a.y + (down ? 40 : -46), s: 1 }, A.BOUNCY);
   A.wait(1300).then(() => A.fade(f, 0, 220)).then(() => { A.drop(f); f.remove(); });
 }
+// 판에서 칩을 따 받은 자수정: 내 칩 합계 위, 칩 +숫자 한 줄 위에 「자수정 +N」이 떠오른다 (2026-12-17)
+const GEM_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="g0" d="M3.2 2.2h9.6L15.6 6 8 14.6.4 6z"/><path class="g1" d="M.4 6h15.2M5.4 2.2 4.4 6 8 14.6 11.6 6l-1-3.8M4.4 6 8 2.4 11.6 6"/></svg>';
+function gemFloat(n) {
+  const f = document.createElement('div');
+  f.className = 'floater gem';
+  f.innerHTML = GEM_ICON + '<span>자수정 +' + fmt(n) + '</span>';
+  f.setAttribute('role', 'status');
+  el.Lrail.appendChild(f);
+  const a = pt(el.myTotal), w = f.offsetWidth, W0 = el.table.clientWidth || innerWidth;
+  A.set(f, { x: clamp(a.x - w / 2, 4, Math.max(4, W0 - w - 4)), y: a.y - 46, o: 0, s: 0.92 });
+  A.fade(f, 1, 140); A.to(f, { y: a.y - 76, s: 1 }, A.BOUNCY);
+  Snd.gem();
+  A.wait(1500).then(() => A.fade(f, 0, 220)).then(() => { A.drop(f); f.remove(); });
+}
 export function hint() {
   const hs = T.hole[T.me];
   let text = '';
@@ -968,6 +983,10 @@ const H = {
       const best = e.showdown && T.sd[T.me] ? T.sd[T.me].best : null;
       const won = !mine || tie ? [] : (best ? T.board.concat(T.hole[T.me] || []).filter((c) => best.includes(c.c)) : T.hole[T.me] || []).filter((c) => !c.gone).sort((a, b) => A.st(a.el).x - A.st(b.el).x);
       const star = top && top.pot === i && fxBig(top.won) ? top.seat : -1;
+      if (mine && T.gemShown !== T.handNo) { // 이 판에서 받은 자수정은 내 팟과 함께 (아직 안 왔으면 오는 대로 바로 띄운다)
+        T.gemShown = T.handNo;
+        if (T.gemDue > 0) { const g = T.gemDue; T.gemDue = 0; later(420, () => gemFloat(g)); }
+      }
       pot.winners.forEach((w, j) => {
         pay(w.seat, w.amount, j * 120);
         if (w.seat === star) later(j * 120, () => winFx(w.seat, top.won >= bb * 40, w.seat === T.me ? won : null));
@@ -1002,11 +1021,21 @@ const H = {
       stackText(seat);
     });
     C.sync(P.pot, 0); T.potAmt = 0; T.pots = null; T.potShow = null; potText();
+    if (T.gemDue > 0) { const g = T.gemDue; T.gemDue = 0; gemFloat(g); }
     bonusNow();
     if (T.onEnd) await T.onEnd(e);
     await W(260);
   },
   async bonus(e) { T.bonus += Number(e.gems) || 0; if (!T.live) bonusNow(); },
+  // 판에서 칩을 따 받은 자수정 (나에게만 온다). 서버는 판이 끝날 때 보내서 화면이 그 판의 팟을 나눠 주기 전에 오기도 한다:
+  // 그 판을 보여 주는 중이면 모아 두었다가 내 팟을 받을 때 띄우고, 이미 보여 줬거나 다른 판이면 바로 띄운다
+  async gem(e) {
+    const n = Number(e.n) || 0;
+    if (n <= 0) return;
+    if (T.onGem) T.onGem(n);
+    if (T.live && e.hand === T.handNo && T.gemShown !== e.hand) T.gemDue += n;
+    else gemFloat(n);
+  },
   // 누가 앉고 일어나는 게 보이게 (2026-12-16 사용자: "AI 들도 도중에 사람처럼 나가기도 하고"): 앉으면 「들어왔어요」와 함께 나타나고,
   // 일어나면 「나갔어요」를 잠깐 보인 뒤 사라진다. 사람과 AI 를 똑같이 보여 준다.
   async join(e) {
@@ -1085,7 +1114,7 @@ function wipe() {
   for (const c of [...el.Lcards.children, ...el.Lfx.children, ...el.Lrail.querySelectorAll('.lifted')]) { A.drop(c); c.remove(); } // 끌던 내 카드도
   deck = null;
   for (const f of el.Lrail.querySelectorAll('.floater')) { A.drop(f); f.remove(); }
-  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.kind = 'auto'; T.bonus = 0;
+  T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.kind = 'auto'; T.bonus = 0; T.gemDue = 0; T.gemShown = -1;
   T.paidOk = false; T.pots = null; T.potShow = null; // 판 도중에 들어오면 누가 얼마 냈는지 모르니 그 판은 「팟 N」 하나로만 보인다
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
   if (el.toast) { el.toast.hidden = true; toastN++; }

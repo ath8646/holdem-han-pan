@@ -6,7 +6,7 @@ import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
 import { SKINS, DECKS, CROWN, ownedDecks, canWearDeck } from '../../../src/core/skins.js';
-import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS } from '../../../src/core/leagues.js';
+import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS, WIN_GEMS_MAX } from '../../../src/core/leagues.js';
 import { GIFT, FRIEND_MAX, newCode, normCode, dayStart, normNick, newRecovery, normRecovery, showRecovery } from '../../../src/core/social.js';
 import { pickBotName } from '../../../src/core/names.js';
 
@@ -172,9 +172,11 @@ async function commit(row: any, room: any, events: any[], extra: any = {}) {
   }
   const rows = Object.entries(priv).map(([uid, ev]) => ({ to: uid, events: ev }));
   rows.push({ to: '', events: R.mask(events, -1, null) });
+  // 판에서 칩을 따 받은 자수정(room.js 가 그 사람에게만 가는 'gem' 줄로 알린다)은 같은 저장에서 더한다: 줄이 저장되면 자수정도 들어간다
+  const gems = events.filter((e) => e.t === 'gem' && e.only && Number(e.n) > 0).map((e) => ({ uid: e.only, amount: Math.min(Number(e.n), WIN_GEMS_MAX), cur: 'gem' }));
   const { data, error } = await admin.rpc('holdem_commit', {
     p_room: row.id, p_version: row.version, p_state: room, p_humans: R.humans(room),
-    p_events: rows, p_credits: extra.credits || [], p_stats: extra.stats || [],
+    p_events: rows, p_credits: [...(extra.credits || []), ...gems], p_stats: extra.stats || [],
   });
   if (error) throw error;
   if (data == null) return false;

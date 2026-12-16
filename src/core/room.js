@@ -3,7 +3,7 @@
 import * as E from './engine.js';
 import { decide, STYLES, preflopPct } from './bots.js';
 import { SKINS, CROWN, SHOP_DECKS, leagueDeck } from './skins.js';
-import { LEAGUES, leagueAt } from './leagues.js';
+import { LEAGUES, leagueAt, winGems } from './leagues.js';
 
 const L0 = LEAGUES[0];
 // 기본값은 브론즈 리그. 가장 작은 칩 100, 블라인드 100/200.
@@ -279,14 +279,22 @@ export function maintain(room, ctx) {
 function after(room, ev) {
   const h = room.hand;
   if (h.done) {
-    const sm = summarize(h, ev);
+    const sm = summarize(h, ev), gems = [];
     for (const p of h.players) {
       const s = p.inHand ? room.seats[p.seat] : null;
       if (!s) continue;
       s.stack = p.stack;
       const g = s.sess, x = sm[p.seat];
       if (g && x) { g.hands++; if (x.net > 0) g.wins++; if (x.won > g.big) g.big = x.won; if (x.score > g.best) { g.best = x.score; g.bestName = x.name; } }
+      // 칩을 딴 사람에게 자수정 (leagues.js 의 winGems). 사람 자리만, 받는 사람에게만 가는 줄로 알린다 — 서버는 저장할 때 이 줄대로 자수정을 더한다
+      if (g && x && x.net > 0 && s.uid) {
+        const w = winGems(room.league, s.gemAcc, x.net);
+        s.gemAcc = w.acc;
+        if (w.n > 0) { g.gems = (g.gems || 0) + w.n; gems.push({ t: 'gem', n: w.n, hand: h.handNo, only: s.uid }); }
+      }
     }
+    // 팟을 나눠 주기(award) 전에 둔다: 화면은 내 팟을 받을 때 자수정도 같이 띄운다
+    if (gems.length) { const k = ev.findIndex((e) => e.t === 'award'); ev.splice(k < 0 ? ev.length : k, 0, ...gems); }
   } else {
     ev.push({ t: 'turn', seat: h.toAct, legal: E.legal(h), ms: room.turnMs });
   }

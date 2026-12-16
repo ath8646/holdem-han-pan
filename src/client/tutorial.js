@@ -129,7 +129,8 @@ export function createTutor(io) {
   const alt = () => { if (onAlt) onAlt(); };
 
   // ───── 판 굴리기 ─────
-  const play = async (ev) => { if (ev && ev.length) io.TB.push(R.mask(ev, 0, 'me')); await live(io.TB.idle()); };
+  // 판에서 칩을 따 받는 자수정('gem' 줄)은 연습 판이라 보내지 않는다 (보상은 끝까지 했을 때의 자수정 20 하나)
+  const play = async (ev) => { if (ev && ev.length) io.TB.push(R.mask(ev, 0, 'me').filter((e) => e.t !== 'gem')); await live(io.TB.idle()); };
   // 이벤트를 흘리되, 끝에 내 차례(turn)가 있으면 떼어 둔다 (안내를 먼저 보여 주고 나서 내민다)
   async function flow(ev) {
     const last = ev && ev[ev.length - 1];

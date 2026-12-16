@@ -196,8 +196,20 @@ console.log('    공짜 체크 자리: 던져서 접기', seen.muck, '번 · 그
   }
   assert.ok(winners >= 2, '무작위 플레이에서 이긴 사람은 첫 승리의 자수정을 받는다: ' + winners);
   assert.ok(!db.evlog.some((e) => !e.user_id && JSON.stringify(e.events).includes('"bonus"')), '자수정 알림은 받는 사람에게만');
+  // 판에서 칩을 따 받은 자수정 (2026-12-17): 받는 사람에게만 가는 'gem' 줄의 합만큼 저장과 함께 더해졌다 (첫 승리 · 리그에 오를 때 받은 것 말고)
+  const { gemsFor } = await import(root + 'src/core/leagues.js');
+  let gemSum = 0;
+  for (const u of users) {
+    const p = db.profiles.find((q) => q.id === u.id), mine = db.evlog.filter((e) => e.user_id === u.id).flatMap((e) => e.events);
+    const gem = mine.filter((e) => e.t === 'gem').reduce((a, e) => a + e.n, 0), bonus = mine.filter((e) => e.t === 'bonus').reduce((a, e) => a + e.gems, 0);
+    assert.equal(p.gems, gem + bonus + gemsFor(0, p.gem_league), '자수정 = 판에서 딴 몫 + 첫 승리 + 오른 리그');
+    gemSum += gem;
+  }
+  assert.ok(gemSum > 0, '무작위 플레이에서 칩을 딴 사람은 자수정을 받는다: ' + gemSum);
+  assert.ok(!db.evlog.some((e) => !e.user_id && JSON.stringify(e.events).includes('"gem"')), '판에서 받은 자수정 줄도 받는 사람에게만');
+  console.log('    판에서 딴 칩으로 받은 자수정', gemSum, '개');
 }
-console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘 · 하루 첫 승리 자수정');
+console.log('  ok 무작위 온라인 플레이: 진행·차례 검사·나가기·테이블 닫힘 · 하루 첫 승리 자수정 · 판에서 딴 만큼 자수정');
 
 // ───── 상점: 골드로 캐릭터 사기 ─────
 const mk = async (u) => { assert.equal((await call('anon', 'signup', { username: u, password: 'secret1' })).ok, true); const id = db.profiles.find((p) => p.username === u).id; return { u, id, tok: 'tok-' + id }; };

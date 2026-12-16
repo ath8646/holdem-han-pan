@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as E from '../src/core/engine.js';
 import * as R from '../src/core/room.js';
 import { STYLES, preflopPct, decide } from '../src/core/bots.js';
-import { LEAGUES, rankFor, RANKS, gemsFor, GEM_REWARDS, FIRST_WIN_GEMS } from '../src/core/leagues.js';
+import { LEAGUES, rankFor, RANKS, gemsFor, GEM_REWARDS, FIRST_WIN_GEMS, winGems, WIN_GEMS_MAX } from '../src/core/leagues.js';
 const GOLDL = LEAGUES.slice(0, RANKS);
 import { SKINS, DECKS, SHOP_DECKS, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
 import { BOT_NAMES, pickBotName, suggestNick } from '../src/core/names.js';
@@ -842,5 +842,52 @@ const deckFor = (pops) => C(pops).reverse();
   }
   assert.ok(checked >= 10, '판 도중 들어오기를 충분히 시험했다: ' + checked);
   ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 사람이 오면 다음 AI 는 한 간격 뒤 · 인원이 넘치면 AI 가 비킨다 · 사람이 없는 리그의 게임 시작은 AI 넷·다섯이 치고 있는 방에 앉아 이번 판은 지켜보고 다음 판부터 · 비공개 방은 AI 없이 둘부터`);
+}
+{
+  // 판에서 칩을 따면 자수정 (2026-12-17 사용자: "리그에서 돈 딸 때마다 리그별로 딴 돈에 비례해서 소량의 자수정")
+  assert.deepEqual(winGems(0, 0, 199), { n: 0, acc: 199 }, '모자라면 모아 둔다');
+  assert.deepEqual(winGems(0, 199, 1), { n: 1, acc: 0 });
+  assert.deepEqual(winGems(0, 150, 470), { n: 3, acc: 20 }, '남은 몫은 넘긴다');
+  assert.deepEqual(winGems(0, 50, -300), { n: 0, acc: 50 }, '진 판은 빼지 않는다');
+  assert.deepEqual(winGems(3, 0, 6000), { n: 1, acc: 0 });
+  const huge = winGems(7, 0, 600 * LEAGUES[7].bb);
+  assert.equal(huge.n, WIN_GEMS_MAX, '아주 큰 팟도 한 판에 상한까지');
+  assert.ok(huge.acc < LEAGUES[7].gemPer, '상한을 넘은 몫은 쌓아 두지 않는다');
+  LEAGUES.forEach((l, i) => {
+    assert.ok(l.gemPer > 0 && l.gemPer % l.unit === 0, l.name + ': 칩 단위로 떨어진다');
+    assert.ok(l.gemPer >= 3 * l.bb, l.name + ': 블라인드만 가져가는 판으로는 바로 받지 않는다 (소량)');
+    if (i) assert.ok(l.gemPer / l.bb <= LEAGUES[i - 1].gemPer / LEAGUES[i - 1].bb, l.name + ': 높은 리그일수록 블라인드 대비로 덜 인색하다');
+  });
+  // 판으로: 사람 하나와 AI 다섯. 자수정 줄은 딴 사람에게만, 팟을 나눠 주기 전에 오고, 모두 합하면 딴 칩(순이익)의 합에 비례한다
+  for (const lg of [0, 3, 7]) {
+    const rng = E.rng32(700 + lg), room = R.createRoom('gem' + lg, { league: lg });
+    const buy = room.bb * 100;
+    R.join(room, { uid: 'h', name: 'h', stack: buy });
+    R.maintain(room, { rng, name: () => 'b' });
+    const me = R.seatOf(room, 'h');
+    let won = 0, got = 0, wins = 0;
+    for (let i = 0; i < 400; i++) {
+      room.seats.forEach((x) => { if (x) x.stack = x.uid ? buy : room.botBuy; });
+      room.hand = null;
+      const all = [...R.begin(room, rng)];
+      while (R.active(room)) { const t = R.toAct(room); all.push(...R.action(room, t, room.seats[t].bot ? R.botAction(room, t, rng, { iters: 20 }) : decide(room.hand, t, STYLES[1], rng, { iters: 20 }))); }
+      const net = room.seats[me].stack - buy, gems = all.filter((e) => e.t === 'gem');
+      if (net > 0) { won += net; wins++; }
+      for (const g of gems) {
+        assert.equal(g.only, 'h', '사람에게만 (AI 는 받지 않는다)');
+        assert.ok(all.indexOf(g) < all.findIndex((e) => e.t === 'award'), '팟을 나눠 주기 전에');
+        assert.ok(net > 0, '딴 판에서만');
+        assert.equal(g.hand, room.handNo);
+        got += g.n;
+      }
+      assert.ok(!R.mask(all, (me + 1) % 6, 'x').some((e) => e.t === 'gem'), '다른 사람에게는 보이지 않는다');
+    }
+    assert.equal(got, Math.floor(won / LEAGUES[lg].gemPer), LEAGUES[lg].name + ': 딴 칩 ' + won + ' → 자수정 ' + got);
+    assert.equal(room.seats[me].gemAcc, won - got * LEAGUES[lg].gemPer, '남은 몫이 자리에 남아 있다');
+    assert.equal(room.seats[me].sess.gems, got, '앉은 동안 받은 자수정');
+    assert.ok(wins > 20 && got > 0, '이긴 판이 있고 자수정도 받았다');
+    assert.ok(!('gemAcc' in R.view(room, me).seats[me]), '화면에 보내는 상태에는 없다');
+  }
+  ok('판에서 딴 칩에 비례하는 자수정: 리그마다 비율 · 남은 몫 넘김 · 한 판 상한 · 딴 사람에게만 · 팟보다 먼저');
 }
 console.log(n + ' groups passed');

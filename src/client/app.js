@@ -128,7 +128,7 @@ function renderLeagues() {
   const me = conn.me;
   const row = (l, i) => {
     const open = i <= me.league, now = i === S.league;
-    const info = '블라인드 ' + TB.blinds(l.sb, l.bb, l.ante) + ' · 칩 ' + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy);
+    const info = '블라인드 ' + TB.blinds(l.sb, l.bb, l.ante) + ' · 칩 ' + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy) + '<br>칩 ' + fmt(l.gemPer) + '을 딸 때마다 자수정 1개';
     const state = !open ? '골드 ' + fmt(l.entry) + '부터 열려요' : !canPlay(i) ? '앉으려면 골드 ' + fmt(l.minBuy) + '이 필요해요' : info;
     return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + l.name + '</b><small>' + state + '</small></span>'
       + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">여기서 하기</button>') + '</li>';
@@ -138,14 +138,19 @@ function renderLeagues() {
 
 // 점이 화면을 덮을 만큼 커졌다가 걷히면 테이블이 나온다. 돌아올 때는 거꾸로.
 // mid: 테이블을 막 보인 때(점이 아직 화면을 덮고 있을 때) 부른다. 교환 화면을 여기서 열면 테이블이 잠깐 보이지 않는다.
-async function bloom(open, mid) {
+// covered: 돌아올 때 이미 펠트 색이 화면을 덮고 있다(engulf). 덮인 채로 홈의 점으로 접히기만 한다.
+async function bloom(open, mid, covered) {
   const b = $('#bloom'), home = $('#home'), table = $('#table');
   if (!open) show(home, true);
   const app = $('#app').getBoundingClientRect(), d = $('#dot').getBoundingClientRect();
   const x = d.left - app.left + d.width / 2, y = d.top - app.top + d.height / 2;
-  const far = Math.max(Math.hypot(x, y), Math.hypot(app.width - x, y), Math.hypot(x, app.height - y), Math.hypot(app.width - x, app.height - y));
-  const big = (far / 32) * 1.08;
-  if (A.reduced) { show(table, open); show(home, !open); if (mid) mid(); return; }
+  const big = (farFrom(app, x, y) / 32) * 1.08;
+  if (A.reduced) {
+    show(table, open); show(home, !open); if (mid) mid();
+    if (covered) await A.fade(b, 0, 180);
+    show(b, false); b.classList.remove('hold');
+    return;
+  }
   show(b, true);
   if (open) {
     A.set(b, { x, y, s: 1, o: 1 });
@@ -156,13 +161,45 @@ async function bloom(open, mid) {
     if (mid) mid();
     await A.fade(b, 0, 140);
   } else {
-    A.set(b, { x, y, s: big, o: 0 });
-    await A.fade(b, 1, 140);
+    A.set(b, { x, y, s: big, o: covered ? 1 : 0 }); // 덮여 있으면 홈의 점을 가운데로 다시 잡아도 보이지 않는다
+    if (!covered) await A.fade(b, 1, 140);
     show(table, false);
     A.to(b, { s: 1 }, { k: 170, c: 24 });
     await A.wait(360);
   }
-  show(b, false);
+  show(b, false); b.classList.remove('hold');
+}
+// (x, y)에서 #app 의 가장 먼 모서리까지
+const farFrom = (app, x, y) => Math.max(Math.hypot(x, y), Math.hypot(app.width - x, y), Math.hypot(x, app.height - y), Math.hypot(app.width - x, app.height - y));
+
+// 일어날 때 (2026-12-17 사용자: "게임 중 일어나기를 누르면 몇 초 있어야 나가져서 렉인가 싶다 → 화면이 초록색으로 잠식되거나 로딩 중이라고"):
+// 누른 곳(매칭 화면이면 가운데 점)에서 펠트 색이 번져 화면을 덮는다. 다 덮이면 돌아온다. 덮는 동안 누른 것은 아래로 가지 않는다.
+async function engulf(from) {
+  const b = $('#bloom'), app = $('#app').getBoundingClientRect(), r = from && from.getBoundingClientRect();
+  const has = r && r.width > 0;
+  const x = has ? r.left - app.left + r.width / 2 : app.width / 2, y = has ? r.top - app.top + r.height / 2 : app.height / 2;
+  const big = (farFrom(app, x, y) / 32) * 1.08;
+  b.classList.add('hold');
+  show(b, true);
+  if (A.reduced) { A.set(b, { x, y, s: big, o: 0 }); await A.fade(b, 1, 180); return; }
+  A.set(b, { x, y, s: has ? Math.max(0.4, r.width / 64) : 0.4, o: 1 });
+  Snd.bloom();
+  A.to(b, { s: big }, { k: 170, c: 24 });
+  await A.wait(330);
+}
+// 덮인 화면에서 서버를 기다릴 때: 고리와 한 문장 (빨리 끝나면 보이지 않는다)
+const LV = { on: false, t: 0 };
+function waiting(on, text) {
+  const w = $('#leaving');
+  clearTimeout(LV.t);
+  if (on) {
+    $('#leavingSay').textContent = text;
+    LV.on = true; show(w, true); void w.offsetWidth; w.classList.add('on');
+    return Promise.resolve();
+  }
+  if (!LV.on) return Promise.resolve();
+  LV.on = false; w.classList.remove('on');
+  return new Promise((r) => { LV.t = setTimeout(() => { show(w, false); r(); }, 160); });
 }
 
 // 아래 가운데 알약 버튼의 글자. 긴 문구는 글자를 조금 줄여 잘리지 않게 한다.
@@ -1154,18 +1191,27 @@ async function leave(msg) {
   closeSheet(true);
   if (K.on) kDone(null);
   hideX();
+  const matching = M.on, from = matching ? $('#match .m-dot') : $('#btnLeave');
   const to = TB.pt($('#btnLeave'));
   C.discard(P.stack[0].chips.splice(0), () => ({ x: to.x, y: to.y, s: 0.5 }), { stagger: 10, sound: false });
   Snd.slide(0.3);
   TB.cancel();
-  try { await conn.leave(); } catch (e) { /* 연결이 끊겨도 화면은 홈으로 돌아간다 */ }
-  await A.wait(300);
-  TB.reset();
-  await bloom(false);
-  matchEnd(); // 매칭 화면이었으면 테이블이 가려진 뒤에 치운다
-  S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
+  // 서버에 일어난다고 알리는 동안 펠트 색이 화면을 덮는다. 판 도중이면 서버가 남은 판을 바로 굴려 칩이 돌아올 때까지 몇 초(4초까지) 기다린다.
+  // 답이 아주 늦으면(10초) 기다리지 않고 홈으로 간다: 내 정보는 홈에서 다시 받는다 (waitBack)
+  let done = false;
+  const gone = conn.leave().catch(() => { /* 연결이 끊겨도 화면은 홈으로 돌아간다 */ }).finally(() => { done = true; });
+  await engulf(from);
+  TB.reset(); show($('#table'), false); matchEnd(); // 덮인 아래에서 테이블(매칭 화면이었으면 그것도)을 치운다
+  if (!done) A.wait(150).then(() => { if (!done && S.leaving) waiting(true, matching ? '매칭을 취소하고 있어요' : '자리에서 일어나는 중이에요'); });
+  await Promise.race([gone, new Promise((r) => setTimeout(r, 10000))]);
+  await waiting(false);
+  S.wantX = false;
   const back = backOf(), d = purse() + back - S.startGold; // 아직 판에 걸려 돌아오는 칩도 내 것으로 센다
+  // 홈을 덮인 아래에서 먼저 그려 두고 점으로 접는다 (테이블 화면인 채로 그려서 리그 색은 접힌 뒤에 바뀐다)
   renderHome(msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
+  await bloom(false, null, true);
+  S.screen = 'home'; S.leaving = false; S.busy = false;
+  renderHome();
   H.dirty = true; // 방금 한 경기가 기록에 더해진다
   waitBack(back > 0 ? 2000 : 3000);
 }
@@ -1471,6 +1517,8 @@ export async function start(make, o) {
     T.onSync = () => { if (M.on && M.queued) matchOff(M.done); }; // 줄을 섰다가 자리에 앉았다: 테이블을 보인다
     // 하루 첫 승리의 자수정 (연습 모드는 이미 더해 뒀다)
     T.onBonus = (n) => { if (online()) { conn.me.gems = (conn.me.gems || 0) + n; conn.me.firstWin = false; } TB.toast('오늘 첫 승리 · 자수정 ' + n + '개를 받았어요'); Snd.chip(0.6); };
+    // 판에서 칩을 따 받은 자수정 (서버가 저장할 때 더한다. 화면의 수만 맞춰 둔다 · 연습 모드는 이미 더해 뒀다)
+    T.onGem = (n) => { if (online()) conn.me.gems = (conn.me.gems || 0) + n; };
     T.canThrow = () => K.on && !X.on; T.onThrow = kThrow; // 내 카드를 던져 접기 (table.js)
     // 판 사이에 내 세트가 바뀌었다 (랭킹 1등이 되어 왕관을 받았거나 넘겨줬다)
     T.onDeck = (id) => {

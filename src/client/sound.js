@@ -293,6 +293,8 @@ Snd.allin = () => { if (!ready()) return; const t = T(); tone(t, 82, 55, 0.26, 0
 Snd.tap = () => { if (ready()) tone(T(), 1250, 1100, 0.03, 0.02); };
 Snd.nope = () => { if (ready()) tone(T(), 190, 150, 0.09, 0.1, 'triangle'); };
 Snd.bloom = () => { if (!ready()) return; hiss(T(), 500, 2200, 0.5, 0.05, 0.4, 0.12); };
+// 판에서 칩을 따 자수정을 받았을 때: 이길 때 소리보다 작고 높은 두 음 (반짝)
+Snd.gem = () => { if (!ready()) return; const t = T(); tone(t, 1568, 1568, 0.028, 0.2); tone(t + 0.07, 2093, 2093, 0.026, 0.32); tone(t + 0.07, 4186, 4186, 0.006, 0.18, 'triangle'); };
 
 // 시험용: log = [{ t: 초, f: 소리 함수, a: 인자 }] 를 sec 초 길이의 소리로 그린다 (미리보기 영상에 붙인다)
 Snd.render = async (sec, log) => {
