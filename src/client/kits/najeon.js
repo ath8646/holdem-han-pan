@@ -1,8 +1,9 @@
-// 자개 세트 (자수정 600, 4단계): 검은 옻칠 위에 자개로 박은 매화 가지 (tools/art/najeon.py). 자개는 잘게 금이 간 조각마다 빛깔이 다르다.
+// 자개 세트 (자수정 600, 4단계): 검은 옻칠 위에 자개로 박은 여덟 잎 꽃 · 고리 · 모서리 무늬 (tools/art/najeon.py — 예전 그림을 다듬었다, 2026-12-16).
+// 자개는 잘게 금이 간 조각마다 빛깔이 조금씩 다르다.
 // 뒷면: 자개 자리에만 무지갯빛이 천천히 흐르고, 옻칠 윤기가 훑는다 (두 겹이 따로 움직인다).
-// 나눠 줄 때 내려앉으면 자개 빛이 반짝이고, 뒤집을 때는 매화 한 송이가 피었다 지며 무지갯빛이 훑는다.
-// 접으면 카드가 자개 꽃잎으로 흩어져 소용돌이치며 날아간다. 올인은 칩에서 매화가 연달아 피고,
-// 이기면 테이블 가운데에 큰 자개 매화가 피어나 꽃잎이 떨어져 둘레를 돈다. 소리: 가야금처럼 뜯는 현과 풍경.
+// 나눠 줄 때 내려앉으면 자개 빛이 반짝이고, 뒤집을 때는 자개 꽃 한 송이가 피었다 지며 무지갯빛이 훑는다.
+// 접으면 카드가 자개 꽃잎으로 흩어져 소용돌이치며 날아간다. 올인은 칩에서 자개 꽃이 연달아 피고,
+// 이기면 테이블 가운데에 큰 자개 꽃이 피어나 꽃잎이 떨어져 둘레를 돈다. 소리: 가야금처럼 뜯는 현과 풍경.
 import * as A from '../anim.js';
 import * as FX from '../fx.js';
 import { Snd } from '../sound.js';
@@ -29,15 +30,15 @@ const glint = (L, x, y, k, o) => {
   FX.spawn(L, { sp: SP.star, color: c, x, y, vx: o?.vx ?? 0, vy: o?.vy ?? -rnd(0, 30) * k, drag: 2, s, s1: s * 0.15, r, vr: 2, life, delay: o?.delay, fi: 0.1, fo: 0.5, o: 0.9, blend: 'source-over', z: 7 });
   FX.spawn(L, { sp: SP.star, color: '#FFFFFF', x, y, vx: o?.vx ?? 0, vy: o?.vy ?? -rnd(0, 30) * k, drag: 2, s: s * 0.55, s1: s * 0.1, r, vr: 2, life, delay: o?.delay, fi: 0.1, fo: 0.5, o: 1, blend: 'lighter', z: 8 });
 };
-// 자개 매화 한 송이가 피었다 진다: 꽃잎 다섯이 가운데에서 돌며 벌어진다 (r: 꽃잎 길이 px)
+// 자개 꽃 한 송이가 피었다 진다: 뒷면처럼 여덟 잎이 가운데에서 돌며 벌어진다 (r: 꽃잎 길이 px)
 function bloom(L, x, y, r, life, o) {
   const PT = FX.art(IMG.petal), rot0 = rnd(0, P2), open = o?.open ?? 0.35, hold = o?.hold ?? 0.7;
   return FX.draw(L, life, (g, u) => {
     if (!PT.ok) return;
     const e = u < open ? 1 - Math.pow(1 - u / open, 3) : 1, al = u > hold ? Math.max(0, (1 - u) / (1 - hold)) : 1, spin = rot0 + (1 - e) * 1.2 + u * (o?.spin ?? 0.4);
-    const pw = r * 0.8 * (0.3 + 0.7 * e), ph = r * (0.3 + 0.7 * e);
+    const pw = r * 0.4 * (0.3 + 0.7 * e), ph = r * (0.3 + 0.7 * e);
     g.globalAlpha = al;
-    for (let i = 0; i < 5; i++) { g.save(); g.translate(x, y); g.rotate(spin + (i * P2) / 5); g.drawImage(PT.cv, -pw / 2, -ph * (0.98 + 0.1 * (1 - e)), pw, ph); g.restore(); }
+    for (let i = 0; i < 8; i++) { g.save(); g.translate(x, y); g.rotate(spin + (i * P2) / 8); g.drawImage(PT.cv, -pw / 2, -ph * (0.98 + 0.1 * (1 - e)), pw, ph); g.restore(); }
     const cg = g.createRadialGradient(x, y, 0, x, y, r * 0.28); cg.addColorStop(0, rgba('#FFE7A0', al)); cg.addColorStop(0.6, rgba('#F2A0B4', al * 0.9)); cg.addColorStop(1, 'rgba(242,160,180,0)');
     g.fillStyle = cg; g.beginPath(); g.arc(x, y, r * 0.28, 0, P2); g.fill();
     g.fillStyle = rgba('#FFE7A0', al); for (let i = 0; i < 9; i++) { const a = (i * P2) / 9 + spin; g.beginPath(); g.arc(x + Math.cos(a) * r * 0.2 * e, y + Math.sin(a) * r * 0.2 * e, Math.max(0.6, r * 0.03), 0, P2); g.fill(); }
@@ -62,7 +63,7 @@ MOVE[ID] = {
     A.to(el, { r: t.r }, { k: 84, c: 13 });
     return p;
   },
-  // 뒤집기: 카드 위로 매화 한 송이가 피었다 지고 무지갯빛이 훑는다
+  // 뒤집기: 카드 위로 자개 꽃 한 송이가 피었다 지고 무지갯빛이 훑는다
   flip(el, c) {
     flash(el); sheen(el);
     A.kick(el, { s: 1.2 * c.k });
@@ -86,7 +87,7 @@ CHEER[ID] = (el, c) => {
 const q = (c) => c.quick || FX.FXT.f || 1;
 SETS[ID] = {
   tint: '#CDB8FF',
-  // 체크: 캐릭터 옆에 작은 매화가 피었다 진다
+  // 체크: 캐릭터 옆에 작은 자개 꽃이 피었다 진다
   check(c) {
     bloom(c.layer, c.at.x + 24 * c.k, c.at.y - 24 * c.k, 14 * c.k, 760, { open: 0.3, hold: 0.6 });
     Snd.at(0, (t, I) => { I.tone(t, 659 * 1.02, 659, 0.06, 0.5, 'triangle'); I.chime(t + 0.05, 2637, 0.35, 0.8); });
@@ -118,7 +119,7 @@ SETS[ID] = {
     }));
     return 160 + (els.length - 1) * 70;
   },
-  // 올인: 칩에서 매화가 연달아 피어오르고 꽃잎이 솟는다
+  // 올인: 칩에서 자개 꽃이 연달아 피어오르고 꽃잎이 솟는다
   allin(c) {
     const L = c.layer, k = c.k, b = c.bet;
     warmUp();
@@ -126,7 +127,7 @@ SETS[ID] = {
     [[0, 0, 26, 0], [-26, -30, 18, 160], [26, -34, 18, 300], [0, -60, 15, 440]].forEach(([dx, dy, r, d]) => bloom(L, b.x + dx * k, b.y + dy * k, r * k, 1000, { delay: d, open: 0.3, hold: 0.65 }));
     later(300, () => { for (let i = 0; i < 16; i++) petal(L, b.x + rnd(-10, 10) * k, b.y, k, { vx: rnd(-120, 120) * k, vy: -rnd(160, 320) * k, delay: i * 20 }); for (let i = 0; i < 6; i++) glint(L, b.x + rnd(-30, 30) * k, b.y - rnd(10, 70) * k, k, { delay: i * 60 }); });
   },
-  // 이기면: 테이블 가운데에 큰 자개 매화가 피어나고, 꽃잎이 떨어져 둘레를 돌다 흩어진다
+  // 이기면: 테이블 가운데에 큰 자개 꽃이 피어나고, 꽃잎이 떨어져 둘레를 돌다 흩어진다
   win(c) {
     const L = c.layer, a = c.at, k = c.k, R = c.area || { x0: a.x - 160 * k, x1: a.x + 160 * k, y0: a.y - 220 * k, y1: a.y + 220 * k }, Q = q(c);
     warmUp();
@@ -168,7 +169,7 @@ kitCss(ID, (u) =>
   + '.card.dk-najeon .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 43%,rgba(255,255,255,.18) 50%,transparent 57%);transform:translateX(-62%);animation:sheen 5.6s ease-in-out infinite;pointer-events:none;z-index:1}'
   + '.card.dk-najeon.sh .cf::after{animation:sheen1 .75s ease-out 1}'
   + '.card.dk-najeon .cf.back{box-shadow:0 0 0 1.5px rgba(214,196,255,.7),0 0 10px 1px rgba(205,184,255,.35)}'
-  // 테두리: 옻칠 고리에 자개 띠 + 매화 (천천히 돈다)
+  // 테두리: 옻칠 고리에 가는 자개 띠 (천천히 돈다)
   + '.avf[data-set=najeon]{--fw:0px;box-shadow:none}'
   + '.avf[data-set=najeon]::before{inset:-27%;border-radius:0;background:url("' + u(IMG.ring) + '") center/100% 100% no-repeat;-webkit-mask:none;mask:none;animation:avfSpin 30s linear infinite}'
   + '.avf[data-set=najeon] b,.avf[data-set=najeon]::after{display:none}');

@@ -246,9 +246,7 @@ def ring(S=360):
         g.new_path(); g.arc(x, y, 0.012 * W, 0, 2 * math.pi); g.fill()
     gold = emboss(tp.array()[..., 3], K, **GOLD)
     over(img, gold)
-    R = rose_img(int(W * 0.3))
-    rh, rw = R.shape[:2]; x0 = int(c + math.cos(0.8) * (r0 + r1) / 2 * W - rw / 2); y0 = int(c + math.sin(0.8) * (r0 + r1) / 2 * W - rh / 2)
-    layer = np.zeros_like(img); layer[y0:y0 + rh, x0:x0 + rw] = R; over(img, layer)
+    # 고리에 붙이던 장미는 뺐다 (2026-12-16 사용자: "동그란 테두리 효과만 남겨줘")
     p = save(img, 'opera/ring.webp', size=(S, S), q=88)
     preview(img, '/tmp/art/op_ring.png', bg=(240, 236, 228))
     return p

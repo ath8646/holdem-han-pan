@@ -105,6 +105,72 @@ def skull_img(S):
     img = np.clip(img, 0, 1); img[..., :3] = np.minimum(img[..., :3], np.maximum(img[..., 3:4], 1e-6))
     return img, tris
 
+# ───── 예전(2026-12-15 전) 다면체 해골 ─────
+# 사용자(2026-12-16): "수정 해골 그림은 예전이 나은데 효과나 소리는 지금이 나아. 수정 해골 모양 그림만 바꿔줘"
+# 예전 shop-look.js 의 SKULL_FACETS 를 그대로 옮겨, 큰 그림에서도 깨끗하게 칠한다 (설계 좌표 100×100, 해골은 x 22~78 · y 14~84).
+SKC = {'P1': '#FFB3E2', 'P2': '#FF6EC7', 'V1': '#D2B0FF', 'V2': '#A66BFF', 'V3': '#7A45E0', 'B1': '#A6E2FF', 'B2': '#5EC8FF', 'B3': '#3A8BFF', 'L': '#F6EEFF'}
+OLD_FACETS = [
+  [(50, 14), (34, 18), (38, 30), 'P1'], [(50, 14), (38, 30), (50, 40), 'V1'], [(50, 14), (50, 40), (62, 30), 'P2'], [(50, 14), (62, 30), (66, 18), 'B1'],
+  [(34, 18), (24, 30), (38, 30), 'V2'], [(66, 18), (62, 30), (76, 30), 'V3'], [(24, 30), (22, 46), (30, 48), 'B2'], [(24, 30), (30, 48), (38, 30), 'P2'],
+  [(38, 30), (30, 48), (50, 40), 'L'], [(62, 30), (50, 40), (70, 48), 'P1'], [(62, 30), (70, 48), (76, 30), 'P2'], [(76, 30), (70, 48), (78, 46), 'B2'],
+  [(22, 46), (26, 60), (30, 48), 'V2'], [(78, 46), (70, 48), (74, 60), 'V2'], [(30, 48), (26, 60), (32, 66), 'B3'], [(70, 48), (74, 60), (68, 66), 'B3'],
+  [(30, 48), (50, 40), (50, 58), 'V1'], [(70, 48), (50, 40), (50, 58), 'B1'], [(30, 48), (50, 58), (32, 66), 'P1'], [(70, 48), (50, 58), (68, 66), 'V1'],
+  [(32, 66), (50, 58), (42, 70), 'V2'], [(68, 66), (50, 58), (58, 70), 'P2'], [(42, 70), (50, 58), (58, 70), 'L'],
+  [(32, 66), (34, 78), (42, 70), 'P2'], [(68, 66), (58, 70), (66, 78), 'B2'], [(42, 70), (34, 78), (42, 84), 'V3'], [(58, 70), (66, 78), (58, 84), 'V3'],
+  [(42, 70), (42, 84), (58, 84), 'V1'], [(42, 70), (58, 84), (58, 70), 'P1'],
+]
+OLD_OUT = [(50, 14), (34, 18), (24, 30), (22, 46), (26, 60), (32, 66), (34, 78), (42, 84), (58, 84), (66, 78), (68, 66), (74, 60), (78, 46), (76, 30), (66, 18)]
+OLD_EYES = [[(31, 50), (38, 46), (45, 50), (45, 58), (38, 62), (31, 58)], [(69, 50), (62, 46), (55, 50), (55, 58), (62, 62), (69, 58)]]
+OLD_BOX = (14, 6, 72, 86.4)  # 그림 틀: x 14~86, y 6~92.4 (가로:세로 = 1:1.2, 해골 가운데가 틀 가운데)
+INK = hexrgb('#140B2E')
+
+def old_skull_img(S, halo=True):
+    """예전 다면체 해골. S: 설계 좌표 1 당 px. 돌려주는 값: RGBA(미리 곱함), 크기 = OLD_BOX × S"""
+    bx, by, bw, bh = OLD_BOX
+    W, H = int(round(bw * S)), int(round(bh * S))
+    P = lambda p: ((p[0] - bx) * S, (p[1] - by) * S)
+    def path(g, pts):
+        g.new_path(); g.move_to(*P(pts[0]))
+        for q in pts[1:]: g.line_to(*P(q))
+        g.close_path()
+    pen = Pen(W, H); g = pen.g
+    for a, b, c, k in OLD_FACETS:
+        path(g, [a, b, c]); g.set_source_rgba(*hexrgb(SKC[k])); g.fill_preserve()
+        g.set_source_rgba(*hexrgb(SKC[k])); g.set_line_width(S * 0.25); g.stroke()  # 이음매 틈이 보이지 않게
+    img = pen.array()
+    # 다듬기: 위왼쪽은 밝게, 아래오른쪽은 조금 어둡게 (면 빛깔은 그대로 두고 덩어리감만 준다)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = xx / S + bx; v = yy / S + by
+    light = np.clip(((50 - u) * 0.6 + (49 - v)) / 60, -1, 1)
+    a3 = img[..., 3:4]
+    img[..., :3] = img[..., :3] + (a3 - img[..., :3]) * np.clip(light, 0, 1)[..., None] * 0.22 - img[..., :3] * np.clip(-light, 0, 1)[..., None] * 0.16
+    # 면 테두리(흰 실선) · 바깥 윤곽
+    ln = Pen(W, H); g = ln.g; g.set_line_join(cairo.LINE_JOIN_ROUND)
+    for a, b, c, k in OLD_FACETS:
+        path(g, [a, b, c]); g.set_source_rgba(1, 1, 1, 0.45); g.set_line_width(S * 0.5); g.stroke()
+    path(g, OLD_OUT); g.set_source_rgba(1, 1, 1, 0.85); g.set_line_width(S * 1.1); g.stroke()
+    over(img, ln.array())
+    # 눈 · 코 · 이 (짙은 보라)
+    dk = Pen(W, H); g = dk.g
+    for e in OLD_EYES: path(g, e); g.set_source_rgba(*INK); g.fill()
+    path(g, [(50, 60), (46.5, 68), (53.5, 68)]); g.set_source_rgba(*INK); g.fill()
+    g.set_line_cap(cairo.LINE_CAP_ROUND); g.set_source_rgba(*INK)
+    for x, y1 in ((45.5, 82), (50, 82.6), (54.5, 82)):
+        g.new_path(); g.move_to(*P((x, 74))); g.line_to(*P((x, y1))); g.set_line_width(S * 1.1); g.stroke()
+    g.new_path(); g.move_to(*P((42.5, 78))); g.line_to(*P((57.5, 78))); g.set_line_width(S * 0.8); g.stroke()
+    over(img, dk.array())
+    # 눈 속 빛 (분홍 · 하늘)
+    ey = Pen(W, H); g = ey.g
+    for (x, y), c in (((40.5, 52), SKC['P1']), ((59.5, 52), SKC['B1'])):
+        g.new_path(); g.arc(*P((x, y)), S * 1.6, 0, 2 * math.pi); g.set_source_rgba(*hexrgb(c)); g.fill()
+    e = ey.array(); add(img, blur(e, S * 1.6), 0.8); over(img, e)
+    if halo:  # 둘레의 보랏빛 (예전 drop-shadow 와 같은 빛)
+        h = blur(img, S * 2.6); h[..., :3] = np.array(hexrgb('#A66BFF')[:3], np.float32) * h[..., 3:4]
+        h[..., 3] *= 0.75; h[..., :3] *= 0.75
+        base = h; over(base, img); img = base
+    img = np.clip(img, 0, 1); img[..., :3] = np.minimum(img[..., :3], np.maximum(img[..., 3:4], 1e-6))
+    return img
+
 def back(px=450):
     K = 2 * px / 100; W, H = int(100 * K), int(140 * K)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); u = xx / K; v = yy / K
@@ -124,9 +190,9 @@ def back(px=450):
     # 빛살 (해골 뒤로 은은하게)
     a = np.arctan2(v - 60, u - 50); rays = (0.5 + 0.5 * np.cos(a * 14)) ** 6 * np.exp(-np.hypot(u - 50, v - 60) / 38)
     img[..., :3] += rays[..., None] * np.array([0.55, 0.35, 0.8]) * 0.35
-    # 해골 (가운데)
-    S = K * 0.62
-    sk, _ = skull_img(S)
+    # 해골 (가운데): 예전 다면체 해골 (설계 좌표 1 = 카드 0.74). kits/skull.js 의 눈빛(.ske)·반짝임(.skt) 자리도 이 배치를 따른다
+    S = K * 0.74
+    sk = old_skull_img(S, halo=False)
     sh, sw = sk.shape[:2]
     x0 = int(50 * K - sw / 2); y0 = int(64 * K - sh / 2)
     layer = np.zeros_like(img); layer[y0:y0 + sh, x0:x0 + sw] = sk
@@ -158,12 +224,9 @@ def back(px=450):
     return p
 
 def effect_skull(px=420):
-    S = px / 100
-    img, tris = skull_img(S * 2)
-    p = save(img, 'skull/skull.webp', size=(px, int(px * 1.2)), q=88)
-    tj = [[[round(float(x) / 100, 4), round(float(y) / 120, 4)] for x, y in t] for t in tris]
-    json.dump(tj, open('/tmp/art/skull_tris.json', 'w'))
-    print('tris', len(tj))
+    """이길 때 크게 나타나는 해골 (틀 가로:세로 = 1:1.2, 눈은 가운데에서 가로 ±1/6 · 세로 +0.056) — 예전 다면체 해골"""
+    img = old_skull_img(2 * px / OLD_BOX[2])
+    p = save(img, 'skull/skull.webp', size=(px, int(px * 1.2)), q=90)
     preview(img, '/tmp/art/skull_fx.png')
     return p
 

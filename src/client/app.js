@@ -17,8 +17,8 @@ import { suggestNick } from '../core/names.js';
 
 let conn;
 // booting: 서버에서 내 정보를 아직 못 받았다. warm: 그동안 이 기기에 남겨 둔 내 정보로 홈을 보여 주고 있다. ready: 받으면 끝나는 약속
-// practice: 사이트 안의 「가입 없이 해 보기」(연습 모드). 설정에 가입하러 가는 줄을 둔다.
-const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0, booting: true, warm: false, ready: null, practice: false };
+// practice: 사이트 안의 연습 페이지 (/practice/) · trial: 그 페이지의 「가입 없이 한 판 해 보기」 — 브론즈 한 판 뒤 로그인 화면으로 간다.
+const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0, booting: true, warm: false, ready: null, practice: false, trial: false, trialEnd: false };
 const show = (node, on) => { node.hidden = !on; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = () => T.rules.unit || 100;
@@ -877,6 +877,35 @@ async function toHome(msg) {
 
 // target: 없으면 내 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로 들어가기, { friend } 친구가 있는 방으로.
 // 친구 방에 들어갈 때는 그 방의 리그(target.league)를 따른다.
+// 가입 없이 한 판: 교환 화면 없이 브론즈 리그에 바로 앉는다 (칩은 최대 바이인)
+async function trialEnter() {
+  if (S.busy || S.screen !== 'home') return;
+  Snd.unlock();
+  const lg = 0, L = LEAGUES[lg];
+  S.busy = true; S.wantX = false; S.startGold = purse(); S.lg = lg; K.miss = 0;
+  document.documentElement.classList.add('trial');
+  T.skin = conn.me.skin;
+  TB.reset(); TB.setLeague(lg); T.me = 0;
+  await bloom(true, () => TB.layout()); // 테이블이 보이자마자 자리를 잡는다
+  S.screen = 'table';
+  TB.say('브론즈 리그에서 한 판 해 봐요');
+  try {
+    const r = await conn.match(L.maxBuy, { league: lg });
+    if (r.view) TB.push([{ t: 'sync', view: r.view }]);
+    conn.ready();
+  } catch (e) { trialDone(true); return; }
+  S.busy = false;
+}
+// 한 판이 끝났다 (또는 나가기를 눌렀다): 칩을 치우고 로그인(가입) 화면으로 간다
+async function trialDone(now) {
+  if (S.trialEnd) return;
+  S.trialEnd = true;
+  if (K.on) kDone(null);
+  try { await conn.leave(); } catch (e) { /* 연습 테이블은 이 기기 안에만 있다 */ }
+  if (!now) { TB.say('한 판 끝났어요. 가입하면 이어서 할 수 있어요'); await A.wait(1800); }
+  location.href = new URL('../#trial', location.href).href;
+}
+
 async function enter(target) {
   Snd.unlock();
   // 서버에서 내 정보를 받기 전: 점만 있는 시작 화면이면 누르지 않은 셈 치고, 남겨 둔 정보로 그린 홈이면 받을 때까지 기다렸다가 들어간다
@@ -922,6 +951,7 @@ async function enter(target) {
 }
 
 async function leave(msg) {
+  if (S.trial) { trialDone(true); return; } // 체험: 나가면 바로 로그인 화면
   if (S.leaving || S.screen !== 'table') return;
   S.leaving = true;
   closeSheet(true);
@@ -959,6 +989,7 @@ function waitBack(ms, tries = 0) {
 // 판이 끝날 때: 칩이 떨어졌거나 교환을 눌러 뒀으면 교환소를 연다
 async function onEnd() {
   const s = T.seats[T.me];
+  if (S.trial) { if (s) trialDone(false); return; } // 체험은 한 판만
   if (!s || S.leaving) return;
   if (s.stack > 0 && !S.wantX) return;
   if (s.stack <= 0 && purse() < xMin()) {
@@ -986,7 +1017,7 @@ async function onEnd() {
 /* ───────── 계정 (온라인) ───────── */
 
 // 단계: intro(첫 화면) → id → (처음이면) nick → pw. 비밀번호를 잊었으면 pw 에서 code(복구 코드 + 새 비밀번호)로 간다.
-const AU = { step: 'intro', id: '', exists: false, nick: '', busy: false };
+const AU = { step: 'intro', id: '', exists: false, nick: '', busy: false, trial: false }; // trial: 가입 없이 한 판을 하고 왔다
 function renderAuth(goText) {
   const st = AU.step, pw = $('#authPw'), go = $('#authGo');
   $('#auth').dataset.step = st;
@@ -996,7 +1027,7 @@ function renderAuth(goText) {
   show($('#authId'), st === 'id'); show($('#authNick'), st === 'nick'); show($('#authCode'), st === 'code'); show(pw, st === 'pw' || st === 'code');
   pw.autocomplete = AU.exists && st === 'pw' ? 'current-password' : 'new-password';
   pw.placeholder = st === 'code' ? '새 비밀번호 6자 이상' : '6자 이상';
-  $('#authSub').textContent = st === 'id' ? '처음이면 쓰고 싶은 아이디를 적어 주세요. 로그인하고 친구를 찾을 때 써요. 이메일은 필요 없어요.'
+  $('#authSub').textContent = st === 'id' ? (AU.trial ? '한 판 어땠어요? 가입하면 골드 1만으로 시작해요. 처음이면 쓰고 싶은 아이디를, 이미 있으면 내 아이디를 적어 주세요.' : '처음이면 쓰고 싶은 아이디를 적어 주세요. 로그인하고 친구를 찾을 때 써요. 이메일은 필요 없어요.')
     : st === 'nick' ? '테이블과 랭킹에 보이는 이름이에요. 한글·영문·숫자 2~8자이고, 나중에 바꿀 수 있어요.'
       : st === 'code' ? AU.id + ' 계정을 만들 때 받은 복구 코드와 새 비밀번호를 적어 주세요.'
         : AU.exists ? '' : '6자 이상이면 돼요. 가입하면 비밀번호를 잊었을 때 쓸 복구 코드를 드려요.';
@@ -1008,10 +1039,14 @@ function renderAuth(goText) {
 }
 function showAuth() {
   show($('#home'), false); show($('#auth'), true);
-  AU.step = 'intro'; AU.busy = false; S.screen = 'auth';
+  // 「가입 없이 한 판 해 보기」를 마치고 왔으면 첫 화면을 건너뛰고 바로 아이디를 묻는다
+  const trial = AU.trial || location.hash === '#trial';
+  if (location.hash === '#trial') { AU.trial = true; history.replaceState(null, '', location.pathname + location.search); }
+  AU.step = trial ? 'id' : 'intro'; AU.busy = false; S.screen = 'auth';
   $('#authErr').textContent = '';
   renderAuth();
-  requestAnimationFrame(() => D.demo($('#introStage'), 'classic')); // 첫 화면의 테이블: 카드를 나눠 뒤집는다
+  if (trial) $('#authId').focus();
+  else requestAnimationFrame(() => D.demo($('#introStage'), 'classic')); // 첫 화면의 테이블: 카드를 나눠 뒤집는다
 }
 function authStep(st) {
   AU.step = st; $('#authErr').textContent = '';
@@ -1107,7 +1142,7 @@ function bind() {
   tap('#admMode', (e) => { const b = e.target.closest('button'); if (b) { AD.mode = b.dataset.v; Snd.tap(); renderAdmin(); } });
   tap('#admCur', (e) => { const b = e.target.closest('button'); if (b) { AD.cur = b.dataset.v; Snd.tap(); renderAdmin(); } });
   tap('#admBack', openSettings);
-  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; showAuth(); });
+  tap('#btnLogout', async () => { closeSheet(true); await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false; showAuth(); });
   // 상점
   tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); playDeck(); } });
   tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) { SH.sel[SH.tab] = b.dataset.id; Snd.unlock(); Snd.tap(); renderShop(); playDeck(); } });
@@ -1184,9 +1219,10 @@ async function connect() {
   }
 }
 
-// o.practice: 사이트 안의 「가입 없이 해 보기」 (설정에 가입하러 가는 줄이 생긴다)
+// o.practice: 사이트 안의 연습 페이지 · o.trial: 「가입 없이 한 판 해 보기」 (한 판 뒤 로그인 화면으로)
 export async function start(make, o) {
   S.practice = !!(o && o.practice);
+  S.trial = !!(o && o.trial);
   const hot = window.claude && window.claude.hot;
   const boot = async (snap) => {
     conn = make({ idle: TB.idle, flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
@@ -1216,11 +1252,13 @@ export async function start(make, o) {
     if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
     if (!online()) { // 혼자 하는 연습: 이 기기 안에 다 있어서 바로 준비된다
       try { await conn.init(); } catch (e) { /* 남겨 둔 값이 깨졌으면 새로 시작한 것으로 친다 */ }
+      if (S.trial) { S.booting = false; goHome(''); reveal(); trialEnter(); return; }
       try { await conn.ranking(); } catch (e) { /* 예시 랭킹: 내 순위만 미리 셈한다 */ }
       S.booting = false; goHome(''); reveal();
       return;
     }
     S.warm = pre.warm;
+    if (pre.signedIn && location.hash === '#trial') history.replaceState(null, '', location.pathname + location.search);
     if (!pre.signedIn) { showAuth(); reveal(); } // 로그인 기록이 없다: 홈을 거치지 않고 로그인 화면
     else if (pre.warm) { goHome(''); reveal(); } // 남겨 둔 내 정보로 홈을 바로 그린다
     else { // 처음 쓰는 기기: 점만 둔 채로 기다린다. 오래 걸리면 한 줄로 알린다

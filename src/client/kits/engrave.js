@@ -1,8 +1,9 @@
-// 판화 세트 (자수정 450, 4단계): 검은 바탕에 은빛 기요셰(돌림 무늬) 선을 새긴 카드 + 붉은 인장 (tools/art/engrave.py).
+// 판화 세트 (자수정 450, 4단계): 검은 바탕에 은빛 기요셰(돌림 무늬) 선을 새긴 카드 + 별을 새긴 은 메달 (tools/art/engrave.py).
+// 2026-12-16 사용자: "전에 나오는 거 참고해서 더 화려하게, 빨간색 찍는 거는 별로" → 붉은 인장·붉은 잉크를 빼고 은 메달·은빛 불꽃으로 바꿨다.
 // 뒷면: 새긴 선을 따라 은빛이 한 바퀴씩 돌고(선이 새겨지는 듯), 은빛 결이 훑는다.
 // 뒤집을 때는 카드 둘레로 돌림 무늬가 그려졌다 사라진다. 접으면 잉크 롤러가 카드 위를 지나가며 카드를 잉크로 덮고,
-// 찍힌 무늬만 남았다가 바랜다. 올인은 칩 둘레로 큰 돌림 무늬가 그려지고 작은 인장이 찍힌다.
-// 이기면 큰 붉은 인장이 테이블 가운데에 쿵 찍히고, 잉크 방울이 튀고, 무늬 고리가 퍼진다. 소리: 판을 누르는 소리, 인장이 쿵, 은빛 울림.
+// 찍힌 무늬만 남았다가 바랜다. 올인은 칩 둘레로 큰 돌림 무늬가 그려지고 작은 은 메달이 꾹 눌린다.
+// 이기면 큰 은 메달이 테이블 가운데에 꾹 눌러 찍히고, 은빛이 훑고, 은 불꽃이 튀고, 무늬 고리가 퍼진다. 소리: 판을 누르는 소리, 메달이 쿵, 은빛 울림.
 import * as A from '../anim.js';
 import * as FX from '../fx.js';
 import { Snd } from '../sound.js';
@@ -11,11 +12,11 @@ import { SETS } from '../sets.js';
 import { kitCss, pick, now, rgba } from './kit.js';
 
 const ID = 'engrave', D = 'sets/engrave/';
-const IMG = { back: D + 'back.webp', lines: D + 'lines.webp', seal: D + 'seal.webp', ring: D + 'ring.webp' };
-const SILV = ['#FFFFFF', '#E3E7EC', '#C9CED6'], INK = ['#B3122E', '#7A0A1C', '#1A0A0E'];
+const IMG = { back: D + 'back.webp', lines: D + 'lines.webp', medal: D + 'medal.webp', ring: D + 'ring.webp' };
+const SILV = ['#FFFFFF', '#E3E7EC', '#C9CED6'];
 const { rnd, P2, SP } = FX;
 let warm = false;
-function warmUp() { if (warm || typeof document === 'undefined') return; warm = true; FX.preload([[IMG.seal]]); }
+function warmUp() { if (warm || typeof document === 'undefined') return; warm = true; FX.preload([[IMG.medal]]); }
 
 const BACK = '<i class="enl"></i>';
 const prev = ART[ID] || {};
@@ -46,17 +47,25 @@ const glint = (L, x, y, k, o) => {
   FX.spawn(L, { sp: SP.star, color: '#C9CED6', x, y, s, s1: s * 0.15, r, vr: 2, life, delay: o?.delay, fi: 0.1, fo: 0.5, o: 0.9, blend: 'source-over', z: 7 });
   FX.spawn(L, { sp: SP.star, color: '#FFFFFF', x, y, s: s * 0.55, s1: s * 0.1, r, vr: 2, life, delay: o?.delay, fi: 0.1, fo: 0.5, o: 1, blend: 'lighter', z: 8 });
 };
-// 잉크 방울 (튀었다 떨어진다)
-const drop = (L, x, y, k, o) => FX.spawn(L, { sp: SP.dot, color: pick(INK), x, y, vx: o?.vx ?? rnd(-200, 200) * k, vy: o?.vy ?? rnd(-220, -40) * k, ay: 600 * k, drag: 1, s: (o?.s ?? rnd(5, 11)) * k, s1: (o?.s ?? 8) * k * 0.7, life: o?.life ?? rnd(500, 800), delay: o?.delay, fi: 0, fo: 0.7, o: 1, blend: 'source-over', z: 6 });
-// 인장이 위에서 내려와 쿵 찍힌다 (r: 반지름 px)
+// 은 불꽃 (튀었다 떨어지며 반짝인다)
+const drop = (L, x, y, k, o) => FX.spawn(L, { sp: SP.star, color: pick(SILV), x, y, vx: o?.vx ?? rnd(-200, 200) * k, vy: o?.vy ?? rnd(-220, -40) * k, ay: 600 * k, drag: 1, s: (o?.s ?? rnd(6, 12)) * k, s1: 2 * k, r: rnd(0, P2), vr: rnd(-6, 6), life: o?.life ?? rnd(500, 800), delay: o?.delay, fi: 0, fo: 0.6, o: 1, blend: 'lighter', z: 6, flick: 0.3 });
+// 은 메달이 위에서 내려와 꾹 눌러 찍히고, 찍힌 뒤 은빛이 한 번 훑는다 (r: 반지름 px)
 function stamp(L, x, y, r, life, o) {
-  const SE = FX.art(IMG.seal), hit = o?.hit ?? 0.22, rot = o?.rot ?? rnd(-0.25, 0.25);
+  const SE = FX.art(IMG.medal), hit = o?.hit ?? 0.22, rot = o?.rot ?? rnd(-0.25, 0.25);
   return FX.draw(L, life, (g, u) => {
     if (!SE.ok) return;
     const fall = u < hit ? 1 - Math.pow(u / hit, 2) : 0, sc = 1 + fall * 0.9, al = (u < hit ? 0.35 + 0.65 * (u / hit) : u > 0.75 ? (1 - u) / 0.25 : 1);
     g.save(); g.globalAlpha = al; g.translate(x, y - fall * r * 0.5); g.rotate(rot); g.scale(sc, sc);
     if (u < hit) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = r * 0.4 * fall; g.shadowOffsetY = r * 0.25 * fall; }
-    g.drawImage(SE.cv, -r, -r, 2 * r, 2 * r); g.restore();
+    g.drawImage(SE.cv, -r, -r, 2 * r, 2 * r);
+    const sw = (u - hit) / 0.3; // 찍힌 뒤 은빛 띠가 메달을 훑는다
+    if (sw > 0 && sw < 1) {
+      g.beginPath(); g.arc(0, 0, r * 0.96, 0, P2); g.clip();
+      const bx = -r * 1.4 + sw * r * 2.8, gr = g.createLinearGradient(bx - r * 0.35, -r, bx + r * 0.35, r);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
+    }
+    g.restore();
   }, { z: o?.z ?? 6, delay: o?.delay });
 }
 
@@ -98,7 +107,7 @@ CHEER[ID] = (el, c) => {
 
 const q = (c) => c.quick || FX.FXT.f || 1;
 SETS[ID] = {
-  tint: '#B3122E',
+  tint: '#C9CED6',
   // 체크: 캐릭터 옆에 작은 돌림 무늬가 그려진다
   check(c) {
     rosette(c.layer, c.at.x + 24 * c.k, c.at.y - 22 * c.k, 13 * c.k, 700, { shape: ROS3, lw: 0.9 * c.k });
@@ -138,7 +147,7 @@ SETS[ID] = {
     }));
     return 820 * 0.42 + 40 + (els.length - 1) * 80;
   },
-  // 올인: 칩 둘레로 큰 돌림 무늬 둘이 엇갈려 그려지고, 칩 위에 인장이 찍힌다
+  // 올인: 칩 둘레로 큰 돌림 무늬 둘이 엇갈려 그려지고, 칩 위에 은 메달이 꾹 눌린다
   allin(c) {
     const L = c.layer, k = c.k, b = c.bet;
     warmUp();
@@ -146,9 +155,9 @@ SETS[ID] = {
     rosette(L, b.x, b.y, 64 * k, 1200, { shape: ROS2, sq: 0.62, lw: 1.3 * k, draw: 0.45, spin: 0.5 });
     rosette(L, b.x, b.y, 44 * k, 1200, { shape: ROS, sq: 0.62, lw: 1.1 * k, draw: 0.45, spin: -0.6, delay: 80 });
     stamp(L, b.x, b.y - 8 * k, 22 * k, 1100, { delay: 520, hit: 0.18 });
-    later(620, () => { FX.shock(L, b.x, b.y, 10 * k, 70 * k, '#B3122E', { w: 3 * k, life: 500, sq: 0.6 }); for (let i = 0; i < 10; i++) drop(L, b.x, b.y - 8 * k, k); });
+    later(620, () => { FX.shock(L, b.x, b.y, 10 * k, 70 * k, '#E3E7EC', { w: 3 * k, life: 500, sq: 0.6 }); for (let i = 0; i < 10; i++) drop(L, b.x, b.y - 8 * k, k); });
   },
-  // 이기면: 큰 붉은 인장이 테이블 가운데에 쿵 찍히고, 잉크 방울이 튀고, 은빛 무늬 고리가 퍼진다
+  // 이기면: 큰 은 메달이 테이블 가운데에 꾹 찍히고, 은빛이 훑고, 은 불꽃이 튀고, 은빛 무늬 고리가 퍼진다
   win(c) {
     const L = c.layer, a = c.at, k = c.k, R = c.area || { x0: a.x - 160 * k, x1: a.x + 160 * k, y0: a.y - 220 * k, y1: a.y + 220 * k }, Q = q(c);
     warmUp();
@@ -157,8 +166,8 @@ SETS[ID] = {
       rosette(L, a.x, a.y, r * 1.35, life * 0.6, { shape: ROS2, lw: 1.3 * k, draw: 0.4, spin: 0.4, z: 4 });
       stamp(L, a.x, a.y, r, life, { hit: 0.24, z: 6 });
       later(life * 0.24, () => {
-        FX.flash(L, a.x, a.y, r * 1.2, '#FFE3E8', { life: 240 });
-        FX.shock(L, a.x, a.y, r * 0.8, r * 2.6, '#B3122E', { w: 4 * k, life: 560 });
+        FX.flash(L, a.x, a.y, r * 1.2, '#F4F6FA', { life: 240 });
+        FX.shock(L, a.x, a.y, r * 0.8, r * 2.6, '#FFFFFF', { w: 4 * k, life: 560 });
         FX.shock(L, a.x, a.y, r * 0.8, r * 2.1, '#E3E7EC', { w: 2.5 * k, life: 520, delay: 70 / Q });
         for (let i = 0; i < (c.mine ? 30 : 20); i++) { const an = rnd(0, P2), v = rnd(160, 420) * k; drop(L, a.x + Math.cos(an) * r * 0.7, a.y + Math.sin(an) * r * 0.7, k * 1.2, { vx: Math.cos(an) * v, vy: Math.sin(an) * v - 80 * k }); }
         for (let i = 0; i < 2; i++) rosette(L, a.x, a.y, r * (1.25 + i * 0.3), life * 0.55, { shape: [ROS3, ROS][i], lw: 0.9 * k, draw: 0.35, delay: (i * 80) / Q, z: 4, color: '#C9CED6' });
@@ -177,9 +186,9 @@ Snd.skin(ID, {
   win: (t, I) => {
     t += 0.08;
     I.hiss(t, 2000, 7000, 1, 0.05, 0.4, 0.1, 'highpass');
-    const h = t + 0.42; // 인장이 쿵
+    const h = t + 0.42; // 메달이 쿵
     I.tone(h, 110, 38, 0.36, 0.45); I.hiss(h, 2400, 200, 0.6, 0.22, 0.25, 0.002, 'lowpass'); I.rumble(h, 0.6, 0.6);
-    for (let i = 0; i < 12; i++) I.hiss(h + 0.04 + Math.random() * 0.3, 900 + Math.random() * 1600, 0, 1.4, 0.04, 0.02, 0.001); // 잉크 방울
+    for (let i = 0; i < 12; i++) I.hiss(h + 0.04 + Math.random() * 0.3, 900 + Math.random() * 1600, 0, 1.4, 0.04, 0.02, 0.001); // 은 불꽃
     I.shimmer(h + 0.08, [1319, 1568, 1976, 2637], 1.2, 0.9); I.chime(h + 0.2, 2637, 0.5, 1.2);
   },
 });
@@ -193,7 +202,7 @@ kitCss(ID, (u) =>
   + '.card.dk-engrave.sh .cf::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 44%,rgba(255,255,255,.4) 50%,transparent 56%);animation:sheen1 .75s ease-out 1;pointer-events:none;z-index:1}'
   + '.card.dk-engrave.fl .cf::before{background:#F4F6F8}'
   + '.card.dk-engrave .cf.back{box-shadow:0 0 0 1.5px #C9CED6,0 0 8px 1px rgba(227,231,236,.3)}'
-  // 테두리: 은빛 기요셰 고리 + 작은 인장 (천천히 돈다)
+  // 테두리: 깔끔한 은 고리 (잔눈금, 천천히 돈다)
   + '.avf[data-set=engrave]{--fw:0px;box-shadow:none}'
   + '.avf[data-set=engrave]::before{inset:-27%;border-radius:0;background:url("' + u(IMG.ring) + '") center/100% 100% no-repeat;-webkit-mask:none;mask:none;animation:avfSpin 40s linear infinite}'
   + '.avf[data-set=engrave] b,.avf[data-set=engrave]::after{display:none}');

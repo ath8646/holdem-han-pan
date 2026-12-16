@@ -14,3 +14,4 @@ import './cherry.js';
 import './firefly.js';
 import './tier1.js';
 import './fronts.js'; // 앞면은 가장 나중에 (다른 묶음이 넣은 예전 앞면 장식을 바꿔 끼운다)
+import './frames.js'; // 캐릭터 테두리는 동그란 고리만 (다른 묶음이 붙인 장식을 뺀다)

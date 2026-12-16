@@ -616,7 +616,7 @@ def rosette_lines(g, cx, cy, R, rgba, w=0.12):
             g.close_path(); g.stroke()
 
 def engrave_front():
-    """판화 (450): 상아빛 지폐 종이, 물결선 테두리(기요셰), 오른쪽 위 돌림 무늬 메달, 왼쪽 아래 붉은 인장"""
+    """판화 (450): 상아빛 지폐 종이, 물결선 테두리(기요셰), 오른쪽 위 돌림 무늬 + 은 메달, 왼쪽 아래 옅은 돌림 무늬"""
     base = col('#FBF8EF')
     img = solid(base)
     img[..., :3] = base * (0.985 + 0.03 * fbm((H, W), 5, 4, 101)[..., None]) + paper_fiber(102)[..., None] * 0.004
@@ -633,10 +633,19 @@ def engrave_front():
     frame(g, 2.8, 7, 0.45, hexrgb('#2C3240', 0.85)); frame(g, 7.6, 3.6, 0.3, hexrgb('#2C3240', 0.7))
     rosette_lines(g, 73, 29, 15, hexrgb('#3A4458', 0.8))
     g.new_path(); g.arc(73 * K, 29 * K, 15.6 * K, 0, 2 * math.pi); g.set_line_width(0.4 * K); g.set_source_rgba(*hexrgb('#2C3240', 0.85)); g.stroke()
-    g.new_path(); g.arc(73 * K, 29 * K, 2.6 * K, 0, 2 * math.pi); g.set_source_rgba(*hexrgb('#FBF8EF')); g.fill()
-    g.new_path(); g.arc(73 * K, 29 * K, 1.3 * K, 0, 2 * math.pi); g.set_source_rgba(*hexrgb('#C0182F')); g.fill()
+    # 왼쪽 아래: 옅은 타원 돌림 무늬 (예전 붉은 인장 대신, 2026-12-16 "빨간색 찍는 거는 별로")
+    t = np.linspace(0, 2 * math.pi, 120)
+    for i in range(10):
+        a = math.pi * i / 10; ca, sa = math.cos(a), math.sin(a)
+        xs = 20 + 8 * np.cos(t) * ca - 3 * np.sin(t) * sa; ys = 119 + 8 * np.cos(t) * sa + 3 * np.sin(t) * ca
+        g.move_to(xs[0] * K, ys[0] * K)
+        for x_, y_ in zip(xs[1:], ys[1:]): g.line_to(x_ * K, y_ * K)
+        g.close_path()
+    g.set_source_rgba(*hexrgb('#3A4458', 0.45)); g.set_line_width(0.14 * K); g.stroke()
+    g.new_path(); g.arc(20 * K, 119 * K, 9.4 * K, 0, 2 * math.pi); g.set_source_rgba(*hexrgb('#2C3240', 0.4)); g.set_line_width(0.3 * K); g.stroke()
     over(img, gp.array())
-    put(img, sprite('engrave/seal.webp', 17, rot=-8, alpha=0.92), 20, 119)
+    # 오른쪽 위 돌림 무늬 가운데: 별을 새긴 은 메달 (뒷면 가운데와 같은 메달)
+    put(img, sprite('engrave/medal.webp', 12.5), 73, 29, shadow=0.3)
     return finish(img, 'engrave', '#141414', '#A8102A')
 
 def iridescent(seed, scale=1.0):
@@ -649,7 +658,11 @@ def iridescent(seed, scale=1.0):
     return np.clip(silver + (tint - 0.5) * 0.2, 0, 1)
 
 def najeon_front(mask_out=True):
-    """자개 (600): 검은 옻칠, 자개를 박은 테와 매화 가지(오른쪽 위) · 꽃잎(왼쪽 아래). 자개 위로 빛이 흐른다(CSS)"""
+    """자개 (600): 검은 옻칠에 자개 테 · 오른쪽 위 초승달 · 왼쪽 아래 여덟 잎 꽃 둘 · 자개 점 (예전 앞면을 다듬었다, 2026-12-16).
+    자개 빛깔은 뒷면과 같은 맑은 자개(najeon.nacre2). 자개 위로 빛이 흐른다(CSS, fmask)"""
+    import sys as _s, os as _o
+    _s.path.insert(0, _o.path.dirname(__file__))
+    from najeon import nacre2, leaf
     img = solid(col('#0B090E'))
     r = np.hypot((U - 42) / 70, (V - 62) / 90)
     img[..., :3] = col('#1A1622') * (1 - smoothstep(0.0, 1.0, r))[..., None] + col('#08070B') * smoothstep(0.0, 1.0, r)[..., None]
@@ -657,65 +670,35 @@ def najeon_front(mask_out=True):
     img[..., :3] += gloss[..., None]
     calm(img, None, 0.5)
     pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
-    # 자개 테: 조각조각 끊어진 띠
-    x0, y0, x1, y1 = 4.4, 4.4, 95.6, 135.6
-    per = 2 * ((x1 - x0) + (y1 - y0)); rng = np.random.default_rng(4); d = 0
-    while d < per:
-        L = rng.uniform(2.2, 4.6)
-        segs = []
-        for t in np.linspace(d, min(per, d + L - 0.5), 8):
-            if t < x1 - x0: segs.append((x0 + t, y0))
-            elif t < (x1 - x0) + (y1 - y0): segs.append((x1, y0 + t - (x1 - x0)))
-            elif t < 2 * (x1 - x0) + (y1 - y0): segs.append((x1 - (t - (x1 - x0) - (y1 - y0)), y1))
-            else: segs.append((x0, y1 - (t - 2 * (x1 - x0) - (y1 - y0))))
-        g.set_line_width(1.15 * K); g.set_line_cap(cairo.LINE_CAP_BUTT)
-        g.move_to(segs[0][0] * K, segs[0][1] * K)
-        for x, y in segs[1:]: g.line_to(x * K, y * K)
-        g.stroke(); d += L
-    # 매화 가지 (오른쪽 위): 휘어진 가지 + 꽃 다섯 송이 + 봉오리
-    def branch(pts, w0, w1):
-        pts = np.array(pts, float); poly_ = ribbon(bez(*pts, 40), np.linspace(w0, w1, 40)) * K
-        g.move_to(*poly_[0])
-        for q in poly_[1:]: g.line_to(*q)
-        g.close_path(); g.fill()
-    branch([(97, 62), (86, 52), (78, 40), (62, 30)], 1.6, 0.6)
-    branch([(80, 44), (84, 34), (88, 24), (92, 14)], 1.0, 0.4)
-    branch([(70, 35), (68, 26), (64, 20), (58, 14)], 0.8, 0.3)
-    def blossom(cx, cy, R, rot):
-        for i in range(5):
-            a = rot + i * 2 * math.pi / 5; px_, py_ = cx + math.cos(a) * R * 0.55, cy + math.sin(a) * R * 0.55
-            g.save(); g.translate(px_ * K, py_ * K); g.rotate(a + math.pi / 2); g.scale(R * 0.42 * K, R * 0.52 * K)
-            g.new_path(); g.arc(0, 0, 1, 0, 2 * math.pi); g.restore(); g.fill()
-    flowers = [(62, 29, 6.2, 0.2), (79, 41, 5.4, 0.9), (88, 22, 4.6, 0.4), (58, 14, 3.6, 1.2), (92, 56, 4.2, 0.7)]
-    for f in flowers: blossom(*f)
-    for (x, y, r_) in [(72, 22, 1.3), (95, 34, 1.1), (66, 40, 1.0)]:
+    # 자개 테 (예전: inset 4.5, 둥글기 8) + 가는 안쪽 테
+    frame(g, 4.5, 8, 1.4, (1, 1, 1, 1)); frame(g, 6.9, 5.8, 0.4, (1, 1, 1, 1))
+    # 오른쪽 위 초승달
+    g.new_path(); g.arc(80 * K, 25 * K, 11 * K, 0, 2 * math.pi); g.fill()
+    g.save(); g.set_operator(cairo.OPERATOR_CLEAR); g.new_path(); g.arc(84.6 * K, 21.6 * K, 9.2 * K, 0, 2 * math.pi); g.fill(); g.restore()
+    g.set_source_rgba(1, 1, 1, 1)
+    # 왼쪽 아래 여덟 잎 꽃 둘 (뒷면 꽃을 작게)
+    def flower(cx, cy, R):
+        for i in range(8): leaf(g, cx, cy, i * math.pi / 4 + math.pi / 8, R * 0.14, R, R * 0.25, K)
+        g.save(); g.set_operator(cairo.OPERATOR_CLEAR); g.new_path(); g.arc(cx * K, cy * K, R * 0.25 * K, 0, 2 * math.pi); g.fill(); g.restore()
+        g.set_source_rgba(1, 1, 1, 1); g.new_path(); g.arc(cx * K, cy * K, R * 0.2 * K, 0, 2 * math.pi); g.set_line_width(R * 0.08 * K); g.stroke()
+    flower(22, 113, 10.5); flower(35.2, 128.6, 5.6)
+    # 자개 점
+    for (x, y, r_) in [(62, 13, 1.0), (93, 50, 0.9), (12, 92, 0.85), (70, 40, 0.6), (48, 132, 0.6)]:
         g.new_path(); g.arc(x * K, y * K, r_ * K, 0, 2 * math.pi); g.fill()
-    # 왼쪽 아래: 꽃 한 송이와 흩날리는 꽃잎
-    blossom(19, 120, 6.0, 0.5); blossom(31, 131, 3.4, 1.4)
-    for (x, y, a) in [(11, 104, 0.4), (28, 110, 1.8), (36, 122, 2.6)]:
-        g.save(); g.translate(x * K, y * K); g.rotate(a); g.scale(1.3 * K, 1.8 * K); g.new_path(); g.arc(0, 0, 1, 0, 2 * math.pi); g.restore(); g.fill()
     inlay = pen.array()[..., 3]
-    # 자개 조각 금 (어두운 가는 선)
-    cracks = np.zeros((H, W), np.float32)
-    cp = Pen(W, H); g = cp.g; g.set_source_rgba(1, 1, 1, 1); g.set_line_width(0.14 * K); rng = np.random.default_rng(8)
-    for _ in range(220):
-        x, y = rng.uniform(0, 100), rng.uniform(0, 140); a = rng.uniform(0, 2 * math.pi); L = rng.uniform(1.5, 4)
-        g.move_to(x * K, y * K); g.line_to((x + math.cos(a) * L) * K, (y + math.sin(a) * L) * K); g.stroke()
-    cracks = cp.array()[..., 3]
-    pearlc = iridescent(111)
-    pearlc *= (1 - 0.45 * cracks)[..., None]
-    # 박힌 자국: 가장자리 살짝 어둡게, 윗면 밝게
+    pearlc = nacre2(H, W, K, seed=21, cells=500)
+    # 박힌 자국: 둘레는 옻칠 속으로 살짝 묻히고, 가장자리는 살짝 어둡게
+    sh = cv2.GaussianBlur(inlay, (0, 0), K * 0.35)
+    img[..., :3] *= (1 - 0.45 * sh)[..., None]
     edge = inlay - cv2.erode(inlay, np.ones((3, 3), np.uint8))
-    pearlc *= (1 - 0.35 * np.clip(edge * 3, 0, 1))[..., None]
+    pearlc *= (1 - 0.3 * np.clip(edge * 3, 0, 1))[..., None]
     gl = cv2.GaussianBlur(inlay, (0, 0), 1.6 * K)
     img[..., :3] += (gl * 0.06)[..., None] * col('#BFE8FF')
     img[..., :3] = img[..., :3] * (1 - inlay[..., None]) + pearlc * inlay[..., None]
-    # 꽃술 (금빛 점)
+    # 꽃 가운데 자개 점
     sp = Pen(W, H); g = sp.g
-    for (cx, cy, R, rot) in flowers + [(19, 120, 6.0, 0.5)]:
-        for i in range(7):
-            a = rot + i * 2 * math.pi / 7; g.new_path(); g.arc((cx + math.cos(a) * R * 0.25) * K, (cy + math.sin(a) * R * 0.25) * K, 0.32 * K, 0, 2 * math.pi)
-            g.set_source_rgba(*hexrgb('#E8C060', 0.95)); g.fill()
+    for (cx, cy, R) in ((22, 113, 10.5), (35.2, 128.6, 5.6)):
+        g.new_path(); g.arc(cx * K, cy * K, R * 0.09 * K, 0, 2 * math.pi); g.set_source_rgba(0.96, 0.96, 1, 1); g.fill()
     over(img, sp.array())
     if mask_out:  # CSS 빛줄기를 자개에만 보이게 하는 마스크
         m = np.zeros((H, W, 4), np.float32); m[..., 3] = np.clip(inlay, 0, 1); m[..., :3] = m[..., 3:4]
@@ -826,7 +809,7 @@ def skull_front(prism_out=True):
     # 오른쪽 위 수정 해골 + 뒤 빛
     halo = np.exp(-(((U - 73) / 16) ** 2 + ((V - 30) / 18) ** 2))
     img[..., :3] = img[..., :3] * (1 - halo[..., None] * 0.35) + col('#D8C8FF') * halo[..., None] * 0.35
-    put(img, sprite('skull/skull.webp', 33), 73, 30, shadow=0.3)
+    put(img, sprite('skull/skull.webp', 38), 73, 30, shadow=0.3)  # 예전 다면체 해골 (그림 틀에 여백이 있어 조금 크게 읽는다)
     # 반짝임
     sp = Pen(W, H); g = sp.g
     for (x, y, r) in [(58, 12, 1.8), (90, 50, 1.4), (15, 112, 1.6), (30, 128, 1.1), (88, 12, 1.0)]:

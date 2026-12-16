@@ -60,6 +60,18 @@ export function pt(node) {
   return c;
 }
 
+// 상자의 네 끝 (테이블 기준 px). pt 와 같이 화면 배치가 바뀔 때까지 기억해 둔다
+const edges = new WeakMap();
+function edge(node) {
+  let c = edges.get(node);
+  if (!c || c.e !== epoch) {
+    const r = node.getBoundingClientRect(), a = el.table.getBoundingClientRect();
+    c = { e: epoch, l: r.left - a.left, t: r.top - a.top, r: r.right - a.left, b: r.bottom - a.top };
+    edges.set(node, c);
+  }
+  return c;
+}
+
 /* ───────── 만들기 · 배치 ───────── */
 
 const RING = '<svg class="tring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="23.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>';
@@ -91,7 +103,9 @@ export function build() {
     rackEl[i] = r;
   }
   const size = (kind) => () => L().chip[kind] * T.k;
-  P.stack[0] = new C.Pile({ layer: el.Lrail, size: size('me'), colAt: (v) => pt(ringOf[C.tierOf(v)]), num: true, z: 100, own: true });
+  // 내 칩: 열이 너무 높으면 칩 사이를 좁혀서, 맨 위 칩이 「내 칩」 숫자 아래에서 멈추게 한다 (2026-12-16 "칩들 너무 쌓이면 내 칩 수가 가려지는 문제")
+  const capMe = (v) => pt(ringOf[C.tierOf(v)]).y - (edge(el.myTotal).b + 3) - size('me')() / 2;
+  P.stack[0] = new C.Pile({ layer: el.Lrail, size: size('me'), colAt: (v) => pt(ringOf[C.tierOf(v)]), cap: capMe, num: true, z: 100, own: true });
   P.bet[0] = new C.Pile({ layer: el.Lstage, at: () => pt(seatEl[0].bet), size: size('bet'), rows: 6, z: 600 });
   for (let v = 1; v < T.n; v++) P.bet[v] = new C.Pile({ layer: el.Lstage, at: () => pt(seatEl[v].bet), size: size('bet'), rows: 8, one: true, z: 400 });
   P.pot = new C.Pile({ layer: el.Lstage, at: () => pt(el.aPot), size: size('pot'), rows: 10, z: 500 });
@@ -867,16 +881,27 @@ const H = {
     await W(260);
   },
   async bonus(e) { T.bonus += Number(e.gems) || 0; if (!T.live) bonusNow(); },
+  // 누가 앉고 일어나는 게 보이게 (2026-12-16 사용자: "AI 들도 도중에 사람처럼 나가기도 하고"): 앉으면 「들어왔어요」와 함께 나타나고,
+  // 일어나면 「나갔어요」를 잠깐 보인 뒤 사라진다. 사람과 AI 를 똑같이 보여 준다.
   async join(e) {
     T.seats[e.seat] = { name: e.name, skin: e.skin, set: e.set || 'classic', stack: e.stack, bet: 0, folded: false, allIn: false, inHand: false };
     plate(e.seat);
     if (e.seat === T.me) C.sync(P.stack[0], e.stack);
-    else { const r = seatEl[vi(e.seat)].root; if (r.animate && !A.reduced) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); }
+    else {
+      const r = seatEl[vi(e.seat)].root;
+      if (r.animate && !A.reduced) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      label(e.seat, '들어왔어요'); // 다음 판이 시작되면 지워진다
+    }
     stackText(e.seat);
-    await W(120);
+    await W(140);
   },
   async leave(e) {
     if (e.seat === T.me) return;
+    const r = seatEl[vi(e.seat)].root;
+    if (T.seats[e.seat]) {
+      label(e.seat, '나갔어요');
+      if (r.animate && !A.reduced) { const an = r.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, delay: 520, easing: 'ease-out', fill: 'forwards' }); try { await W(900); } finally { an.cancel(); } } else await W(600);
+    }
     T.seats[e.seat] = null;
     C.clear(betOf(e.seat));
     plate(e.seat); label(e.seat, '');

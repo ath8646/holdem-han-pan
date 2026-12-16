@@ -49,11 +49,12 @@ function load() {
 
 export function createLocal(opt) {
   const rng = opt.seed != null ? rng32(opt.seed) : cryptoRng();
-  const me = opt.snap && (opt.snap.v === 2 || opt.snap.v === 3) ? restore(fresh(), opt.snap) : load();
+  // opt.trial: 가입 없이 한 판 해 보기 — 이 브라우저에 아무것도 남기지 않고 늘 새로 시작한다
+  const me = opt.trial ? fresh() : opt.snap && (opt.snap.v === 2 || opt.snap.v === 3) ? restore(fresh(), opt.snap) : load();
   const subs = [];
   let room = null, busy = false, token = 0;
   const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, winDay: me.winDay });
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
+  const save = () => { if (opt.trial) return; try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
   // 리그 세트: 오른 리그까지의 세트를 가진다
   const decks = () => { me.decks = ownedDecks(me.decks, me.league); if (!me.decks.includes(me.deck) || !canWearDeck(me.deck, me.league)) me.deck = 'classic'; };
   // 리그에 처음 오르면 자수정을 받는다 (이미 받은 리그 다음부터만)

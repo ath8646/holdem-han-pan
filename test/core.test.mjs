@@ -591,4 +591,68 @@ const deckFor = (pops) => C(pops).reverse();
   assert.equal(showRecovery('ABCDEFGHJKMN'), 'ABCD-EFGH-JKMN');
   ok('닉네임 규칙 · 복구 코드');
 }
+// 20. AI 가 사람처럼 하다가 일어나고, 비운 자리는 1~3판 비워 둔다 (그동안 자리를 찾는 사람이 앉는다)
+{
+  const rng = E.rng32(2016);
+  const ctx = { rng, name: (rm) => pickBotName(rm, rng) };
+  const fresh = () => { const r = R.createRoom('pl', { league: 0 }); R.join(r, { uid: 'h', name: '사람', stack: r.maxBuy }); R.maintain(r, ctx); return r; };
+  // 하려던 판 수: 12~160, 가운데 50쯤
+  const plans = [];
+  for (let i = 0; i < 60; i++) { const r = fresh(); for (const x of r.seats) if (x && x.bot) plans.push(x.plan); }
+  plans.sort((a, b) => a - b);
+  assert.ok(plans[0] >= 12 && plans[plans.length - 1] <= 160, '하려던 판 수 범위');
+  const med = plans[plans.length >> 1];
+  assert.ok(med >= 40 && med <= 62, '가운데 50판쯤: ' + med);
+  assert.ok(!JSON.stringify(R.view(fresh(), 0)).match(/plan|sat|style|bot/), '화면에는 AI 인지·하려던 판 수가 가지 않는다');
+  // 할 만큼 한 AI 는 일어나고, 스스로 일어나는 건 한 판에 한 명까지
+  {
+    const r = fresh();
+    r.seats.forEach((x) => { if (x && x.bot) { x.plan = 12; x.sat = -100; } });
+    let left = 0;
+    for (let k = 0; k < 6; k++) {
+      r.handNo++;
+      const m = R.maintain(r, ctx);
+      const n2 = m.events.filter((e) => e.t === 'leave').length;
+      assert.ok(n2 <= 1, '한 판에 한 명까지: ' + n2);
+      left += n2;
+    }
+    assert.ok(left >= 2, '할 만큼 한 AI 는 일어난다: ' + left);
+  }
+  // 비운 자리: 넷 이상 앉아 있으면 1~3판 비워 두고, 그 뒤에 채운다
+  {
+    const r = fresh();
+    const i = r.seats.findIndex((x) => x && x.bot);
+    r.seats[i] = null; r.wait = { [i]: 2 };
+    R.maintain(r, ctx); assert.equal(r.seats[i], null, '1판째: 비어 있다');
+    R.maintain(r, ctx); assert.equal(r.seats[i], null, '2판째: 비어 있다');
+    R.maintain(r, ctx); assert.ok(r.seats[i] && r.seats[i].bot, '3판째: 새 AI 가 앉는다');
+  }
+  // 비운 자리에는 자리를 찾는 사람이 먼저 앉는다
+  {
+    const r = fresh();
+    const i = r.seats.findIndex((x) => x && x.bot);
+    r.seats[i] = null; r.wait = { [i]: 3 };
+    const j = R.join(r, { uid: 'p2', name: '친구', stack: r.maxBuy });
+    assert.ok(j && !j.queued && R.seatOf(r, 'p2') === i && !j.events.some((e) => e.t === 'leave'), '빈자리에 앉고, AI 를 내보내지 않는다');
+    assert.ok(!r.wait[i], '앉은 자리는 기다림이 풀린다');
+  }
+  // 세 명 이하로 줄면 기다리지 않고 바로 채운다
+  {
+    const r = fresh();
+    let cut = 0;
+    r.seats.forEach((x, k) => { if (x && x.bot && cut < 3) { r.seats[k] = null; r.wait = { ...(r.wait || {}), [k]: 3 }; cut++; } });
+    R.maintain(r, ctx);
+    assert.ok(r.seats.filter(Boolean).length >= 4, '판이 너무 작아지지 않게 채운다: ' + r.seats.filter(Boolean).length);
+  }
+  // 꽉 찬 테이블에 사람이 오면, 할 만큼 한 AI 가 비킨다
+  {
+    const r = fresh();
+    const bots = r.seats.map((x, k) => (x && x.bot ? k : -1)).filter((k) => k >= 0);
+    bots.forEach((k, t) => { r.seats[k].plan = 50; r.seats[k].sat = r.handNo - t * 5; });
+    const tired = bots[bots.length - 1];
+    const j = R.join(r, { uid: 'p3', name: '손님', stack: r.maxBuy });
+    assert.ok(j && j.events.some((e) => e.t === 'leave' && e.seat === tired) && R.seatOf(r, 'p3') === tired, '가장 오래 한 AI 자리에 앉는다');
+  }
+  ok('AI 가 하다가 일어나고 · 빈자리는 잠시 비워 두고 · 자리를 찾는 사람이 먼저 앉는다');
+}
 console.log(n + ' groups passed');

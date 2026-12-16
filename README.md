@@ -8,7 +8,7 @@
 | --- | --- |
 | `dist/demo/index.html` | 서버 없이 이 브라우저 안에서만 도는 연습판. 친구·선물은 예시 친구로 흐름만 보여 줘요. |
 | `dist/site/index.html` | Supabase(`holdem` 프로젝트)에 붙는 실제 판. 아이디·닉네임·비밀번호 가입, 매칭, 친구, 친구 방, 선물, 상점이 계정에 저장돼요. |
-| `dist/site/practice/index.html` | 사이트 첫 화면의 「가입 없이 해 보기」. 서버 없이 이 기기 안에서만 도는 연습판이에요. 설정에 「가입하고 기록 남기기」가 있어요. |
+| `dist/site/practice/index.html` | 사이트 첫 화면의 「가입 없이 한 판 해 보기」. 교환 화면 없이 브론즈 리그에 바로 앉아 AI 와 한 판을 하고, 판이 끝나면(또는 나가면) 로그인 화면으로 가요. 칩·기록은 이 기기에도 남기지 않아요. |
 
 두 파일 모두 한 파일짜리라 그대로 열거나 Vercel 같은 정적 호스팅에 올리면 돼요.
 
@@ -80,7 +80,7 @@ src/client    화면 (index.html + app/table/chips/anim/sound/avatars, net-local
 supabase/functions/holdem/index.ts   서버 함수 (계정, 매칭, 진행, 상점, 친구, 선물)
 supabase/migrations                  DB 표와 함수 (적용된 순서대로)
 tools         build.mjs (dist 만들기), pack-function.mjs (배포용 한 줄 파일), sim-bots.mjs (AI 가 얼마나 들어오고 접는지 재기)
-tools/art     세트 그림을 칠하는 파이썬 스크립트 (numpy · cairo · OpenCV): python3 tools/art/<세트>.py, 앞면은 python3 tools/art/fronts.py
+tools/art     세트 그림을 칠하는 파이썬 스크립트 (numpy · cairo · OpenCV): python3 tools/art/<세트>.py, 앞면은 python3 tools/art/fronts.py, 캐릭터 테두리를 가늘게 다듬기는 python3 tools/art/thinring.py
 test          core / server / sql 시험, 화면 캡처 스크립트, preview.py (세트 효과를 장면별로 찍는다: STILLS=1 python3 test/preview.py <세트> deal bet allin win fold frame back), fronts.py (세트별 앞면 모아 보기), layout.py (휴대폰 크기별 테이블 배치 · 겹침 검사 · 가장 붐비는 때)
 docs/DESIGN.md  디자인 값과 예외 규칙
 ```

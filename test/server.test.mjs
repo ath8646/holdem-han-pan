@@ -623,3 +623,39 @@ console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기�
   await call(king.tok, 'leave', { roomId: rr.roomId });
   console.log('  ok 랭킹·왕관: 관리자 빼고 · 1등이 받고 · 1등이 바뀌면 넘어간다');
 }
+
+// 자리를 찾는 사람은 같은 리그의 사람이 있는 테이블 가운데, AI 가 일어나 빈자리가 있는 테이블에 먼저 앉는다 (AI 를 내보내지 않고)
+{
+  const mk = async (name) => {
+    assert.equal((await call('anon', 'signup', { username: name, password: 'secret1' })).ok, true);
+    const id = db.profiles.find((p) => p.username === name).id;
+    return { id, tok: 'tok-' + id };
+  };
+  const host = await mk('seathost');
+  const a = await call(host.tok, 'match', { buyIn: 1000 });
+  assert.ok(a.roomId, JSON.stringify(a));
+  const full = db.rooms.find((x) => x.id === a.roomId);
+  // 같은 리그 · 같은 사람 수의 테이블을 하나 더 만든다: 하나는 꽉 찼고, 하나는 AI 가 일어나 한 자리가 비었다
+  const copy = JSON.parse(JSON.stringify(full));
+  copy.id = 'open-seat-room'; copy.state.id = copy.id;
+  const bi = copy.state.seats.findIndex((x) => x && x.bot);
+  copy.state.seats[bi] = null; copy.state.wait = { [bi]: 3 };
+  copy.state.seats.forEach((x) => { if (x && !x.bot) x.uid = 'ghost-host'; });
+  copy.state.driver = { id: 'other', at: Date.now() };
+  db.rooms.push(copy);
+  full.state.driver = { id: 'other', at: Date.now() }; // 이 시험 동안 판이 굴러가지 않게
+  const guest = await mk('seatguest');
+  const g = await call(guest.tok, 'match', { buyIn: 1000 });
+  assert.equal(g.roomId, 'open-seat-room', '빈자리가 있는 테이블에 앉는다: ' + g.roomId);
+  const st = db.rooms.find((x) => x.id === 'open-seat-room').state;
+  const bots0 = copy.state.seats.filter((x) => x && x.bot).length;
+  assert.equal(st.seats.filter((x) => x && x.bot).length, bots0, 'AI 를 내보내지 않는다');
+  if (!(st.seats[bi] && st.seats[bi].uid === guest.id)) { // 판 도중이면 기다렸다가 판 사이에 그 자리에 앉는다
+    assert.ok(st.queue.some((q) => q.uid === guest.id), '판이 끝나기를 기다린다');
+    const R = await import(root + 'src/core/room.js');
+    st.hand = null; R.maintain(st, { rng: Math.random, name: () => 'x', fill: false });
+  }
+  assert.equal(st.seats[bi] && st.seats[bi].uid, guest.id, 'AI 가 비운 그 자리에 앉는다');
+  assert.ok(!st.wait || !st.wait[bi], '앉은 자리는 기다림이 풀린다');
+  console.log('  ok 매칭: 사람 있는 테이블 중 AI 가 비운 자리부터');
+}

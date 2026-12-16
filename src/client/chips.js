@@ -56,7 +56,7 @@ export function compactBreak(amount) {
 }
 
 export class Pile {
-  // o: { layer, at(): {x,y} 바닥 칩의 중심, size(): 지름 px, colAt?(v): 고정 열 위치, rows, num(숫자 표시), z, one(금액 구분 없이 한 줄로 쌓기),
+  // o: { layer, at(): {x,y} 바닥 칩의 중심, size(): 지름 px, colAt?(v): 고정 열 위치, cap?(v): 그 열이 올라갈 수 있는 높이 px, rows, num(숫자 표시), z, one(금액 구분 없이 한 줄로 쌓기),
   //      ck: 이 더미에서 새로 만드는 칩의 스킨(세트 id), own: 들어오는 칩을 이 더미의 스킨으로 바꾼다(내 칩 더미) }
   constructor(o) { Object.assign(this, { rows: 10, gap: 0.14, num: false, z: 0, colAt: null, one: false, ck: 'classic', own: false }, o); this.chips = []; }
   total() { let s = 0; for (const c of this.chips) s += c.v; return s; }
@@ -64,7 +64,12 @@ export class Pile {
   slots() {
     const d = this.size(), rise = d * 0.17, s = d / BASE, out = new Map();
     if (this.colAt) {
-      for (const v of DENOMS) { const b = this.colAt(v); this.of(v).forEach((c, i) => out.set(c, { x: b.x, y: b.y - i * rise, z: this.z + i, s })); }
+      // cap(v): 이 열의 칩이 올라갈 수 있는 높이(px). 넘치면 칩 사이를 좁혀 그 안에 쌓는다 (높은 열이 「내 칩」 숫자를 가리지 않게)
+      for (const v of DENOMS) {
+        const b = this.colAt(v), cs = this.of(v), cap = this.cap ? Math.max(0, this.cap(v)) : Infinity;
+        const r = cs.length > 1 ? Math.min(rise, cap / (cs.length - 1)) : rise;
+        cs.forEach((c, i) => out.set(c, { x: b.x, y: b.y - i * r, z: this.z + i, s }));
+      }
       return out;
     }
     const a = this.at(), step = d * (1 + this.gap), cols = [];

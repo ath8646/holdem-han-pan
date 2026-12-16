@@ -1,4 +1,4 @@
-// 수정 해골 세트 (자수정 900, 5단계): 면을 깎은 투명 크리스털 해골 (tools/art/skull.py).
+// 수정 해골 세트 (자수정 900, 5단계): 면을 깎은 다면체 크리스털 해골 (tools/art/skull.py — 해골 모양은 예전 그림, 2026-12-16 사용자 요청).
 // 뒷면: 면을 따라 별빛이 반짝이고, 눈 속이 숨 쉬듯 빛나고, 무지갯빛이 훑는다. 테두리: 면을 깎은 수정 고리.
 // 나눠 줄 때 무지갯빛 잔상, 뒤집으면 별빛. 접으면 금이 번진 뒤 카드가 유리 조각으로 산산이 부서진다(모양이 바뀌는 접기).
 // 올인은 수정 기둥이 솟았다 부서지고, 이기면 큰 수정 해골이 나타나 빛을 쏘고 면을 따라 부서진다. 소리: 맑은 울림 위로 진짜 유리 깨지는 소리.
@@ -156,7 +156,7 @@ SETS[ID] = {
         g.globalAlpha = Math.min(1, u / 0.15);
         g.drawImage(SK.cv, a.x - W2 / 2, a.y - H2 / 2 - hgt * 0.05 * e, W2, H2);
         const eye = Math.min(1, Math.max(0, (u - 0.35) / 0.3));
-        if (eye > 0) { g.globalCompositeOperation = 'lighter'; for (const ex of [-0.11, 0.11]) { const x = a.x + ex * W2, y = a.y - H2 * 0.04 - hgt * 0.05 * e, gr = g.createRadialGradient(x, y, 0, x, y, W2 * 0.12); gr.addColorStop(0, 'rgba(255,240,255,' + eye + ')'); gr.addColorStop(1, 'rgba(180,120,255,0)'); g.fillStyle = gr; g.fillRect(x - W2 * 0.12, y - W2 * 0.12, W2 * 0.24, W2 * 0.24); } }
+        if (eye > 0) { g.globalCompositeOperation = 'lighter'; for (const ex of [-1 / 6, 1 / 6]) { const x = a.x + ex * W2, y = a.y + H2 * 0.056 - hgt * 0.05 * e, gr = g.createRadialGradient(x, y, 0, x, y, W2 * 0.12); gr.addColorStop(0, 'rgba(255,240,255,' + eye + ')'); gr.addColorStop(1, 'rgba(180,120,255,0)'); g.fillStyle = gr; g.fillRect(x - W2 * 0.12, y - W2 * 0.12, W2 * 0.24, W2 * 0.24); } }
       }, { z: 5 });
       later(boom - 40, () => {
         FX.flash(L, a.x, a.y, hgt * 0.5, '#F7EEFF', { life: 320 });
@@ -182,9 +182,10 @@ Snd.skin(ID, {
 kitCss(ID, (u) =>
   '.card.dk-skull{--cb:url("' + u(IMG.back) + '") center/100% 100% no-repeat #140B2E}'
   + '.card.dk-skull .cf.back::after{content:"";position:absolute;inset:-10% -70%;background:linear-gradient(105deg,transparent 40%,rgba(255,179,226,.26) 46%,rgba(210,176,255,.34) 50%,rgba(166,226,255,.26) 54%,transparent 60%);transform:translateX(-62%);animation:sheen 4.2s ease-in-out infinite;pointer-events:none}'
-  + '.card.dk-skull .ske{position:absolute;left:36%;top:37%;width:28%;height:13%;background:radial-gradient(closest-side at 26% 50%,rgba(220,180,255,.85),transparent),radial-gradient(closest-side at 74% 50%,rgba(220,180,255,.85),transparent);mix-blend-mode:screen;animation:skEye 2.4s ease-in-out infinite;pointer-events:none}'
+  + '.card.dk-skull .ske{position:absolute;left:31.5%;top:42.2%;width:37%;height:12%;background:radial-gradient(closest-side at 26% 50%,rgba(220,180,255,.55),transparent),radial-gradient(closest-side at 74% 50%,rgba(220,180,255,.55),transparent);mix-blend-mode:screen;animation:skEye 2.4s ease-in-out infinite;pointer-events:none}'
   + '.card.dk-skull .skt{position:absolute;width:7px;height:7px;margin:-3.5px;background:#fff;clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:skTw 2.2s ease-in-out infinite;opacity:0;pointer-events:none}'
-  + [[40.1, 40.4, 0], [58.1, 45.4, 0.5], [67.4, 56, 1.1], [33.9, 54.1, 1.5], [51.2, 34.9, 0.8], [62.4, 73.9, 1.8]].map(([x, y, d], i) => '.card.dk-skull .skt.t' + (i + 1) + '{left:' + x + '%;top:' + (y / 1.4).toFixed(1) + '%;animation-delay:-' + d + 's}').join('')
+  // 반짝임은 예전 다면체 해골의 꼭짓점 (tools/art/skull.py: 설계 좌표 → 카드 x = 50 + (x-50)·0.74, y = 64 + (y-49.2)·0.74)
+  + [[38.2, 40.9, 0], [61.8, 40.9, 0.5], [70.7, 61.6, 1.1], [30.8, 49.8, 1.5], [50, 57.2, 0.8], [36.7, 76.4, 1.8]].map(([x, y, d], i) => '.card.dk-skull .skt.t' + (i + 1) + '{left:' + x + '%;top:' + (y / 1.4).toFixed(1) + '%;animation-delay:-' + d + 's}').join('')
   + '@keyframes skEye{0%,100%{opacity:.35}50%{opacity:1}}@keyframes skTw{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:1;transform:scale(1.2) rotate(45deg)}}'
   + '.card.dk-skull .cf.back{box-shadow:0 0 0 1.5px var(--cbe),0 0 12px 2px rgba(166,107,255,.5)}.card.dk-skull .cf.front{box-shadow:0 0 0 1.5px var(--ce),0 0 9px 1px rgba(166,107,255,.4)}'
   + '.card.dk-skull.deck .back{box-shadow:0 0 0 1.5px var(--cbe),0 5px 0 0 var(--cbs),0 5px 0 1.5px var(--cbe),0 0 14px 2px rgba(166,107,255,.5)}'

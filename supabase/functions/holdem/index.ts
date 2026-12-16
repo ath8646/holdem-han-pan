@@ -475,9 +475,12 @@ async function match(user: any, b: any) {
       return out;
     }
     if (mode !== 'create') {
+      // 같은 리그의 사람이 있는 테이블부터, 그중 AI 가 일어나 비어 있는 자리가 있는 테이블부터 앉는다 (빈자리가 없으면 할 만큼 한 AI 가 비킨다)
       const cutoff = new Date(Date.now() - 3 * 60_000).toISOString();
-      const { data: rows } = await admin.from('rooms').select('id').is('code', null).eq('league', lg).lt('humans', R.RULES.size).gt('updated_at', cutoff).order('humans', { ascending: false }).limit(4);
-      for (const r of rows || []) { const out = await sitDown(r.id, who, wallet); if (out) return out; }
+      const { data: rows } = await admin.from('rooms').select('id,humans,state').is('code', null).eq('league', lg).lt('humans', R.RULES.size).gt('updated_at', cutoff).order('humans', { ascending: false }).limit(8);
+      const open = (r: any) => ((r.state && r.state.seats) || []).filter((x: any) => !x).length;
+      const list = (rows || []).sort((a: any, b: any) => (b.humans - a.humans) || (open(b) > 0 ? 1 : 0) - (open(a) > 0 ? 1 : 0));
+      for (const r of list) { const out = await sitDown(r.id, who, wallet); if (out) return out; }
     }
     for (let i = 0; i < 5; i++) {
       const id = crypto.randomUUID(), code = mode === 'create' ? newCode(E.cryptoRng()) : null;

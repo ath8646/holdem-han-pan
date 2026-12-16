@@ -49,9 +49,18 @@ export function join(room, who) {
   if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); return { events: [], queued: true }; }
   let seat = room.seats.findIndex((s) => !s);
   const ev = [];
-  if (seat < 0) { seat = room.seats.findIndex((s) => s && s.bot); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
+  if (seat < 0) { seat = readyBot(room); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
+  if (room.wait) delete room.wait[seat];
   return { events: ev.concat(sit(room, seat, who)), queued: false };
 }
+// 자리가 꽉 찬 테이블에 사람이 오면 비켜 줄 AI: 할 만큼 한(앉은 판 수 ÷ 하려던 판 수가 가장 큰) AI. 없으면 -1
+function readyBot(room) {
+  let best = -1, most = -1;
+  room.seats.forEach((s, i) => { if (!s || !s.bot) return; const r = (room.handNo - (s.sat ?? room.handNo)) / (s.plan || 50); if (r > most) { most = r; best = i; } });
+  return best;
+}
+// 표준 정규 분포 한 값 (rng 두 번)
+const gauss = (rng) => Math.sqrt(-2 * Math.log(Math.max(1e-9, rng()))) * Math.cos(2 * Math.PI * rng());
 
 // 왕관(랭킹 1등 전용 세트)을 1등에게 옮긴다: 판과 판 사이에 부른다. champ = 지금 1등의 uid (없으면 null).
 // 1등이 바뀌었으면 그 자리의 세트를 바꾸고 모두에게 알린다. 관리자는 고른 세트 그대로 둔다.
@@ -65,9 +74,16 @@ export function crownTo(room, champ) {
   return ev;
 }
 
-export function addBot(room, name, style, stack, skin, set, at) {
+// AI 를 앉힌다. 사람처럼 이만큼 하다가 일어날 생각(plan, 판 수)을 갖고 앉는다: 가운데 50판쯤, 짧으면 12판, 길면 160판.
+export function addBot(room, name, style, stack, skin, set, at, rng) {
   const seat = at != null && !room.seats[at] ? at : room.seats.findIndex((s) => !s);
-  return seat < 0 ? [] : sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
+  if (seat < 0) return [];
+  const ev = sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
+  const s = room.seats[seat];
+  s.plan = Math.max(12, Math.min(160, Math.round(50 * Math.exp(0.55 * gauss(rng || Math.random)))));
+  s.sat = room.handNo;
+  if (room.wait) delete room.wait[seat];
+  return ev;
 }
 // AI 의 세트: 높은 리그일수록 자주 끼고(브론즈 다섯에 하나 … 챌린저 열에 아홉), 그 리그에서 살 만한 세트만 낀다.
 // 그 리그에서 막 손이 닿기 시작한 비싼 세트는 드물다. w 는 상점 세트 순서(SHOP_DECKS: 종이학, 눈꽃, 체리, 반딧불, 번개, 톱니바퀴, 판화, 자개,
@@ -102,6 +118,9 @@ export function botSkin(league, rng) {
   return ok[1 + Math.floor(rng() * (ok.length - 1))].id;
 }
 
+// 비운 자리를 1~3판 비워 둔다 (그동안 자리를 찾는 사람이 앉을 수 있다)
+function vacate(room, i, rng) { room.wait = room.wait || {}; room.wait[i] = 1 + Math.floor(rng() * 3); }
+
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
 // ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지 }
 // credits: 자리에서 나간 사람에게 돌려줄 칩 { uid, amount, reason, game } — game 은 그 자리의 경기 기록
@@ -114,6 +133,7 @@ export function maintain(room, ctx) {
     if (s.leaving || s.away >= 2 || s.idle > 4) {
       credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
       room.seats[i] = null;
+      vacate(room, i, (ctx && ctx.rng) || Math.random);
       ev.push({ t: 'leave', seat: i }, { t: 'kick', only: s.uid, amount: s.stack });
     }
   });
@@ -121,41 +141,48 @@ export function maintain(room, ctx) {
     const who = room.queue.shift();
     let seat = room.seats.findIndex((s) => !s);
     if (seat < 0) {
-      seat = room.seats.findIndex((s) => s && s.bot);
+      seat = readyBot(room);
       if (seat < 0) { credits.push({ uid: who.uid, amount: who.stack, reason: 'full' }); ev.push({ t: 'kick', only: who.uid, amount: who.stack }); continue; }
       ev.push({ t: 'leave', seat });
     }
+    if (room.wait) delete room.wait[seat];
     ev.push(...sit(room, seat, who));
   }
   const nHumans = room.seats.filter((s) => s && !s.bot).length;
   if (!nHumans) return { events: ev, credits, dead: true };
   // AI 도 사람처럼 오가고 칩을 다시 산다 (칩을 몰래 깎거나 채우지 않는다):
-  // 칩이 바닥나면 대개 다시 사고 가끔 일어나며, 많이 딴 AI 는 머지않아 일어난다. 그 밖에도 가끔 자리를 뜬다.
-  // 방금 비운 자리는 이번에는 채우지 않는다 (한 판쯤 비었다가 새 사람이 앉는다).
-  const rng = (ctx && ctx.rng) || Math.random, gone = new Set();
+  //  · 칩이 바닥나면 대개 다시 사고 가끔 일어난다 · 많이 딴 AI 는 머지않아 일어난다
+  //  · 앉을 때 정한 만큼(plan) 하면 일어난다 · 아주 가끔 갑자기 일어난다 — 스스로 일어나는 건 한 판에 한 명까지, 세 명 이하인 테이블에서는 남는다
+  // 비운 자리는 1~3판 비워 둔다: 그동안 자리를 찾는 사람이 앉을 수 있다 (2026-12-16 사용자: "AI 들도 도중에 사람처럼 나가고, 나간 테이블에는 매칭 찾는 사람도 들어오게")
+  const rng = (ctx && ctx.rng) || Math.random, seated = () => room.seats.filter(Boolean).length;
+  let quit = 0;
   room.seats.forEach((s, i) => {
     if (!s || !s.bot) return;
-    const big = s.stack / room.botBuy;
-    let go = rng() < 0.025;
+    if (s.sat == null) s.sat = room.handNo; // 이 규칙 전에 앉은 AI
+    const big = s.stack / room.botBuy, played = room.handNo - s.sat;
+    let go = false;
     if (s.stack < room.bb * 10) {
-      if (rng() < 0.7) { s.stack = room.botBuy; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); go = false; } else go = true;
+      if (rng() < 0.65) { s.stack = room.botBuy; ev.push({ t: 'rebuy', seat: i, stack: s.stack }); } else go = true;
     } else if (big > 4 || (big > 2.5 && rng() < 0.3)) go = true;
+    else if (!quit && seated() > 3 && ((played >= (s.plan || 50) && rng() < 0.5) || rng() < 0.008)) { go = true; quit++; }
     if (!go) return;
     room.recent = [...(room.recent || []), s.name].slice(-12); // 나간 이름은 한동안 다시 쓰지 않는다
-    room.seats[i] = null; gone.add(i);
+    room.seats[i] = null;
+    vacate(room, i, rng);
     ev.push({ t: 'leave', seat: i });
   });
   if (ctx && ctx.fill !== false) {
     const w = leagueAt(room.league).bot.w, step = room.unit * 5;
-    // 사람 말고 앉은 사람이 하나도 없게 되면 그 자리도 바로 채운다 (혼자서는 판이 돌지 않는다)
-    const keep = room.seats.filter(Boolean).length >= 2 ? gone : new Set();
     for (let i = 0; i < room.seats.length; i++) {
-      if (room.seats[i] || keep.has(i)) continue;
+      if (room.seats[i]) continue;
+      // 비워 둔 자리는 기다린다 (세 명 이하로 줄면 바로 채운다: 판이 너무 작아지지 않게)
+      const wt = (room.wait && room.wait[i]) || 0;
+      if (wt > 0 && seated() > 3) { room.wait[i] = wt - 1; continue; }
       // 성향은 리그의 비중대로 뽑는다 (낮은 리그일수록 잘 따라오고 잘 지는 성향이 많다)
       let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
       while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
       const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
-      ev.push(...addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i));
+      ev.push(...addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i, ctx.rng));
     }
   }
   for (const e of ev) if (e.t === 'you') e.view = view(room, e.seat);

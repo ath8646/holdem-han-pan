@@ -54,3 +54,8 @@
 - `Snd.skin(세트)`: deal · land · flip · fold · win (+ 효과 안의 `Snd.at`). 악기: tone · hiss · chime · ping · shatter · shimmer · rumble · whoosh · voice · brass · click · crackle …
 - `kitCss`: 뒷면 겹 · 테두리(`.avf[data-set=세트]`, 그림 고리 `ring.webp` 를 `::before` 에 inset −27%) CSS.
 - 예전 코드(decks.js · sets.js · sound.js · shop-look.js · index.html 의 그 세트 부분)는 바꿀 때마다 지웠다.
+
+## 2026-12-16 다듬기
+- 캐릭터 테두리: 각 세트 그림(`<세트>.py ring`)을 만든 뒤 `python3 tools/art/thinring.py [세트 ...]` 로 가늘게 다듬는다 (월광 제외). 고리 밖 장식은 `kits/frames.js` 가 숨긴다.
+- 수정 해골: `tools/art/skull.py` 의 `old_skull_img` (예전 다면체 해골). 판화: `tools/art/engrave.py` (은 메달 `medal.webp`, 붉은 인장 없음). 자개: `tools/art/najeon.py` (예전 여덟 잎 꽃을 맑은 자개로).
+
