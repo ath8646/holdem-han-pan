@@ -783,6 +783,35 @@ const deckFor = (pops) => C(pops).reverse();
     c.now += 120000; R.maintain(r, c);
     assert.equal(botsIn(r), 0, '정한 인원이 사람으로 찼으니 AI 는 더 오지 않는다');
   }
-  ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 사람이 오면 다음 AI 는 한 간격 뒤 · 인원이 넘치면 AI 가 비킨다 · 비공개 방은 AI 없이 둘부터`);
+  // 게임 시작인데 같은 리그에 사람이 있는 방이 없다: AI 넷이나 다섯이 이미 치고 있는 공개 방(busy)을 열고, 사람은 빈자리에 앉아 이번 판은 지켜본다
+  let streets = new Set(), sizes = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const rng = E.rng32(seed * 7 + 1);
+    r = R.createRoom('b' + seed, { league: seed % 3, code: 'ABCDEL', kind: 'open' });
+    R.busy(r, { rng, name: () => 'ai' + Math.floor(rng() * 1e6), now: 0 });
+    const n = botsIn(r);
+    assert.ok(n === 4 || n === 5, 'AI 넷이나 다섯: ' + n); sizes.add(n);
+    assert.equal(r.cap, n + 1, '정한 인원은 AI + 나');
+    assert.ok(R.active(r), '이미 판이 돌고 있다');
+    assert.ok(r.handNo >= 7, '한동안 친 테이블처럼 판 번호가 이어진다: ' + r.handNo);
+    streets.add(r.hand.street);
+    assert.ok(r.seats.every((x) => !x || x.stack >= r.bb * 10 || r.hand.players[r.seats.indexOf(x)].inHand), '칩이 있는 AI');
+    const j = R.sitIn(r, who('me'));
+    assert.ok(j && j.seat >= 0, '빈자리에 바로 앉는다');
+    const v = R.view(r, j.seat);
+    assert.equal(v.you, j.seat); assert.equal(v.hand.mine, null, '이번 판에는 패가 없다');
+    assert.equal(v.seats[j.seat].inHand, false);
+    assert.ok(!JSON.stringify(v).includes('"bot"') && !JSON.stringify(v).includes('"plan"'), '보이는 정보에 AI 표시가 없다');
+    // 이번 판을 AI 끼리 끝내면, 다음 판에는 나도 패를 받는다
+    for (let k = 0; k < 200 && R.active(r); k++) { const t = r.hand.toAct; assert.notEqual(t, j.seat, '이번 판에는 내 차례가 오지 않는다'); R.action(r, t, R.botAction(r, t, rng)); }
+    assert.ok(!R.active(r));
+    assert.equal(r.seats[j.seat].stack, 2000, '지켜본 판에서는 내 칩이 그대로');
+    R.maintain(r, { rng, name: () => 'ai', now: 1000 });
+    R.begin(r, rng);
+    assert.ok(R.active(r) && r.hand.players[j.seat].inHand, '다음 판부터 함께한다');
+  }
+  assert.deepEqual([...sizes].sort(), [4, 5]);
+  assert.ok(streets.has(0) && streets.has(1), '판 하나를 몇 수 진행해 둔다 (프리플랍 · 플랍): ' + [...streets]);
+  ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 사람이 오면 다음 AI 는 한 간격 뒤 · 인원이 넘치면 AI 가 비킨다 · 사람이 없는 리그의 게임 시작은 AI 넷·다섯이 치고 있는 방에 앉아 이번 판은 지켜보고 다음 판부터 · 비공개 방은 AI 없이 둘부터`);
 }
 console.log(n + ' groups passed');

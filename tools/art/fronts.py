@@ -873,7 +873,8 @@ def flame_shape(g, x, y, h, w, lean):
     g.close_path()
 
 def phoenix_front(ember_out=True):
-    """불사조 (1,200): 불에 그을려 가장자리가 울퉁불퉁한 따뜻한 종이(타는 테가 빛난다), 오른쪽 위 불꽃 깃털, 왼쪽 아래 타오르는 불길 (불씨가 숨 쉬듯 빛나는 건 CSS).
+    """불사조 (1,200): 불에 그을려 가장자리가 울퉁불퉁한 따뜻한 종이(타는 테가 빛난다), 오른쪽 위 불꽃 깃털 (불씨 테가 숨 쉬듯 빛나는 건 CSS).
+    2026-12-16 사용자: "카드 왼쪽 하단에 불씨(앞면) 저거 없애 줘" → 왼쪽 아래 불길을 뺐다.
     2026-12-16 사용자: "테두리에 검은색 있는 거 제거해 줘. 종이 질감이 더 맛있다" → "종이에서 테두리 검은색 부분은 없애고 종이 울퉁불퉁한 건 유지하라고":
     울퉁불퉁하게 탄 종이 가장자리와 빛나는 불씨 테는 그대로 두고, 그 바깥의 검게 탄 부분은 비워(투명) 테이블이 비친다 — 카드가 탄 종이 한 장처럼 보인다"""
     base = col('#FFF2D8')
@@ -946,17 +947,9 @@ def phoenix_front(ember_out=True):
     img[..., :3] *= (1 - shadow_of(fe, 0.5, 0.9, 0.9, 0.25))[..., None]
     add(img, gl, 0.7)
     over(img, fe)
-    # 불길 (왼쪽 아래, 그을린 모서리에서)
-    lp = Pen(W, H); g = lp.g
-    for (x, y, h_, w_, ln) in [(8, 140, 26, 4.4, 3), (17, 141, 18, 3.4, -2), (25, 141, 12, 2.6, 2), (4, 128, 14, 2.4, 4), (33, 141, 8, 2.0, -1)]:
-        flame_shape(g, x, y, h_, w_, ln)
-        g.set_source(lin(g, x * K, y * K, (x + ln) * K, (y - h_) * K, [(0, '#FFE07A'), (0.35, '#FF8A1F'), (0.75, '#E2321A'), (1, (0.88, 0.2, 0.1, 0))])); g.fill()
-    fl = lp.array()
-    gl2 = glow(fl, 3 * K, 1.4); gl2[..., :3] = col('#FF6A1A') * gl2[..., 3:4]
-    add(img, gl2, 0.5); over(img, fl)
     add(img, emb, 0.9)
-    if ember_out:  # 불씨 테 + 불길의 빛만 (CSS 가 숨 쉬듯 밝혔다 줄인다)
-        eo = blank(W, H); add(eo, emb, 1.2); add(eo, gl2, 0.8); add(eo, gl, 0.4)
+    if ember_out:  # 불씨 테 + 깃털의 빛만 (CSS 가 숨 쉬듯 밝혔다 줄인다)
+        eo = blank(W, H); add(eo, emb, 1.2); add(eo, gl, 0.4)
         eo[..., 3] = np.clip(eo[..., :3].max(-1), 0, 1); eo[..., :3] = np.clip(eo[..., :3], 0, 1)
         save(eo, 'phoenix/fember.webp', size=(PX // 2, int(PX * 1.4) // 2), q=72)
     return finish(img, 'phoenix', '#2A0E05', '#E2321A', under=base)

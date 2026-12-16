@@ -156,6 +156,42 @@ function arrivals(room, ctx, ev, left) {
   room.arrive = now + arriveGap(rng);
 }
 
+// 게임 시작인데 같은 리그에 사람이 앉은 방이 하나도 없을 때 여는 방: AI 넷이나 다섯이 이미 치고 있는 공개 방
+// (2026-12-16 사용자: "그 리그 사람이 없을 경우는 플레이어가 들어갔을 때 AI 4명, 5명끼리 게임 진행 상태에서 참여되도록 (동접자 많아 보이도록)").
+// 한동안 친 테이블처럼 판 번호를 이어 가고 칩도 저마다 다르게 두고, 판 하나를 몇 수 진행해 둔다(몇 수 만에 끝났으면 새 판).
+// 사람은 그다음 sitIn 으로 빈자리에 앉아 이번 판은 지켜보고 다음 판부터 한다. 정한 인원(cap)은 AI 수 + 1: 다른 사람이 들어오면 AI 가 자리를 내준다.
+export function busy(room, ctx) {
+  const rng = ctx.rng || Math.random, now = ctx.now ?? Date.now();
+  const n = Math.min(room.size - 1, 4 + Math.floor(rng() * 2));
+  const order = room.seats.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  room.handNo = 6 + Math.floor(rng() * 40);
+  const step = room.unit * 5;
+  for (const i of order.slice(0, n)) {
+    newBot(room, ctx, i);
+    const s = room.seats[i];
+    s.stack = Math.max(room.bb * 20, Math.round((room.botBuy * (0.55 + 1.1 * rng())) / step) * step);
+    s.sat = room.handNo - Math.floor(rng() * 8);
+  }
+  room.cap = n + 1;
+  room.arrive = now + arriveGap(rng);
+  room.button = order[Math.floor(rng() * n)];
+  begin(room, rng);
+  for (let k = Math.floor(rng() * 6); k > 0 && active(room); k--) {
+    const seat = room.hand.toAct;
+    action(room, seat, botAction(room, seat, rng));
+  }
+  if (!active(room)) { room.hand = null; begin(room, rng); }
+}
+// 판 도중에도 빈자리에 바로 앉힌다 (이번 판에는 끼지 않고 지켜보다가 다음 판부터): AI 가 치고 있는 방(busy)에 처음 들어올 때
+export function sitIn(room, who) {
+  if (seatOf(room, who.uid) >= 0) return null;
+  const seat = room.seats.findIndex((s) => !s);
+  if (seat < 0) return null;
+  if (room.wait) delete room.wait[seat];
+  return { events: sit(room, seat, who), seat };
+}
+
 // 판과 판 사이의 정리: 나간 사람 정산, 기다리던 사람 앉히기, AI 칩 보충, 빈자리 AI 채우기.
 // ctx: { rng, name() → 새 AI 이름, fill: 빈자리를 AI 로 채울지(게임 시작 테이블), now: 지금 시각 ms(공개 방에 AI 가 오는 때, 없으면 Date.now()) }
 // credits: 자리에서 나간 사람에게 돌려줄 칩 { uid, amount, reason, game } — game 은 그 자리의 경기 기록

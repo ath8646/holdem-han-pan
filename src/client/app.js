@@ -953,9 +953,9 @@ async function enter(target) {
       hideX();
       if (r.view) {
         TB.push([{ t: 'sync', view: r.view }]);
-        // 게임 시작인데 들어갈 방이 없어 새 공개 방이 열렸으면(나 혼자) 그렇다고 알린다
-        const fresh = !target && r.code && r.view.seats.filter(Boolean).length === 1;
-        TB.say(target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : fresh ? ['새 방을 열었어요. 사람이 하나둘 들어와요', '새 방을 열었어요'] : '자리에 앉았어요');
+        // 판 도중에 앉았으면(이번 판에 패가 없다) 이번 판은 지켜보고 다음 판부터 한다
+        const watch = r.view.hand && !r.view.hand.mine;
+        TB.say(target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : watch ? ['이번 판은 지켜보고 다음 판부터 함께해요', '다음 판부터 함께해요'] : '자리에 앉았어요');
       } else TB.say('다음 판부터 함께해요');
       conn.ready();
       break;

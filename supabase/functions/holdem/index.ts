@@ -487,14 +487,20 @@ async function match(user: any, b: any) {
       const list = [...(opened.data || []), ...(auto.data || [])].sort((a: any, b: any) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (b.humans - a.humans) || (free(b) > 0 ? 1 : 0) - (free(a) > 0 ? 1 : 0));
       for (const r of list) { const out = await sitDown(r.id, who, wallet); if (out) return out; }
     }
-    // 새 방: 방 만들기면 고른 대로(공개 · 비공개), 게임 시작인데 들어갈 방이 없으면 방 만들기의 공개 방처럼 연다
-    // (2026-12-16 사용자: "게임 시작으로 시작한 게임도 방 만들기랑 비슷하게 · 아예 지금 방이 없으면 방 새로 만들어지는 식") — 처음엔 혼자, AI 가 사람 빈도로 온다
+    // 새 방: 방 만들기면 고른 대로(공개 · 비공개) — 처음엔 혼자, 공개 방은 AI 가 사람 빈도로 온다.
+    // 게임 시작인데 들어갈 방이 없으면(그 리그에 사람이 앉은 방이 없다) AI 넷이나 다섯이 이미 치고 있는 공개 방을 열고 빈자리에 앉는다: 이번 판은 지켜보고 다음 판부터
+    // (2026-12-16 사용자: "게임 시작으로 시작한 게임도 방 만들기랑 비슷하게", "그 리그 사람이 없을 경우는 AI 4명, 5명끼리 게임 진행 상태에서 참여되도록 (동접자 많아 보이도록)")
     const open = mode === 'create' ? b.open === true : true;
     for (let i = 0; i < 5; i++) {
       const id = crypto.randomUUID(), code = newCode(E.cryptoRng());
       const room = R.createRoom(id, { league: lg, code, kind: open ? 'open' : 'private' });
-      R.join(room, who);
-      R.maintain(room, { rng: Math.random, name: botName }); // 공개 방은 첫 AI 가 올 때를 정한다 (비공개 방은 AI 가 오지 않는다)
+      if (mode === 'create') {
+        R.join(room, who);
+        R.maintain(room, { rng: Math.random, name: botName }); // 공개 방은 첫 AI 가 올 때를 정한다 (비공개 방은 AI 가 오지 않는다)
+      } else {
+        R.busy(room, { rng: Math.random, name: botName });
+        R.sitIn(room, who);
+      }
       const { error } = await admin.from('rooms').insert({ id, state: room, version: 0, humans: 1, code, league: lg, open });
       if (error) { if (String(error.code) === '23505') continue; throw error; } // 코드가 겹치면 다시 뽑는다
       await admin.from('room_members').insert({ room_id: id, user_id: user.id });
