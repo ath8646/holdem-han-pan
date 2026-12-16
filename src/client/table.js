@@ -35,7 +35,7 @@ const LAY = {
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', skin: 'potato', deck: 'classic', timed: false,
-  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, bonus: 0,
+  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, bonus: 0,
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
   // 판이 끝나 팟을 하나씩 나눠 줄 때 가운데 팟 글자에 보일 것, 사이드 팟이 생겼다고 알린 팟 수
   paid: [], paidOk: false, pots: null, potShow: null, potsSaid: 1,
@@ -318,7 +318,7 @@ const fxc = (o) => ({ layer: el.Lfx, ...o });
 // 세트를 바꾼다: 내 패와 테이블 가운데 카드, 내 칩 (다른 사람의 패는 그대로)
 export function setDeck(id) {
   T.deck = id || 'classic';
-  for (const c of el.Lcards.children) if (c.dataset.mine) D.redress(c, T.deck);
+  for (const c of [...el.Lcards.children, ...el.Lrail.querySelectorAll('.lifted')]) if (c.dataset.mine) D.redress(c, T.deck);
   C.setSkin(P.stack[0], T.deck); C.setSkin(P.bet[0], T.deck);
   frame(0, T.deck);
   labelChips();
@@ -356,12 +356,18 @@ const G = { id: null, x0: 0, y0: 0, dx: 0, dy: 0, trail: [], on: false, over: fa
 const rubber = (d, m) => Math.sign(d) * m * (1 - Math.exp(-Math.abs(d) / m)); // 끌수록 덜 끌린다 (최대 m)
 const throwFar = () => 84 * T.k; // 이만큼 올린 채 놓으면 던진다
 const myLive = () => { const hs = T.hole[T.me], s = T.seats[T.me]; return hs && hs.length === 2 && s && !s.folded && G.hand !== T.handNo ? hs : null; };
+// 끄는 동안 내 카드를 맨 위 층(Lrail)으로 올린다: 테이블 가운데 카드와 팟 칩 위로 지나가야 한다.
+// 카드 층(Lcards) 안에서는 판 도중에 다시 그린 내 카드가 바닥 카드보다 아래에 있어 그 뒤로 숨었다 (2026-12-16 사용자: "끌어서 놓을 때 깔려 있는 카드보다 레이어 차이 때문에 뒤에 생겨").
+// 제자리로 돌아오면 카드 층으로 내린다. 던지면 바로 카드 층으로 내려 세트의 접기 효과가 원래대로 카드 위에 그려진다.
+function liftMine(hs) { hs.forEach((c, j) => { if (c.gone || c.el.parentNode === el.Lrail) return; c.el.classList.add('lifted'); c.el.style.zIndex = 50 + j; el.Lrail.appendChild(c.el); }); }
+function lowerMine(hs) { hs.forEach((c, j) => { if (c.el.parentNode !== el.Lrail) return; c.el.classList.remove('lifted'); c.el.style.zIndex = 30 + j; el.Lcards.appendChild(c.el); }); }
 function gripStart(e) {
   if (G.id !== null || (e.pointerType === 'mouse' && e.button !== 0) || !myLive()) return; // 손가락 하나만
   G.id = e.pointerId; G.x0 = e.clientX; G.y0 = e.clientY; G.dx = 0; G.dy = 0; G.over = false;
   G.trail = [[e.timeStamp, e.clientY]];
   G.on = !!(T.canThrow && T.canThrow());
   e.currentTarget.setPointerCapture(e.pointerId);
+  liftMine(myLive());
   Snd.buzz(6);
   gripMove(e);
 }
@@ -394,8 +400,8 @@ function gripEnd(e, lost) {
   const hs = T.hole[T.me];
   if (!hs) return;
   // 접기를 먼저 보낸다: 세트마다 다른 접기 효과에서 무엇이 잘못돼도 접기는 꼭 된다
-  if (thrown) { G.hand = T.handNo; if (T.onThrow) T.onThrow(); try { muckMine(); } catch (err) { console.error(err); } Snd.buzz(14); return; }
-  hs.forEach((c, j) => { if (!c.gone) A.to(c.el, holePos(T.me, j), A.BOUNCY); });
+  if (thrown) { G.hand = T.handNo; if (T.onThrow) T.onThrow(); lowerMine(hs); try { muckMine(); } catch (err) { console.error(err); } Snd.buzz(14); return; }
+  Promise.all(hs.map((c, j) => (c.gone ? null : A.to(c.el, holePos(T.me, j), A.BOUNCY)))).then(() => { if (G.id === null) lowerMine(hs); });
   if (!G.on && G.dy < -10 * T.k && myLive()) say('내 차례가 오면 카드를 던져서 접을 수 있어요');
 }
 // 내 패를 버린다 (던졌을 때도, 폴드 버튼을 눌렀을 때도). 내 세트대로 접힌다: 기본은 덱 쪽으로 날아가며 엎어지고,
@@ -420,7 +426,11 @@ function showDeck(on) {
 
 // 테이블 위의 한 줄. 화면 폭에 안 들어가면 글자를 조금 줄이고(4분의 3까지), 그래도 넘치면 준비해 둔 짧은 문장으로 바꾼다.
 // 끝이 잘린 채(…)로 두지 않는다 (사용자가 본 문제: "버스정류장 님이 원페어로 370 …"). text 는 문장 하나 또는 [긴 문장, 짧은 문장 …]
-export function say(text) {
+// 매칭 대기 화면(mmode)이 테이블을 가리는 동안에는 테이블의 문장을 미뤄 둔다: 위 문장은 「매칭 대기 중이에요」로 남는다 (force 면 그대로 쓴다)
+let held = null;
+export function heldSay() { const t = held; held = null; return t; } // 미뤄 둔 문장을 꺼낸다 (매칭 화면을 걷을 때)
+export function say(text, force) {
+  if (!force && el.table.classList.contains('mmode')) { held = text; return; }
   const list = (Array.isArray(text) ? text : [text]).filter(Boolean), node = el.say, key = list.join('\n');
   if (node.dataset.k === key) return;
   node.dataset.k = key;
@@ -1040,7 +1050,7 @@ const H = {
     await W(120);
   },
   async you(e) { if (e.view) applyView(e.view); },
-  async sync(e) { applyView(e.view); },
+  async sync(e) { applyView(e.view); if (T.onSync) T.onSync(e.view); }, // 줄을 섰다가 자리에 앉으면 app.js 가 매칭 화면을 걷는다
   async kick(e) { if (T.onKick) T.onKick(e); },
   async gold(e) { if (T.onGold) T.onGold(e); },
 };
@@ -1072,7 +1082,7 @@ function wipe() {
   scene++;
   for (const p of piles()) C.clear(p);
   for (const c of [...el.Lstage.querySelectorAll('.chip')]) { A.drop(c); c.remove(); } // 날아가던 칩
-  for (const c of [...el.Lcards.children, ...el.Lfx.children]) { A.drop(c); c.remove(); }
+  for (const c of [...el.Lcards.children, ...el.Lfx.children, ...el.Lrail.querySelectorAll('.lifted')]) { A.drop(c); c.remove(); } // 끌던 내 카드도
   deck = null;
   for (const f of el.Lrail.querySelectorAll('.floater')) { A.drop(f); f.remove(); }
   T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.kind = 'auto'; T.bonus = 0;
@@ -1125,7 +1135,7 @@ export function applyView(view) {
       if (shown) T.shown.add(seat);
       T.hole[seat] = [0, 1].map((j) => {
         const fc = mine ? h.mine[j] : shown ? shown.cards[j] : null;
-        const card = mkCard(fc, 10 + j, seat);
+        const card = mkCard(fc, (seat === T.me ? 30 : 10) + j, seat); // 내 패는 처음 나눠 줄 때처럼 바닥 카드(20~)보다 위
         A.set(card.el, { ...holePos(seat, j, !!shown && seat !== T.me), ry: fc != null ? 180 : 0, o: 1 });
         return card;
       });

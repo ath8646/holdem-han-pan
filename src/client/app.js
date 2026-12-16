@@ -885,6 +885,7 @@ async function toHome(msg) {
   TB.reset();
   await bloom(false);
   if (xs) dropX();
+  matchEnd(false);
   S.screen = 'home'; S.busy = false;
   renderHome(msg || '');
 }
@@ -964,6 +965,59 @@ async function trialDone(now) {
   location.href = new URL('../#trial', location.href).href;
 }
 
+/* ───────── 매칭 대기 ───────── */
+// 2026-12-16 사용자: 사람 하나와 AI 다섯이 치는 테이블에 들어가면 「이번 판이 끝나면 앉아요」와 나 혼자인 빈 테이블이 떠서 AI 라는 게 티 난다
+// → 매칭 잡을 때 매칭 대기 화면. 게임 시작은 칩을 고른 뒤부터 자리가 잡힐 때까지 이 화면으로 기다린다.
+// 판 도중이라 줄을 섰으면 판이 끝나 자리에 앉을 때까지 이어지고(테이블은 앉은 뒤에 보인다), 바로 앉으면 잠깐 보였다가 테이블로 바뀐다.
+// 코드 · 친구로 들어간 방이 꽉 차 줄을 섰을 때도 같은 화면으로 기다린다 (「자리가 나길 기다리고 있어요」).
+const M = { on: false, t0: 0, timer: 0, ask: false, stop: false, queued: false, done: '', bye: '', closing: false };
+function matchOn(title, stopText, done, bye) {
+  const m = $('#match');
+  if (!M.on) { M.t0 = Date.now(); M.stop = false; }
+  M.on = true; M.queued = false; M.done = done; M.bye = bye || '매칭을 취소했어요';
+  $('#mStop').textContent = stopText; $('#mStop').disabled = false;
+  m.style.top = el.stage.offsetTop + 'px';
+  el.table.classList.add('mmode');
+  show(m, true);
+  requestAnimationFrame(() => { if (M.on) m.classList.add('on'); });
+  TB.say(title, true);
+  tickMatch();
+  clearInterval(M.timer); M.timer = setInterval(tickMatch, 1000);
+}
+function tickMatch() {
+  const s = Math.max(0, Math.floor((Date.now() - M.t0) / 1000));
+  $('#mTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+// 자리를 잡았다: 매칭 화면을 걷고 테이블을 보인다. 너무 빨리 잡혀도 매칭 화면이 번쩍 지나가지 않게 조금은 보여 준다.
+async function matchOff(say) {
+  if (!M.on || M.closing) return;
+  M.closing = true;
+  const rest = 900 - (Date.now() - M.t0);
+  if (rest > 0) await A.wait(rest);
+  M.closing = false;
+  if (!M.on) return; // 그사이 취소했다
+  matchEnd(true);
+  // 「매칭됐어요」를 보인다. 다만 이미 내 차례면 테이블이 미뤄 둔 물음(「체크할까요, 걸까요?」)을 보인다
+  const g = TB.heldSay();
+  TB.say(K.on && g ? g : say || g || '');
+}
+// 매칭 화면을 치운다. soft 면 테이블이 서서히 나타나고, 아니면(홈으로 가는 길 · 오류) 바로 치운다.
+function matchEnd(soft) {
+  if (!M.on) return;
+  M.on = false; M.queued = false; M.ask = false; clearInterval(M.timer);
+  const m = $('#match');
+  m.classList.remove('on');
+  el.table.classList.remove('mmode');
+  if (soft) setTimeout(() => { if (!M.on) show(m, false); }, 200); else { show(m, false); TB.heldSay(); }
+}
+// 매칭 취소. 서버에 묻는 중이면 답이 온 뒤에 일어난다 (답이 오기 전에 화면만 나가면 잡힌 자리가 그대로 남는다)
+function matchStop() {
+  if (!M.on || M.stop) return;
+  Snd.tap();
+  if (M.ask) { M.stop = true; $('#mStop').disabled = true; $('#mStop').textContent = '취소하고 있어요'; return; }
+  leave(M.bye);
+}
+
 async function enter(target) {
   Snd.unlock();
   // 서버에서 내 정보를 받기 전: 점만 있는 시작 화면이면 누르지 않은 셈 치고, 남겨 둔 정보로 그린 홈이면 받을 때까지 기다렸다가 들어간다
@@ -989,23 +1043,33 @@ async function enter(target) {
   let pick = null;
   await bloom(true, () => { pick = openX(true, !target ? '' : target.create ? (target.open ? '공개 방에 가져갈 칩을 골라요' : '비공개 방에 가져갈 칩을 골라요') : target.code ? '방에 가져갈 칩을 골라요' : '친구 방에 가져갈 칩을 골라요', true); });
   S.screen = 'table';
+  const matching = !target; // 게임 시작: 칩을 고르면 자리가 잡힐 때까지 매칭 대기 화면
   let amount = await pick;
   for (;;) {
     if (amount == null) { if (S.screen === 'table' && !S.leaving) await toHome(); return; }
     X.wait = true; renderX();
-    TB.say(X.waitText);
+    if (matching) matchOn('매칭 대기 중이에요', '매칭 취소하기', '매칭됐어요', '매칭을 취소했어요'); else TB.say(X.waitText);
+    M.ask = M.on;
     try {
       const r = await conn.match(amount, { ...(target || {}), league: lg });
+      M.ask = false;
       hideX();
+      if (M.stop) { leave('매칭을 취소했어요'); return; } // 기다리는 동안 취소를 눌렀다: 잡힌 자리(줄)에서 바로 일어난다
       if (r.view) {
         TB.push([{ t: 'sync', view: r.view }]);
         // 판 도중에 앉았으면(이번 판에 패가 없다) 이번 판은 지켜보고 다음 판부터 한다
         const watch = r.view.hand && !r.view.hand.mine;
-        TB.say(target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : watch ? ['이번 판은 지켜보고 다음 판부터 함께해요', '다음 판부터 함께해요'] : '자리에 앉았어요');
-      } else TB.say(['자리가 꽉 차 있어요. 이번 판이 끝나면 앉아요', '이번 판이 끝나면 앉아요']); // 빈자리가 없어 줄을 섰다 (빈자리가 있으면 바로 앉아 지켜본다)
+        const said = target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : watch ? ['이번 판은 지켜보고 다음 판부터 함께해요', '다음 판부터 함께해요'] : matching ? '매칭됐어요' : '자리에 앉았어요';
+        if (M.on) matchOff(said); else TB.say(said);
+      } else if (M.on) M.queued = true; // 판 도중이고 빈자리가 없어 줄을 섰다: 판이 끝나 자리에 앉을 때까지 매칭 화면이 이어진다
+      else { matchOn('자리가 나길 기다리고 있어요', '그만 기다리기', '자리에 앉았어요', '기다리지 않고 돌아왔어요'); M.queued = true; } // 코드 · 친구로 들어간 방이 꽉 찼다
       conn.ready();
       break;
     } catch (e) {
+      M.ask = false;
+      const stop = M.stop;
+      matchEnd(false);
+      if (stop) { await toHome('매칭을 취소했어요'); return; }
       if (['no_room', 'room_full', 'not_friend', 'demo_code', 'league_locked'].includes(e.code)) { await toHome(errText(e)); return; }
       amount = await rearmX(errSay(e));
     }
@@ -1028,6 +1092,7 @@ async function leave(msg) {
   await A.wait(300);
   TB.reset();
   await bloom(false);
+  matchEnd(false); // 매칭 화면이었으면 테이블이 가려진 뒤에 치운다
   S.screen = 'home'; S.leaving = false; S.busy = false; S.wantX = false;
   const back = backOf(), d = purse() + back - S.startGold; // 아직 판에 걸려 돌아오는 칩도 내 것으로 센다
   renderHome(msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
@@ -1245,13 +1310,15 @@ function bind() {
   tap('#btnLeave', () => {
     Snd.tap();
     if (TU.run) { TU.run.quit(); return; } // 홀덤 배우기를 그만한다 (홈으로)
+    if (M.on) { matchStop(); return; } // 매칭 대기 중: 매칭 취소
     if (X.on && X.first) { if (X.res && !X.wait) { const r = X.res; X.res = null; r(null); } return; }
     const s = T.seats[T.me];
     if (T.live && s && s.inHand && !s.folded) { $('#leaveSay').textContent = '지금 일어나면 이 판은 접게 돼요'; openSheet('shLeave'); } else leave();
   });
   tap('#btnLeaveGo', () => leave());
+  tap('#mStop', matchStop);
   tap('#btnX', () => {
-    if (X.on || S.leaving) return;
+    if (X.on || S.leaving || M.on) return;
     S.wantX = !S.wantX;
     $('#btnX').setAttribute('aria-pressed', String(S.wantX));
     conn.sitOut(S.wantX);
@@ -1280,7 +1347,7 @@ function bind() {
     else if (k >= '1' && k <= '5') colTap(C.DENOMS[5 - Number(k)]);
   });
   let rz = 0;
-  window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (S.screen === 'table') TB.layout(); }); });
+  window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (S.screen === 'table') TB.layout(); if (M.on) $('#match').style.top = el.stage.offsetTop + 'px'; }); });
   // 다른 탭·창을 보다가 돌아오면: 잠깐이었고 밀린 장면이 적으면 이어서 보여 주고(새 줄만 바로 읽는다),
   // 오래 비웠거나 밀린 장면이 많으면 지금 테이블로 한 번에 맞춘다 (화면이 통째로 다시 그려지는 일을 줄인다)
   let hidAt = 0;
@@ -1322,7 +1389,8 @@ export async function start(make, o) {
     buildGuide();
     conn.on((ev) => TB.push(ev));
     T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
-    T.onKick = () => leave('자리를 오래 비워서 테이블에서 나왔어요');
+    T.onKick = () => leave(M.on ? '자리가 나지 않았어요. 다시 시작해 볼까요?' : '자리를 오래 비워서 테이블에서 나왔어요'); // 매칭 중이면 줄을 섰다가 끝내 자리가 안 났다
+    T.onSync = () => { if (M.on && M.queued) matchOff(M.done); }; // 줄을 섰다가 자리에 앉았다: 테이블을 보인다
     // 하루 첫 승리의 자수정 (연습 모드는 이미 더해 뒀다)
     T.onBonus = (n) => { if (online()) { conn.me.gems = (conn.me.gems || 0) + n; conn.me.firstWin = false; } TB.toast('오늘 첫 승리 · 자수정 ' + n + '개를 받았어요'); Snd.chip(0.6); };
     T.canThrow = () => K.on && !X.on; T.onThrow = kThrow; // 내 카드를 던져 접기 (table.js)
@@ -1337,7 +1405,7 @@ export async function start(make, o) {
     };
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
-    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, D, SE, Snd, conn, enter, leave, tutStart, TU, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openMine, openFriends, openHist, openRank, openCode, openSettings, renderHome, renderLeagues, chooseLeague };
+    window.__holdem = { A, TB, T, P, C, K, X, S, F, SH, H, D, SE, Snd, conn, enter, leave, M, matchOn, matchOff, matchEnd, tutStart, TU, kMain, kLeft: kFold, stage, kPreset, colTap, xSet, xAdd, xConfirm, openShop, openMine, openFriends, openHist, openRank, openCode, openSettings, renderHome, renderLeagues, chooseLeague };
     if (hot && hot.snapshot && conn.snapshot) hot.snapshot(() => conn.snapshot());
     if (!online()) { // 혼자 하는 연습: 이 기기 안에 다 있어서 바로 준비된다
       try { await conn.init(); } catch (e) { /* 남겨 둔 값이 깨졌으면 새로 시작한 것으로 친다 */ }

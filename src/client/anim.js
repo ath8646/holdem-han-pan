@@ -64,6 +64,8 @@ export function to(el, props, cfg) {
     s.t[k] = props[k]; s.cfg[k] = cfg; if (s.v[k] === undefined) s.v[k] = 0;
     keys.add(k);
   }
+  // 던져서 날아가는 중에 갈 곳이 바뀌면 착지(떠오름·튀기) 기준도 새 자리로 옮긴다
+  if (s.lift) { if (props.x !== undefined) s.lift.tx = props.x; if (props.y !== undefined) s.lift.ty = props.y; }
   live.add(s);
   return new Promise((res) => s.wait.push({ keys, res }));
 }
@@ -76,14 +78,17 @@ export function kick(el, vel, cfg) {
 }
 
 // 던지듯 옮긴다: 가는 동안 살짝 커졌다가(떠오름) 착지하면서 한 번 튄다.
+// props 가 함수면 떠나는 순간에 불러 갈 곳을 정한다: 늦게 출발하는 칩은 기다리는 사이에 갈 자리가 바뀔 수 있다. null 이면 날지 않는다.
 export function fly(el, props, o) {
   o = o || {};
   const go = () => {
+    const p = typeof props === 'function' ? props() : props;
+    if (!p) return Promise.resolve();
     const s = st(el);
-    const tx = props.x ?? s.x, ty = props.y ?? s.y, d = Math.hypot(tx - s.x, ty - s.y);
+    const tx = p.x ?? s.x, ty = p.y ?? s.y, d = Math.hypot(tx - s.x, ty - s.y);
     if (d > 6 && !reduced) s.lift = { tx, ty, d, h: o.lift ?? 0.2, landed: false, onLand: o.onLand, b: o.bounce }; // bounce: 착지할 때 눌리는 세기 (0 이면 없음)
     else { s.lift = null; if (o.onLand) wait(reduced ? 0 : 60).then(o.onLand); }
-    return to(el, props, o.cfg || FLAT);
+    return to(el, p, o.cfg || FLAT);
   };
   return o.delay ? wait(o.delay).then(go) : go();
 }

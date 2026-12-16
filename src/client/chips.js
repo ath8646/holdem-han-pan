@@ -115,13 +115,22 @@ export function add(pile, v, from, ck) {
   return c;
 }
 
+// 칩 하나의 날아가는 상태: wait = 이 더미로 오기로 했지만 아직 떠나지 않았다(떠날 때 자리를 잰다), air = 날아오는 중(맨 위에 그린다).
+// trip 은 그 칩의 몇 번째 여행인지: 출발 전에 다른 더미로 옮겨지면 예전 여행은 조용히 그만둔다.
 export function place(pile, instant) {
   const sl = pile.slots();
   for (const c of pile.chips) {
     const t = sl.get(c);
-    c.el.style.zIndex = t.z;
-    if (instant) A.set(c.el, { x: t.x, y: t.y, s: t.s, o: 1 }); else A.to(c.el, { x: t.x, y: t.y, s: t.s });
+    if (instant) { c.wait = c.air = false; c.el.style.zIndex = t.z; A.set(c.el, { x: t.x, y: t.y, s: t.s, o: 1 }); continue; }
+    if (c.wait) continue;
+    if (!c.air) c.el.style.zIndex = t.z;
+    A.to(c.el, { x: t.x, y: t.y, s: t.s }, c.air ? A.st(c.el).cfg.x : undefined);
   }
+}
+// 앉아 있는 칩들의 겹침 순서를 지금 더미 모양대로 맞춘다 (날아오는 칩은 그대로 맨 위)
+function restack(pile) {
+  const sl = pile.slots();
+  for (const c of pile.chips) if (!c.wait && !c.air) c.el.style.zIndex = sl.get(c).z;
 }
 
 export function clear(pile) { for (const c of pile.chips) { A.drop(c.el); c.el.remove(); } pile.chips = []; }
@@ -165,29 +174,43 @@ export function take(pile, amount) {
 }
 
 // 칩들을 더미에 합친다. 아래 칸에 놓일 칩부터 차례로 날아가 딸깍 소리를 내며 앉는다.
+// 갈 칸은 칩이 떠나는 순간에 잰다: 자리마다 조금씩 늦게 보내는 사이에 다른 칩이 들어와 더미 모양(열 수 · 가운데)이 바뀌기 때문이다.
+// 처음에 잰 칸으로 보내면 늦게 떠난 칩이 옛 칸에 앉아 팟 칩이 겹쳐 흩어진다 (2026-12-16 사용자: "팟에 쌓여 있는 칩들이 이상해").
 export function give(pile, chips, o) {
   o = o || {};
+  const trips = new Map();
   for (const c of chips) {
     if (c.el.parentNode !== pile.layer) pile.layer.appendChild(c.el);
     c.pile = pile; pile.chips.push(c);
+    c.wait = true; trips.set(c, (c.trip = (c.trip || 0) + 1));
     c.el.classList.toggle('n', pile.num);
   }
   const sl = pile.slots();
   for (const c of pile.chips) {
-    if (chips.includes(c)) continue;
+    if (c.wait) continue; // 아직 떠나지 않은 칩은 떠날 때 다시 잰다
     const t = sl.get(c);
-    c.el.style.zIndex = t.z;
-    A.to(c.el, { x: t.x, y: t.y, s: t.s });
+    if (!c.air) c.el.style.zIndex = t.z;
+    A.to(c.el, { x: t.x, y: t.y, s: t.s }, c.air ? A.st(c.el).cfg.x : undefined);
   }
   const order = chips.slice().sort((a, b) => sl.get(a).z - sl.get(b).z);
   return Promise.all(order.map((c, i) => {
-    const t = sl.get(c);
+    const trip = trips.get(c), mine = () => c.trip === trip && c.pile === pile;
     c.el.style.zIndex = 4000 + (seq = (seq + 1) % 900);
-    if (o.show) A.wait((o.delay || 0) + i * (o.stagger ?? 34)).then(() => A.fade(c.el, 1, 90));
-    return A.fly(c.el, { x: t.x, y: t.y, s: t.s }, {
+    if (o.show) A.wait((o.delay || 0) + i * (o.stagger ?? 34)).then(() => { if (mine()) A.fade(c.el, 1, 90); });
+    const aim = () => {
+      if (!mine()) return null; // 떠나기 전에 다른 더미로 옮겨졌거나 없어졌다
+      const t = pile.slots().get(c);
+      if (!t) return null;
+      c.wait = false; c.air = true;
+      return { x: t.x, y: t.y, s: t.s };
+    };
+    return A.fly(c.el, aim, {
       delay: (o.delay || 0) + i * (o.stagger ?? 34), lift: o.lift ?? 0.2, cfg: o.cfg,
       onLand: () => {
-        if (c.pile === pile) { c.el.style.zIndex = t.z; if (pile.own) reskin(c, pile.ck); }
+        if (!mine()) return;
+        c.air = false;
+        if (pile.own) reskin(c, pile.ck);
+        restack(pile);
         if (o.sound !== false) Snd.chip(o.vel ?? 0.8, o.pitch);
         if (o.each) o.each(c, i);
       },

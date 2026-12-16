@@ -9,3 +9,5 @@ test/.server.bundle.mjs
 __pycache__/
 test/.net-mock.mjs
 test/.net.bundle.mjs
+test/.chips-entry.mjs
+test/.chips.bundle.mjs

@@ -204,6 +204,24 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #stage{position:relative;flex:1;min-height:0}
 #stage,#Lcards,#Lfx,#Lstage{transition:opacity 180ms var(--out)}
 .xmode #stage,.xmode #Lcards,.xmode #Lfx,.xmode #Lstage{opacity:0}
+/* 매칭 대기 (2026-12-16): 게임 시작으로 칩을 고른 뒤 자리가 잡힐 때까지 테이블 대신 보인다. 판 도중이라 줄을 서도 앉을 때까지 이 화면이다.
+   리그 펠트로 만든 큰 점(작은 원형 테이블) 안에 기다린 시간, 둘레를 도는 진행 고리, 아래에 취소. */
+#Lrail,#panel{transition:opacity 180ms var(--out)}
+.mmode #stage,.mmode #Lcards,.mmode #Lfx,.mmode #Lstage,.mmode #Lrail,.mmode #panel,.mmode #xpanel{opacity:0;pointer-events:none}
+.mmode #btnX{visibility:hidden}
+#match{position:absolute;left:0;right:0;bottom:0;z-index:14;display:flex;flex-direction:column;align-items:center;padding:0 24px;box-sizing:border-box;opacity:0;transition:opacity 180ms var(--out)}
+#match.on{opacity:1}
+.m-mid{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px}
+.m-dot{--md:min(50vw,32vh,208px);position:relative;flex:none;width:var(--md);height:var(--md);border-radius:50%;background:var(--felt-tex,none),var(--accent);color:var(--on-accent);display:grid;place-items:center;box-shadow:0 0 0 3px var(--rail-hi),0 0 0 11px var(--rail),0 0 0 12px rgba(17,17,20,.3)}
+.m-dot::after{content:"";position:absolute;inset:12px;border-radius:50%;border:1.5px var(--ls1,solid) var(--felt-line)}
+.m-ring{position:absolute;inset:-26px;width:calc(100% + 52px);height:calc(100% + 52px);animation:mspin 1.4s linear infinite}
+.m-ring circle{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-linecap:round;stroke-dasharray:18 82}
+.m-suit{position:absolute;top:21%;left:50%;width:20px;height:20px;margin-left:-10px;fill:currentColor;opacity:.55}
+.m-time{font:700 calc(var(--md)*.23)/1 var(--font);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.m-sub{margin:0;font:500 15px/20px var(--font);color:var(--ink-sub);text-align:center}
+.m-stop{flex:none;margin:0 0 calc(env(safe-area-inset-bottom) + 16px);color:var(--ink-sub)}
+@keyframes mspin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.m-ring{animation:none}}
 /* 테이블은 리그마다 다르다: 펠트 색·무늬(--felt-tex), 레일 색과 징(--stud), 안쪽 선 두 줄, 가운데 문양. 값은 themes.js 가 넣는다. */
 .felt{position:absolute;background:var(--felt-tex,none),var(--accent);border-radius:calc(92px*var(--k));box-shadow:0 0 0 calc(2px*var(--k)) var(--rail-hi),0 0 0 calc(9px*var(--k)) var(--rail),0 0 0 calc(10px*var(--k)) rgba(17,17,20,.3)}
 .felt::after{content:"";position:absolute;inset:calc(12px*var(--k));border:1.5px var(--ls1,solid) var(--felt-line);border-radius:calc(80px*var(--k))}
@@ -534,6 +552,17 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     <div class="rack" id="rack"></div>
     <div class="x-pre" id="xPre"><button class="press"></button><button class="press"></button><button class="press"></button><button class="press" data-a="0">비우기</button></div>
     <p class="x-fine" id="xFine">칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.</p>
+  </div>
+  <div id="match" hidden>
+    <div class="m-mid">
+      <div class="m-dot" aria-hidden="true">
+        <svg class="m-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" pathLength="100"/></svg>
+        <svg class="m-suit" viewBox="0 0 24 24"><use href="#s0"/></svg>
+        <b class="m-time" id="mTime">0:00</b>
+      </div>
+      <p class="m-sub" id="mSub">자리가 나면 바로 앉아요</p>
+    </div>
+    <button class="txt press m-stop" id="mStop">매칭 취소하기</button>
   </div>
   <div id="panel">
     <div id="rail">
