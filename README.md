@@ -81,7 +81,7 @@ supabase/functions/holdem/index.ts   서버 함수 (계정, 매칭, 진행, 상�
 supabase/migrations                  DB 표와 함수 (적용된 순서대로)
 tools         build.mjs (dist 만들기), pack-function.mjs (배포용 한 줄 파일), sim-bots.mjs (AI 가 얼마나 들어오고 접는지 재기)
 tools/art     세트 그림을 칠하는 파이썬 스크립트 (numpy · cairo · OpenCV): python3 tools/art/<세트>.py, 앞면은 python3 tools/art/fronts.py
-test          core / server / sql 시험, 화면 캡처 스크립트, preview.py (세트 효과를 장면별로 찍는다: STILLS=1 python3 test/preview.py <세트> deal bet allin win fold frame back), fronts.py (세트별 앞면 모아 보기), layout.py (휴대폰 크기별 테이블 배치)
+test          core / server / sql 시험, 화면 캡처 스크립트, preview.py (세트 효과를 장면별로 찍는다: STILLS=1 python3 test/preview.py <세트> deal bet allin win fold frame back), fronts.py (세트별 앞면 모아 보기), layout.py (휴대폰 크기별 테이블 배치 · 겹침 검사 · 가장 붐비는 때)
 docs/DESIGN.md  디자인 값과 예외 규칙
 ```
 

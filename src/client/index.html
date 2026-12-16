@@ -215,7 +215,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .spot,.a{position:absolute;width:0;height:0}
 .slots{position:absolute;transform:translate(-50%,-50%);display:flex;gap:calc(4px*var(--k))}
 .slots i{width:calc(var(--cw)*var(--k)*1px);aspect-ratio:5/7;border-radius:calc(var(--cw)*var(--k)*.11px);border:1.5px solid var(--felt-line);box-sizing:border-box}
-.potl{position:absolute;transform:translate(-50%,-50%);font:400 clamp(11px,calc(12px*var(--k)),16px)/1.34 var(--font);white-space:nowrap;padding:3px 12px;border-radius:999px;background:#111114;color:#F4F4F1;transition:opacity 180ms var(--out)}
+.potl{position:absolute;transform:translate(-50%,-50%) scale(var(--ls,1));font:400 clamp(11px,calc(12px*var(--k)),16px)/1.34 var(--font);white-space:nowrap;padding:3px 12px;border-radius:999px;background:#111114;color:#F4F4F1;transition:opacity 180ms var(--out)}
 .potl b{font:700 clamp(13px,calc(15px*var(--k)),20px)/1 var(--font);font-variant-numeric:tabular-nums;margin-left:5px}
 .seat{position:absolute;width:0;height:0}
 .av{position:absolute;left:calc(-22px*var(--k));top:calc(-22px*var(--k));width:calc(44px*var(--k));height:calc(44px*var(--k));border-radius:50%;background:var(--bg);box-shadow:0 0 0 calc(2.5px*var(--k)) var(--surface);transition:box-shadow 180ms var(--out)}
@@ -283,10 +283,10 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .seat.me .av{left:calc(-20px*var(--k));top:calc(-20px*var(--k));width:calc(40px*var(--k));height:calc(40px*var(--k))}
 .seat.me .s-bet{left:0;top:calc(-44px*var(--k))}
 .seat.me .s-btn{left:calc(-36px*var(--k));top:calc(-10px*var(--k))}
-.lbl{position:absolute;left:0;top:calc(13px*var(--k));transform:translateX(-50%);font:600 clamp(10.5px,calc(12px*var(--k)),16px)/1.34 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;padding:1px 7px;border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);opacity:0;transition:opacity 180ms var(--out)}
+.lbl{position:absolute;left:0;top:calc(13px*var(--k));transform:translateX(calc(-50% + var(--lx,0px))) scale(var(--ls,1));transform-origin:50% 0;font:600 clamp(10.5px,calc(12px*var(--k)),16px)/1.34 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;padding:1px 7px;border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);opacity:0;transition:opacity 180ms var(--out)}
 .lbl.show{opacity:1}
 .lbl.strong{background:var(--ink);color:var(--surface);box-shadow:none}
-.seat.me>.lbl{left:calc(28px*var(--k));top:calc(-9px*var(--k));transform:none}
+.seat.me>.lbl{left:calc(28px*var(--k));top:calc(-9px*var(--k));transform:scale(var(--ls,1));transform-origin:0 50%}
 #betTap{position:absolute;left:calc(-44px*var(--k));top:calc(-34px*var(--k));width:calc(88px*var(--k));height:calc(50px*var(--k));border:0;background:none;padding:0;border-radius:12px}
 /* 세로 화면: 남의 캐릭터·이름표·말풍선·팟 글자를 키운다 (2026-12-16 친구 의견: 가시성) */
 [data-mode="port"] .seat:not(.me) .av{left:calc(-25px*var(--k));top:calc(-25px*var(--k));width:calc(50px*var(--k));height:calc(50px*var(--k))}
@@ -295,12 +295,15 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 [data-mode="port"] .seat.h .s-plate{left:calc(33px*var(--k));top:0}
 [data-mode="port"] .s-name{font-size:clamp(12px,calc(13.5px*var(--k)),17px);max-width:calc(74px*var(--k))}
 [data-mode="port"] .s-amt{font-size:clamp(12px,calc(13.5px*var(--k)),17px);font-weight:700}
-[data-mode="port"] .seat.l .s-cards{left:calc(52px*var(--k))}
-[data-mode="port"] .seat.r .s-cards,[data-mode="port"] .seat.h .s-cards{left:calc(-52px*var(--k))}
-[data-mode="port"] .seat.h .s-bet{top:calc(58px*var(--k))}
-[data-mode="port"] .seat.h .s-btn{left:calc(-17px*var(--k));top:calc(41px*var(--k))}
-[data-mode="port"] .seat.l .s-btn{left:calc(29px*var(--k));top:calc(-33px*var(--k))}
-[data-mode="port"] .seat.r .s-btn{left:calc(-29px*var(--k));top:calc(-33px*var(--k))}
+/* 세로 화면 자리 배치 (table.js 의 portStack · lblRoom 과 같은 값): 양옆 자리는 카드를 캐릭터에 붙이고 칩·말풍선은 그 안쪽,
+   D 버튼은 캐릭터 바깥 위. 위 자리는 칩과 말풍선을 캐릭터 바로 아래 가운데에 둔다 (덱·양옆 자리 패와 겹치지 않게) */
+[data-mode="port"] .seat.l .s-cards{left:calc(46px*var(--k))}
+[data-mode="port"] .seat.r .s-cards{left:calc(-46px*var(--k))}
+[data-mode="port"] .seat.h .s-cards{left:calc(-52px*var(--k))}
+[data-mode="port"] .seat.h .s-bet{left:0;top:calc(37px*var(--k))}
+[data-mode="port"] .seat.h .s-btn{left:calc(-26px*var(--k));top:calc(37px*var(--k))}
+[data-mode="port"] .seat.l .s-btn{left:calc(-27px*var(--k));top:calc(-27px*var(--k))}
+[data-mode="port"] .seat.r .s-btn{left:calc(27px*var(--k));top:calc(-27px*var(--k))}
 [data-mode="port"] .seat:not(.me)>.lbl,[data-mode="port"] .seat:not(.me) .lbl{font-size:clamp(12px,calc(13.5px*var(--k)),17px);top:calc(15px*var(--k))}
 [data-mode="port"] .potl{font-size:clamp(12px,calc(13.5px*var(--k)),17px);padding:4px 14px}
 [data-mode="port"] .potl b{font-size:clamp(15px,calc(18px*var(--k)),22px)}

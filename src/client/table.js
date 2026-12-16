@@ -27,8 +27,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // cls: l/r = 양옆 자리(이름표가 캐릭터 아래), h = 위쪽 자리(이름표가 캐릭터 오른쪽)
 const LAY = {
   // 세로 화면 (2026-12-16 친구 의견 "테이블을 더 밑으로, 더 크게"): 펠트를 아래 패널 바로 위까지 내리고, 바닥 카드·남의 카드·캐릭터를 키웠다
-  port: { felt: [12, 5.5, 12, 2.5], cls: ['me', 'l', 'l', 'h', 'r', 'r'], seat: [[50, 94], [12.5, 74.5], [12.5, 25], [50, 6.5], [87.5, 25], [87.5, 74.5]], deck: [50, 33], board: [50, 49.5], potl: [50, 61], pot: [50, 71.5], cw: 52, hw: 30, hero: 62, bo: 88, chip: { bet: 20, pot: 22, me: 36 } },
-  land: { felt: [14, 12, 14, 12], cls: ['me', 'l', 'h', 'h', 'h', 'r'], seat: [[50, 88], [14, 50], [30, 12], [50, 12], [70, 12], [86, 50]], deck: [35, 50], board: [50, 50], potl: [69, 57.5], pot: [69, 50], cw: 54, hw: 32, hero: 66, bo: 104, chip: { bet: 21, pot: 23, me: 36 } },
+  port: { felt: [12, 5.5, 12, 2.5], cls: ['me', 'l', 'l', 'h', 'r', 'r'], seat: [[50, 94], [12.5, 74.5], [12.5, 25], [50, 6.5], [87.5, 25], [87.5, 74.5]], deck: [50, 33], board: [50, 49.5], potl: [50, 61], pot: [50, 71.5], cw: 52, dk: 0.84, hw: 30, sc: 46, od: 8, hero: 62, bo: 80, chip: { bet: 20, pot: 22, me: 36 }, rows: { pot: 7, me: 5 } },
+  land: { felt: [14, 12, 14, 12], cls: ['me', 'l', 'h', 'h', 'h', 'r'], seat: [[50, 88], [14, 50], [30, 12], [50, 12], [70, 12], [86, 50]], deck: [35, 50], board: [50, 50], potl: [69, 57.5], pot: [69, 50], cw: 54, dk: 0.84, hw: 32, sc: 46, od: 14, hero: 66, bo: 104, chip: { bet: 21, pot: 23, me: 36 }, rows: { pot: 10, me: 6 } },
 };
 
 export const T = {
@@ -131,15 +131,121 @@ export function setLeague(i) {
 
 const place = (node, xy) => { node.style.left = xy[0] + '%'; node.style.top = xy[1] + '%'; };
 
+// 세로 화면의 세로 배치 (2026-12-16 "레이어끼리 겹친다", "칩·베팅 화면과 사이에 공백"): 위에서부터 쌓는다 —
+// 위 자리 → 그 자리 칩·말풍선 → 덱 → 바닥 카드 → 팟 글자 → 팟 칩 → 아래 양옆 자리 → 내 칩 → 나 → (공백) → 아래 패널.
+// 양옆 자리는 카드·칩이 안쪽, 말풍선은 칩 아래, 이름표는 캐릭터 아래에 있어서, 바닥 카드와 겹치지 않는 높이에 둔다.
+// 말풍선은 가운데 줄(덱·칩)에 닿지 않게 폭이 넘치면 줄인다(fitLbls). 단위는 k (k=1 이면 390px 폭 화면의 px).
+const portGap = (k) => Math.max(16, 20 * k); // 내 캐릭터 아래 ~ 아래 패널 사이 공백(px)
+const LBL_FONT = (k) => clamp(13.5 * k, 12, 17); // 남의 말풍선·이름표 글자 크기(px) — index.html 의 세로 화면 값과 같다
+function portStack(k, l, free) {
+  const f = LBL_FONT(k), fb = clamp(18 * k, 15, 22), plate = (2 * f * 1.25 + 5) / k, lbl = (f * 1.34 + 2) / k, pot = (Math.max(f * 1.34, fb * 1.06) + 8.5) / k; // index.html 의 글자 크기로 계산
+  const openH = l.hw * 1.3 * 1.4, bh = l.cw * 1.4, dh = l.cw * l.dk * 1.4, pc = l.chip.pot / 2;
+  const potRise = (l.rows.pot - 1) * 0.17 * l.chip.pot, myRise = (l.rows.me - 1) * 0.17 * l.chip.bet; // 칩이 위로 쌓이는 높이
+  // 남는 높이를 나눌 곳: 덱 위 · 바닥 카드 위 · 팟 글자 위 · 팟 칩 위 · 아래 자리와 나 · 아래 패널 위 (패널 위 공백은 조금만)
+  const F = Math.max(0, free || 0), g5 = Math.min(16, F * 0.05), w = [0.6, 1.0, 0.6, 0.3, 0.9], ws = 3.4;
+  const g = w.map((x) => ((F - g5) * x) / ws);
+  const yTop = 26;
+  const topLbl = yTop + 52 + lbl; // 위 자리 말풍선 아래 끝 (칩 바닥 +37, 말풍선 +15)
+  const stLo = yTop + openH + 7; // 양옆 위 자리: 펼친 패가 위 자리 펼친 패보다 아래
+  const deckTop = topLbl + 3 + g[0];
+  const bTop = Math.max(topLbl + 3 + dh + 4, stLo + 32 + plate) + g[0] + g[1];
+  const stHi = bTop - 32 - plate; // 이름표가 바닥 카드 위에서 끝나게
+  const yST = stLo + 0.5 * (stHi - stLo);
+  const bBot = bTop + bh;
+  const potTop = bBot + 3 + g[2];
+  const yPot = potTop + pot + 2 + pc + potRise + g[3]; // 팟 칩이 다 쌓여도 팟 글자에 닿지 않게
+  // 아래 양옆 자리: 펼친 패가 바닥 카드 아래, 말풍선이 팟 칩 아래
+  const sb0 = Math.max(bBot + 8 + openH / 2 + g[2] + g[3], yPot + pc - 20);
+  const ySB = sb0 + 0.45 * g[4];
+  // 나: 내 말풍선이 아래 양옆 자리 말풍선보다 아래, 내 칩이 다 쌓여도 팟 칩보다 아래
+  const yMe = Math.max(sb0 + 31 + lbl, yPot + pc + 55 + myRise) + g[4];
+  return { yTop, yST, deck: deckTop + dh / 2, board: bTop + bh / 2, potl: potTop + pot / 2, pot: yPot, ySB, yMe, end: yMe + 20 + g5 };
+}
+function portPos(SH, k, l) {
+  const need = portStack(k, l, 0).end * k + portGap(k);
+  const p = portStack(k, l, (SH - need) / k);
+  const P = (y) => (100 * y * k) / SH;
+  return { felt: [12, P(p.yTop - 1), 12, 100 - P(p.yMe)], seat: [[50, P(p.yMe)], [12.5, P(p.ySB)], [12.5, P(p.yST)], [50, P(p.yTop)], [87.5, P(p.yST)], [87.5, P(p.ySB)]],
+    deck: [50, P(p.deck)], board: [50, P(p.board)], potl: [50, P(p.potl)], pot: [50, P(p.pot)] };
+}
+
+// 말풍선이 들어갈 자리(px). 양옆 자리: 자기 이름표 안쪽 끝 ~ 가운데 줄(덱 · 2줄 칩) 사이, 위 자리와 팟 글자: 양옆 자리 칩·펼친 패 사이,
+// 나: 캐릭터 오른쪽 ~ 화면 끝(오른쪽 아래 자리 이름표와 같은 높이면 그 앞까지). 폭이 넘치면 --ls 로 줄이고, 양옆 자리는 --lx 로 비켜 놓는다
+// (글자 크기는 그대로 두고 모양만 바꿔서 자리가 흔들리지 않는다).
+function lblRoom(W0, k, l) {
+  const c = W0 / 2, side = 0.125 * W0, pad = 4 * k;
+  const mid = Math.max(l.cw * l.dk * 0.5, 22) * k + pad; // 가운데 줄의 반폭
+  const sideIn = side + Math.max(l.bo + 10, l.sc + l.od + l.hw * 1.3 * 1.04) * k + pad; // 양옆 자리의 안쪽 끝(칩·펼친 패)
+  const sd = { cx: l.bo * k, inner: c - mid - side }, t = { half: c - sideIn };
+  return [{ right: W0 - (c + 28 * k) - 6 }, sd, sd, t, sd, sd, t];
+}
+// 가로 화면: 왼쪽 자리 말풍선은 덱 앞까지, 오른쪽 자리 말풍선은 팟 글자(가장 긴 금액 기준) 앞까지
+function landRoom(W0, k, l) {
+  const pad = 4 * k, sl = (l.seat[1][0] / 100) * W0, sr = (l.seat[5][0] / 100) * W0;
+  const deckL = (l.deck[0] / 100) * W0 - l.cw * l.dk * 0.5 * k, potR = (l.potl[0] / 100) * W0 + 62 * k;
+  return [null, { cx: l.bo * k, inner: deckL - pad - sl }, null, null, null, { cx: l.bo * k, inner: sr - potR - pad }, null];
+}
+function fitOne(node, R, v) {
+  if (!node) return;
+  let s = 1, dx = 0;
+  if (R) {
+    const w = node.offsetWidth, k = T.k;
+    if (R.half) s = Math.min(1, (2 * R.half) / w);
+    else if (R.right) s = Math.min(1, R.right / w);
+    else if (R.inner) {
+      // 안쪽 방향 좌표: 0 = 캐릭터 가운데. 이름표 안쪽 끝부터 가운데 줄 앞까지
+      const r = seatEl[v].root, pl = r.querySelector('.s-plate');
+      const lo = r.classList.contains('empty') ? 0 : pl.offsetWidth / 2 + 2 * k, hi = R.inner, room = hi - lo;
+      let at = R.cx;
+      if (w <= room) at = clamp(R.cx, lo + w / 2, hi - w / 2);
+      else { s = room / w; at = (lo + hi) / 2; }
+      dx = (at - R.cx) * (r.classList.contains('r') ? -1 : 1);
+    }
+    s = Math.max(0.62, s);
+  }
+  node.style.setProperty('--ls', s.toFixed(3));
+  node.style.setProperty('--lx', dx.toFixed(1) + 'px');
+}
+// 내 말풍선(캐릭터 오른쪽)은 오른쪽 아래 자리 이름표와 같은 높이에 걸치면 그 이름표 앞에서 멈춘다
+function roomOf(v) {
+  const r = (T.room || [])[v];
+  if (v || !r || !T.py || T.mode !== 'port') return r;
+  const s5 = seatEl[5], k = T.k;
+  if (!s5 || s5.root.classList.contains('empty')) return r;
+  const pl = s5.root.querySelector('.s-plate');
+  if (T.py.me - 9 * k >= T.py.sb + 30 * k + pl.offsetHeight + 2) return r;
+  return { right: Math.min(r.right, T.py.sx - pl.offsetWidth / 2 - (T.py.mx + 28 * k) - 4 * k) };
+}
+function fitLbls() { for (let v = 0; v < T.n; v++) fitOne(seatEl[v].lbl, roomOf(v), v); fitPot(); }
+function fitPot() {
+  const b = $('b', el.potL), now = b.textContent;
+  b.textContent = fmt(T.potAmt || 0);
+  fitOne(el.potL, (T.room || [])[6], 6);
+  b.textContent = now;
+}
+
 export function layout() {
   const W0 = el.table.clientWidth || innerWidth, H0 = el.table.clientHeight || innerHeight;
   const land = W0 >= 900 && W0 / H0 >= 1.25;
   T.mode = land ? 'land' : 'port';
   // 테이블이 들어갈 높이가 모자라면(짧은 화면) 전체를 조금 줄인다
-  T.k = land ? clamp(Math.min(W0 / 1040, (H0 - 210) / 546), 0.72, 1.35) : clamp(Math.min(W0 / 390, (H0 - 208) / 540), 0.7, 1.45);
-  const l = L();
+  T.k = land ? clamp(Math.min(W0 / 1040, (H0 - 210) / 546), 0.72, 1.35) : clamp(Math.min(W0 / 390, (H0 - 214) / 520), 0.62, 1.45);
   el.table.dataset.mode = T.mode;
   el.table.style.setProperty('--k', T.k.toFixed(3));
+  let l = L();
+  if (!land) {
+    // 실제 남은 높이(아래 패널도 k 에 따라 커진다)에 다 들어가는지 보고, 모자라면 k 를 줄여 다시 잰다
+    for (let i = 0; i < 3; i++) {
+      const SH = el.stage.clientHeight, need = portStack(T.k, l, 0).end * T.k + portGap(T.k);
+      if (!SH || SH >= need) break;
+      T.k = clamp(T.k * Math.max(0.8, SH / need) * 0.995, 0.6, T.k);
+      el.table.style.setProperty('--k', T.k.toFixed(3));
+    }
+    l = { ...l, ...portPos(el.stage.clientHeight || 520, T.k, l) };
+  }
+  T.room = land ? landRoom(W0, T.k, l) : lblRoom(W0, T.k, l);
+  T.py = land ? null : { me: (l.seat[0][1] * el.stage.clientHeight) / 100, sb: (l.seat[5][1] * el.stage.clientHeight) / 100, mx: W0 / 2, sx: 0.875 * W0 };
+  if (P.pot) { P.pot.rows = l.rows.pot; P.bet[0].rows = l.rows.me; }
   el.table.style.setProperty('--cw', l.cw);
   el.table.style.setProperty('--bo', l.bo);
   Object.assign(el.felt.style, { left: l.felt[0] + '%', top: l.felt[1] + '%', right: l.felt[2] + '%', bottom: l.felt[3] + '%' });
@@ -153,20 +259,23 @@ export function layout() {
   studs($('#studs'), el.felt.offsetWidth, el.felt.offsetHeight, T.k, land);
   el.xpanel.style.top = el.stage.offsetTop + 6 + 'px';
   el.xpanel.style.maxHeight = el.stage.offsetHeight - 6 + 'px';
+  fitLbls();
   epoch++;
   snap();
 }
 
 const cw = () => L().cw * T.k;
-const deckPos = () => { const p = pt(el.aDeck); return { x: p.x, y: p.y, s: (cw() * 0.84) / 100 }; };
+const deckPos = () => { const p = pt(el.aDeck); return { x: p.x, y: p.y, s: (cw() * L().dk) / 100 }; };
 const slotPos = (i) => { const p = pt(el.slots.children[i]); return { x: p.x, y: p.y, s: cw() / 100, r: 0 }; };
 function holePos(seat, j, open) {
   const v = vi(seat), a = pt(seatEl[v].cards), l = L();
   if (v === 0) { const w = l.hero * T.k; return { x: a.x + (j ? 1 : -1) * w * 0.34, y: a.y + (j ? 2 : 0) * T.k, s: w / 100, r: j ? 5 : -5 }; }
-  // 펼친 패는 조금 크게, 캐릭터 얼굴을 가리지 않게 테이블 안쪽으로 비켜 놓는다
-  const w = l.hw * T.k * (open ? 1.3 : 1), c = l.cls[v];
-  const dx = open ? (c === 'l' ? 14 : c === 'r' ? -14 : -22) * T.k : 0;
-  return { x: a.x + dx + (j ? 1 : -1) * w * (open ? 0.54 : 0.3), y: a.y - (open ? 9 * T.k : 0), s: w / 100, r: open ? 0 : j ? 4 : -4 };
+  // 펼친 패는 조금 크게, 캐릭터 얼굴을 많이 가리지 않게 테이블 안쪽으로 조금 비켜 놓는다.
+  // 세로 화면에서는 양옆 자리 패를 올리지 않는다 (위 자리 칩·말풍선과 겹치지 않게, 2026-12-16)
+  const w = l.hw * T.k * (open ? 1.3 : 1), c = l.cls[v], port = T.mode === 'port';
+  const dx = open ? (c === 'l' ? l.od : c === 'r' ? -l.od : -22) * T.k : 0;
+  const dy = open ? (port ? (c === 'h' ? -4 : 0) : -9) * T.k : 0;
+  return { x: a.x + dx + (j ? 1 : -1) * w * (open ? 0.54 : 0.3), y: a.y + dy, s: w / 100, r: open ? 0 : j ? 4 : -4 };
 }
 const btnPos = (seat) => pt(seatEl[vi(seat)].btn);
 
@@ -332,8 +441,8 @@ function meta() {
   el.tMeta.setAttribute('aria-label', T.code ? '방 코드 ' + T.code + '를 복사해요' : '블라인드와 판 수');
 }
 export function label(seat, text, strong) {
-  const l = seatEl[vi(seat)].lbl;
-  if (text) l.textContent = text;
+  const v = vi(seat), l = seatEl[v].lbl;
+  if (text) { l.textContent = text; fitOne(l, roomOf(v), v); }
   l.classList.toggle('show', !!text);
   l.classList.toggle('strong', !!strong);
 }
@@ -347,7 +456,7 @@ function count(node, to, ms) {
 }
 export function myTotal(n) { const a = seatEl[0].amt; counts.set(a, n); a.textContent = fmt(n); }
 export function stackText(seat, ms) { const s = T.seats[seat]; if (s) count(seatEl[vi(seat)].amt, s.stack, ms); }
-function potText(ms) { el.potL.hidden = false; count($('b', el.potL), T.potAmt, ms); el.potL.style.opacity = T.potAmt > 0 ? 1 : 0; }
+function potText(ms) { el.potL.hidden = false; fitPot(); count($('b', el.potL), T.potAmt, ms); el.potL.style.opacity = T.potAmt > 0 ? 1 : 0; }
 function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
 // 세트 테두리: 기본 세트는 테두리가 없다. pop 이면 바뀐 테두리가 튀어나오듯 나타난다 (왕관이 넘어갈 때).
 function frame(v, set, pop) {
@@ -537,6 +646,7 @@ export function knock(seat) {
   for (const d of [0, 120]) later(d, () => hs.forEach((c) => { if (!c.gone) A.kick(c.el, { y: 120, s: -0.5 }); }));
 }
 
+export { reveal as revealSeat }; // 화면 배치 시험(test/layout.py)이 모든 패를 펼쳐 볼 때 쓴다
 function reveal(seat, cards) {
   if (T.shown.has(seat)) return;
   T.shown.add(seat);
