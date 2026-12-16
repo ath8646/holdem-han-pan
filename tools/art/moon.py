@@ -1,6 +1,9 @@
-# 월광 세트 그림 (자수정 1,200, 6단계): 흰 진주빛 바탕 + 새로 디자인한 은빛 넝쿨 장식 + 가운데 둥근 창으로 보이는 달밤.
+# 월광 세트 그림 (자수정 1,200, 6단계): 흰 진주빛 바탕 + 은 장식 + 가운데 둥근 창으로 보이는 달밤.
+# 2026-12-16 사용자: "디자인 방식은 좋은데 카드 가에 있는 장식들이 너무 지저분해" → 가장자리의 넝쿨 뭉치를 걷고, 두 줄 테 · 모서리 별 · 위아래 초승달만 남겼다.
+# 같은 날 사용자: "월광은 카드 더 화려하게" → 가장자리는 그대로 깔끔하게 두고 가운데를 화려하게: 창 둘레에 달빛 오라와 끝으로 갈수록 옅어지는 은 빛살,
+#   달의 위상 여덟(위 보름 → 시계 방향으로 기울어 아래 그믐 → 다시 차오름)을 작은 밤하늘 창에 담아 고리로, 창 속 보름달 달무리와 반짝이는 네 갈래 별.
 # 참고 사진(판매 상품)은 분위기만 따랐고, 무늬·이름은 따라 하지 않았다.
-#  · back.webp: 카드 뒷면 (진주빛 + 돋을새김 은 넝쿨 + 달밤 창)
+#  · back.webp: 카드 뒷면 (진주빛 + 돋을새김 은 테 · 모서리 별 · 위아래 초승달 + 잎 고리를 두른 달밤 창 · 은 빛살 · 위상 여덟)
 #  · moon.webp: 이길 때 떠오르는 보름달 (투명)
 #  · spirit.webp: 은빛 넋 (꼬리가 흐르는 빛 덩이, 투명, 위가 머리)
 #  · mist.webp: 옅은 안개 (투명, 가로로 이어짐)
@@ -46,42 +49,14 @@ def along(pts, f):
     i = int(np.clip(np.searchsorted(cum, tl) - 1, 0, len(pts) - 2)); d = pts[i + 1] - pts[i]
     return pts[i] + d * ((tl - cum[i]) / max(seg[i], 1e-6)), math.atan2(d[1], d[0])
 
-def quadrant_shapes():
-    """왼쪽 위 1/4 의 넝쿨 모양들 (다각형 목록). 나머지는 거울로."""
-    S = []
-    # 모서리 큰 소용돌이 둘: 위 가장자리를 따라, 왼쪽 가장자리를 따라
-    a = scroll((10.5, 21), (0.15, -1), (27, 14.5), 4.6, math.pi * 1.05, 1, 1.25)
-    S.append(tapered(a, 1.6, 0.4))
-    b = scroll((10.5, 21), (0.4, 1), (17.5, 35), 4.2, math.pi * 1.0, -1, 1.2)
-    S.append(tapered(b, 1.45, 0.38))
-    # 작은 안쪽 소용돌이
-    c = scroll((15, 17), (1, 0.4), (19.5, 23.5), 2.4, math.pi * 1.4, 1, 1.0)
-    S.append(tapered(c, 0.95, 0.3))
-    # 잎사귀
-    for (pts, fs, side) in ((a, (0.16, 0.3, 0.44), 1), (b, (0.18, 0.32, 0.46), -1), (c, (0.4,), 1)):
-        for j, f in enumerate(fs):
-            p, ang = along(pts, f); sg = side * (1 if j % 2 == 0 else -1)
-            S.append(leaf_poly(p[0], p[1], ang + sg * 0.75, 4.6 if pts is not c else 2.8, 1.6 if pts is not c else 1.0))
-    # 옆 가장자리 줄기 (가운데로 이어지는 물결)
-    st = bez(np.array([10.8, 40]), np.array([13.5, 50]), np.array([8.5, 58]), np.array([11.2, 70]), 40)
-    S.append(tapered(st, 1.2, 0.9))
-    for f, side in ((0.25, 1), (0.6, -1)):
-        p, ang = along(st, f)
-        cc = scroll(p, (side * 1, 0.3), (p[0] + side * 4.2 + (2.2 if side > 0 else 0), p[1] + 2.5), 2.2, math.pi * (1.0 if side > 0 else 0.0), side, 0.9)
-        S.append(tapered(cc, 0.85, 0.28))
-        S.append(leaf_poly(p[0], p[1], ang - side * 0.9 + math.pi, 3.8, 1.25))
-    # 위 가운데 장식: 서로 마주 보는 소용돌이 (왼쪽 반)
-    d = scroll((50, 13), (-1, 0.2), (42, 14.5), 2.6, 0.0, -1, 1.1)
-    S.append(tapered(d, 1.2, 0.32))
-    e = scroll((46, 14.2), (-1, 0.5), (38.5, 19.5), 2.0, -0.2, -1, 1.0)
-    S.append(tapered(e, 0.85, 0.26))
-    p, ang = along(d, 0.3); S.append(leaf_poly(p[0], p[1], ang - 0.8, 3.0, 1.0))
-    # 메달 둘레에서 비스듬히 뻗는 넝쿨 (왼쪽 위)
-    g = scroll((50 - 24.5 * math.sin(0.8), 70 - 24.5 * math.cos(0.8)), (-0.8, -0.6), (26, 47), 3.2, 0.2, -1, 1.15)
-    S.append(tapered(g, 1.25, 0.34))
-    for f, sg in ((0.3, 1), (0.55, -1)):
-        p, ang = along(g, f); S.append(leaf_poly(p[0], p[1], ang + sg * 0.8, 3.8, 1.3))
-    return S
+def star4(x, y, L, w, minor=0.42, rot=0.0):
+    """네 갈래 별: 위·아래·양옆으로 긴 갈래(L), 그 사이 대각선으로 짧은 갈래(L*minor), 골은 w (다각형 점 목록)"""
+    pts = []
+    for i in range(16):
+        a = rot + i * math.pi / 8 - math.pi / 2
+        r = L if i % 4 == 0 else L * minor if i % 4 == 2 else w
+        pts.append((x + math.cos(a) * r, y + math.sin(a) * r))
+    return np.array(pts)
 
 def mirror(poly, fx, fy):
     q = poly.copy()
@@ -89,38 +64,51 @@ def mirror(poly, fx, fy):
     if fy: q[:, 1] = 140 - q[:, 1]
     return q
 
+def crescent_mask(K, W, H, cx, cy, r, flip=1):
+    """초승달 (속이 빈 고리처럼 보이지 않게: 둥근 달에서 옆으로 비킨 원을 지운다). 열린 쪽은 오른쪽 위(flip=-1 이면 오른쪽 아래)"""
+    pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
+    g.arc(cx * K, cy * K, r * K, 0, 2 * math.pi); g.fill()
+    g.set_operator(cairo.OPERATOR_CLEAR)
+    g.arc((cx + r * 0.5) * K, (cy - r * 0.32 * flip) * K, r * 0.86 * K, 0, 2 * math.pi); g.fill()
+    return pen.array()[..., 3]
+
 def ornament_mask(K, W, H, extra=None):
+    """뒷면 은 장식 (2026-12-16 사용자: "카드 가에 있는 장식들이 너무 지저분해" → 넝쿨 뭉치를 걷어 내고 깔끔하게):
+    두 줄 테 · 네 모서리의 작은 네 갈래 별 · 위아래 가운데 초승달과 양옆으로 가늘어지는 선 · 가운데 창의 고리와 잎(그대로)"""
     pen = Pen(W, H); g = pen.g
     g.set_source_rgba(1, 1, 1, 1)
-    for poly in quadrant_shapes():
-        for fx in (0, 1):
-            for fy in (0, 1):
-                q = mirror(poly, fx, fy) * K
-                g.move_to(*q[0])
-                for p in q[1:]: g.line_to(*p)
-                g.close_path(); g.fill()
-    # 테 (두 줄) 와 메달 고리 · 구슬
+    def fill(poly):
+        q = poly * K
+        g.move_to(*q[0])
+        for p in q[1:]: g.line_to(*p)
+        g.close_path(); g.fill()
     def rr(inset, rad, w):
         x0, y0, x1, y1 = inset * K, inset * K, W - inset * K, H - inset * K; rk = rad * K
         g.new_path(); g.arc(x0 + rk, y0 + rk, rk, math.pi, 1.5 * math.pi); g.arc(x1 - rk, y0 + rk, rk, 1.5 * math.pi, 2 * math.pi)
         g.arc(x1 - rk, y1 - rk, rk, 0, 0.5 * math.pi); g.arc(x0 + rk, y1 - rk, rk, 0.5 * math.pi, math.pi); g.close_path()
         g.set_line_width(w * K); g.stroke()
     rr(4.6, 6, 1.3); rr(7.6, 4, 0.5)
+    # 가운데 창: 굵은 고리 · 가는 고리 · 그 사이 잎 32장
     g.new_path(); g.arc(50 * K, 70 * K, 21.6 * K, 0, 2 * math.pi); g.set_line_width(1.7 * K); g.stroke()
     g.new_path(); g.arc(50 * K, 70 * K, 26.2 * K, 0, 2 * math.pi); g.set_line_width(0.45 * K); g.stroke()
     for i in range(32):
         a = i / 32 * 2 * math.pi; side = 1 if i % 2 else -1
         x, y = 50 + math.cos(a) * 23.9, 70 + math.sin(a) * 23.9
-        lf = leaf_poly(x - math.cos(a) * 0.2 * side, y - math.sin(a) * 0.2 * side, a + math.pi / 2 + side * 0.55, 2.5, 0.85) * K
-        g.move_to(*lf[0])
-        for q in lf[1:]: g.line_to(*q)
-        g.close_path(); g.fill()
-    # 위 · 아래 가운데 초승달
-    for cy, flip in ((10.5, 1), (129.5, -1)):
-        g.new_path(); g.arc(50 * K, cy * K, 3.0 * K, 0, 2 * math.pi); g.new_sub_path(); g.arc((50 + 1.4) * K, (cy - 0.9 * flip) * K, 2.6 * K, 0, 2 * math.pi)
-        g.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); g.fill(); g.set_fill_rule(cairo.FILL_RULE_WINDING)
+        fill(leaf_poly(x - math.cos(a) * 0.2 * side, y - math.sin(a) * 0.2 * side, a + math.pi / 2 + side * 0.55, 2.5, 0.85))
+    # 네 모서리: 작은 네 갈래 별 하나씩
+    for (x, y) in ((14, 14), (86, 14), (14, 126), (86, 126)):
+        fill(star4(x, y, 3.3, 0.62))
+    # 위아래 가운데: 초승달 양옆으로 가늘어지는 선, 끝에 작은 구슬
+    for cy in (15.5, 124.5):
+        for sgn in (-1, 1):
+            line = np.array([[50 + sgn * (4.4 + 10.6 * t), cy] for t in np.linspace(0, 1, 30)])
+            fill(tapered(line, 0.55, 0.12))
+            g.new_path(); g.arc((50 + sgn * 16.6) * K, cy * K, 0.62 * K, 0, 2 * math.pi); g.fill()
     if extra: extra(g)
-    return pen.array()[..., 3]
+    m = pen.array()[..., 3]
+    for cy, fl in ((15.5, 1), (124.5, -1)):
+        m = np.maximum(m, crescent_mask(K, W, H, 50, cy, 2.8, fl))
+    return m
 
 def emboss(mask, K, light=(-0.55, -0.75, 0.75), base=(0.76, 0.78, 0.84), hi=(1.0, 1.0, 1.0), shade=(0.36, 0.37, 0.5)):
     """마스크 → 돋을새김 은 (미리 곱한 RGBA)"""
@@ -184,19 +172,84 @@ def night_window(img, K, cx=50, cy=70, R=20.6):
     inner = smoothstep(R - 2.2, R, d) * m
     img[..., :3] *= (1 - 0.4 * inner)[..., None]
 
+def phase_rgb(u, v, cx, cy, r, theta, lit=(0.93, 0.945, 0.985), dark=(0.1, 0.13, 0.28)):
+    """달의 위상 원판 (색, 원판 마스크): theta 는 위상각 (0 그믐 · pi 보름). pi 까지는 오른쪽부터 차오르고, 그 뒤로는 오른쪽부터 기운다"""
+    px = (u - cx) / r; py = (v - cy) / r
+    s = np.sqrt(np.clip(1 - py * py, 0, 1))
+    c = math.cos(theta); e = 2.2 / (r * 6)
+    litm = smoothstep(c * s - e, c * s + e, px) if theta <= math.pi else smoothstep(-c * s + e, -c * s - e, px)
+    d = np.hypot(px, py)
+    disc = smoothstep(1 + e, 1 - e, d)
+    limb = np.sqrt(np.clip(1 - d * d, 0, 1))
+    L = np.array(lit) * (0.8 + 0.2 * limb)[..., None]
+    D = np.array(dark) + np.array([0.04, 0.05, 0.08]) * limb[..., None]
+    return D * (1 - litm[..., None]) + L * litm[..., None], disc
+
+def rays_mask(K, W, H, cx, cy, r0, n, lens, w0, skip=()):
+    """창 둘레의 은 빛살 (가늘어지는 선). skip: 빛살을 두지 않을 방향 [(각도, 반폭)]"""
+    pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
+    for i in range(n):
+        a = i / n * 2 * math.pi - math.pi / 2
+        if any(abs(((a - ga + math.pi) % (2 * math.pi)) - math.pi) < gw for ga, gw in skip): continue
+        L = lens[i % len(lens)]
+        rib = tapered(np.array([[cx + math.cos(a) * (r0 + L * t), cy + math.sin(a) * (r0 + L * t)] for t in np.linspace(0, 1, 24)]), w0, 0.04) * K
+        g.move_to(*rib[0])
+        for q in rib[1:]: g.line_to(*q)
+        g.close_path(); g.fill()
+    return pen.array()[..., 3]
+
 def back(px=450):
     K = 2 * px / 100; W, H = int(100 * K), int(140 * K)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); u = xx / K; v = yy / K
     img = np.zeros((H, W, 4), np.float32); img[..., 3] = 1
     img[..., :3] = pearl(H, W, K)
+    cx, cy = 50, 70
+    d = np.hypot(u - cx, v - cy)
+    # 달빛 오라: 창 둘레에 옅은 푸른 라일락 빛 (은 빛살이 돋보이게)
+    aura = np.exp(-((d - 27) / 15) ** 2) * smoothstep(20, 27, d)
+    img[..., :3] = img[..., :3] * (1 - aura[..., None] * 0.32) + np.array([0.80, 0.84, 0.95]) * aura[..., None] * 0.32
     night_window(img, K)
-    mask = ornament_mask(K, W, H)
-    # 넝쿨 그림자 (오른쪽 아래로 살짝, 흐리게) → 흰 바탕에서 은이 또렷해진다
-    sh = cv2.GaussianBlur(mask, (0, 0), K * 0.55)
-    M = np.float32([[1, 0, 0.55 * K], [0, 1, 0.8 * K]])
-    sh = cv2.warpAffine(sh, M, (W, H))
+    # 창 속: 보름달 달무리 + 반짝이는 네 갈래 별
+    mx, my = cx + 5.5, cy - 6.5
+    dm = np.hypot(u - mx, v - my); win = smoothstep(20.85, 20.35, d)
+    halo = (np.exp(-((dm - 8.4) / 1.6) ** 2) * 0.22 + np.exp(-np.clip(dm - 7.8, 0, None) / 6) * 0.18) * win * smoothstep(7.6, 8.2, dm)
+    img[..., :3] += np.array([0.75, 0.82, 1.0]) * halo[..., None]
+    pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
+    for (sx, sy, L) in [(cx - 11, cy - 9, 2.6), (cx - 4, cy + 2.5, 1.7), (cx + 11.5, cy + 6.5, 2.1), (cx - 14, cy + 6, 1.4), (cx + 1, cy - 14, 1.5)]:
+        q = star4(sx, sy, L, L * 0.13, minor=0.3) * K
+        g.move_to(*q[0])
+        for p in q[1:]: g.line_to(*p)
+        g.close_path(); g.fill()
+    st = pen.array(); gl = glow(st, 1.6 * K, 1.6); gl[..., :3] = np.array([0.7, 0.8, 1.0]) * gl[..., 3:4]
+    add(img, gl, 0.8); add(img, st, 1.0)
+    # 은 장식: 테 · 모서리 별 · 위아래 초승달 · 창 고리와 잎 + 위상 창의 은 테 + 빛살 (위상 창 자리는 비운다)
+    R_ph, r_ph = 31.6, 3.05
+    ph = [i / 8 * 2 * math.pi for i in range(8)]  # 0 = 위, 시계 방향
+    def bezels(g):
+        for a in ph:
+            g.new_path(); g.arc((cx + math.sin(a) * R_ph) * K, (cy - math.cos(a) * R_ph) * K, (r_ph + 0.5) * K, 0, 2 * math.pi); g.set_line_width(0.75 * K); g.stroke()
+    rays = rays_mask(K, W, H, cx, cy, 28.2, 64, [12.8, 6.4, 9.6, 6.4], 0.62, skip=[(a - math.pi / 2, 0.075) for a in ph])
+    mask = np.maximum(ornament_mask(K, W, H, bezels), rays * (0.85 - 0.6 * smoothstep(28, 41, d)))
+    # 그림자 (오른쪽 아래로 살짝, 흐리게) → 흰 바탕에서 은이 또렷해진다
+    sh = cv2.warpAffine(cv2.GaussianBlur(mask, (0, 0), K * 0.55), np.float32([[1, 0, 0.55 * K], [0, 1, 0.8 * K]]), (W, H))
     img[..., :3] *= (1 - 0.34 * sh)[..., None]
-    silver = emboss(mask, K)
-    over(img, silver)
+    # 위상 여덟: 작은 밤하늘 창 안의 달 (위 보름 → 시계 방향으로 기울어 아래 그믐 → 다시 차오름)
+    for a in ph:
+        x, y = cx + math.sin(a) * R_ph, cy - math.cos(a) * R_ph
+        theta = (math.pi + a) % (2 * math.pi)
+        dd = np.hypot(u - x, v - y); wm = smoothstep(r_ph + 0.12, r_ph - 0.12, dd)
+        skyc = np.array([0.05, 0.08, 0.2]) + np.array([0.06, 0.08, 0.16]) * np.clip(dd / r_ph, 0, 1)[..., None]
+        img[..., :3] = img[..., :3] * (1 - wm[..., None]) + skyc * wm[..., None]
+        rgb, disc = phase_rgb(u, v, x, y, r_ph * 0.74, theta)
+        img[..., :3] = img[..., :3] * (1 - disc[..., None]) + rgb * disc[..., None]
+        lit = (1 - math.cos(theta)) / 2  # 밝은 만큼 둘레가 빛난다
+        bloom = np.exp(-np.clip(dd - r_ph * 0.74, 0, None) / 0.9) * wm * (1 - disc) * (0.15 + 0.75 * lit)
+        img[..., :3] += np.array([0.55, 0.62, 0.85]) * bloom[..., None] * 0.35
+        img[..., :3] *= (1 - 0.35 * smoothstep(r_ph - 0.9, r_ph, dd) * wm)[..., None]
+    over(img, emboss(mask, K))
+    # 모서리 별에 은은한 빛
+    lights = sum(np.exp(-np.hypot(u - x, v - y) / 2.2) for (x, y) in ((14, 14), (86, 14), (14, 126), (86, 126)))
+    img[..., :3] += np.array([0.5, 0.55, 0.7])[None, None] * lights[..., None] * 0.12
     img[..., :3] = np.clip(img[..., :3], 0, 1)
     p = save(img, 'moon/back.webp', size=(px, int(px * 1.4)), q=90, alpha=False)
     preview(img, '/tmp/art/moon_back.png')

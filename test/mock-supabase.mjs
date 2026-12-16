@@ -25,7 +25,7 @@ class Q {
       if (this.t === 'profiles' && T.some((r) => r.username === v.username || String(r.nickname).toLowerCase() === String(v.nickname).toLowerCase())) return { data: null, error: { message: 'duplicate' } };
       if (this.t === 'room_members') { if (T.some((r) => r.room_id === v.room_id && r.user_id === v.user_id)) return { data: null, error: this.op === 'upsert' ? null : { message: 'dup' } }; }
       if (this.t === 'profiles') { if (T.some((r) => r.login === v.login)) return { data: null, error: { message: 'duplicate login' } }; v = Object.assign({ gold: 10000, gems: 0, gem_league: 0, free_day: null, free_n: 0, stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], league: 0, role: 'player', renamed_at: null, reset_at: null, crown: true, win_day: null, nick_at: null, recovery: null }, v); }
-      if (this.t === 'rooms') { if (v.code && T.some((r) => r.code === v.code)) return { data: null, error: { code: '23505', message: 'duplicate code' } }; v.updated_at = new Date().toISOString(); }
+      if (this.t === 'rooms') { if (v.code && T.some((r) => r.code === v.code)) return { data: null, error: { code: '23505', message: 'duplicate code' } }; v.updated_at = new Date(Date.now()).toISOString(); }
       if (this.t === 'friends') { if (!(v.a < v.b) || T.some((r) => r.a === v.a && r.b === v.b)) return { data: null, error: { code: '23505', message: 'dup' } }; }
       T.push(v);
       return { data: null, error: null };
@@ -138,7 +138,7 @@ export function createClient() {
         if (db.room_members.some((m) => m.user_id === a.p_uid)) return err('in_room');
         if (p.renamed_at && p.renamed_at > a.p_since) return err('rename_wait');
         if (db.profiles.some((r) => r.username === a.p_name || (r.id !== a.p_uid && String(r.nickname).toLowerCase() === a.p_name))) return err('taken');
-        p.login = p.login || p.username; if (p.nickname === p.username) p.nickname = a.p_name; p.username = a.p_name; p.renamed_at = new Date().toISOString();
+        p.login = p.login || p.username; if (p.nickname === p.username) p.nickname = a.p_name; p.username = a.p_name; p.renamed_at = new Date(Date.now()).toISOString();
         return { data: { ok: true, name: a.p_name }, error: null };
       }
       if (fn === 'holdem_name_taken') { const n = String(a.p_name).toLowerCase(); return { data: db.profiles.some((r) => String(r.nickname).toLowerCase() === n || r.username === n), error: null }; }
@@ -150,7 +150,7 @@ export function createClient() {
         if (db.room_members.some((m) => m.user_id === a.p_uid)) return err('in_room');
         if (p.nick_at && p.nick_at > a.p_since) return err('nick_wait');
         if (db.profiles.some((r) => r.id !== a.p_uid && (String(r.nickname).toLowerCase() === n.toLowerCase() || r.username === n.toLowerCase()))) return err('nick_taken');
-        p.nickname = n; p.nick_at = new Date().toISOString();
+        p.nickname = n; p.nick_at = new Date(Date.now()).toISOString();
         return { data: { ok: true, nick: n }, error: null };
       }
       if (fn === 'holdem_admin_gold') {
@@ -176,12 +176,12 @@ export function createClient() {
         if (got + a.p_amount > a.p_recv_cap) return err('cap_recv', Math.max(a.p_recv_cap - got, 0));
         if (from.gold - a.p_amount < a.p_keep) return err('keep');
         from.gold -= a.p_amount; to.gold += a.p_amount;
-        db.gifts.push({ from_id: a.p_from, to_id: a.p_to, amount: a.p_amount, created_at: new Date().toISOString() });
+        db.gifts.push({ from_id: a.p_from, to_id: a.p_to, amount: a.p_amount, created_at: new Date(Date.now()).toISOString() });
         return { data: { ok: true, gold: from.gold, left: a.p_send_cap - sent - a.p_amount }, error: null };
       }
       const r = db.rooms.find((x) => x.id === a.p_room && x.version === a.p_version);
       if (!r) return { data: null, error: null };
-      r.state = JSON.parse(JSON.stringify(a.p_state)); r.version++; r.humans = a.p_humans; r.updated_at = new Date().toISOString();
+      r.state = JSON.parse(JSON.stringify(a.p_state)); r.version++; r.humans = a.p_humans; r.updated_at = new Date(Date.now()).toISOString();
       for (const e of a.p_events) db.room_events.push({ id: ++db.eid, room_id: r.id, seq: r.version, user_id: e.to || null, events: JSON.parse(JSON.stringify(e.events)) });
       for (const e of a.p_events) (db.evlog = db.evlog || []).push({ room_id: r.id, user_id: e.to || null, events: e.events }); // 시험용: 지워지지 않는 이벤트 기록
       for (const c of a.p_credits) { if (c.amount > 0) db.profiles.find((p) => p.id === c.uid)[c.cur === 'gem' ? 'gems' : 'gold'] += c.amount; if (c.game) game(c.uid, c.game); }

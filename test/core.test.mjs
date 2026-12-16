@@ -749,6 +749,40 @@ const deckFor = (pops) => C(pops).reverse();
   r.arrive = Date.now() - 1000;
   R.leave(r, 'h2');
   assert.ok(r.arrive >= Date.now() + 7000, '나간 뒤 한 간격 기다린다');
-  ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 비공개 방은 AI 없이 둘부터`);
+  // 공개 방에 사람이 들어오면 그 사람이 다음 AI 자리를 차지한 셈: 다음 AI 는 한 간격 뒤에 온다
+  r = R.createRoom('o3', { league: 0, code: 'ABCDEJ', kind: 'open' });
+  R.join(r, who('h'));
+  R.maintain(r, { rng: E.rng32(4), name: () => 'ai' });
+  r.arrive = Date.now() + 500;
+  R.join(r, who('h2'));
+  assert.ok(r.arrive >= Date.now() + 7000, '사람이 오면 다음 AI 는 한 간격 뒤');
+  // 정한 인원까지 찬 공개 방에 사람이 들어오면, 판 사이에 할 만큼 한 AI 가 자리를 내준다 (사람 수는 줄이지 않는다)
+  for (const late of [false, true]) {
+    r = R.createRoom('o4', { league: 0, code: 'ABCDEK', kind: 'open' });
+    R.join(r, who('h'));
+    const c = { rng: E.rng32(late ? 6 : 5), name: () => 'ai', now: 0 };
+    R.maintain(r, c); r.cap = 5;
+    for (let t = 1000; seated(r) < 5; t += 1000) { c.now = t; R.maintain(r, c); }
+    r.seats.forEach((x, i) => { if (x && x.bot) x.sat = i === 3 ? -40 : 0; }); // 3번 자리 AI 가 가장 오래 했다
+    const name3 = r.seats[3] && r.seats[3].bot ? r.seats[3].name : null;
+    if (late) { R.begin(r, E.rng32(7)); assert.ok(R.active(r)); }
+    const j = R.join(r, who('h3'));
+    assert.equal(!!j.queued, late, late ? '판 도중이면 기다렸다가 앉는다' : '판 사이면 바로 앉는다');
+    if (late) r.hand.done = true;
+    c.now += 1000;
+    const m = R.maintain(r, c);
+    assert.ok(R.seatOf(r, 'h3') >= 0, '들어온 사람이 앉았다');
+    assert.equal(seated(r), 5, '인원은 정한 만큼 그대로');
+    assert.equal(botsIn(r), 3, 'AI 하나가 나갔다 (넷 → 셋)');
+    if (name3) assert.ok(m.events.some((e) => e.t === 'leave' && e.seat === 3), '할 만큼 한 AI 가 나간다');
+    // 사람이 정한 인원보다 많아지면 AI 는 모두 비키지만 사람은 그대로 앉는다
+    for (const u of ['h4', 'h5', 'h6']) R.join(r, who(u));
+    c.now += 1000; R.maintain(r, c);
+    assert.equal(botsIn(r), 0, 'AI 는 모두 비킨다');
+    assert.equal(seated(r), 5, '사람 다섯은 그대로 앉아 있다');
+    c.now += 120000; R.maintain(r, c);
+    assert.equal(botsIn(r), 0, '정한 인원이 사람으로 찼으니 AI 는 더 오지 않는다');
+  }
+  ok(`방 종류: 게임 시작 테이블은 바로 차고 · 공개 방은 혼자 시작해 AI 가 5~15초 뒤부터 8초 이상 간격으로 하나씩(4~6명까지) · 사람이 오면 다음 AI 는 한 간격 뒤 · 인원이 넘치면 AI 가 비킨다 · 비공개 방은 AI 없이 둘부터`);
 }
 console.log(n + ' groups passed');

@@ -53,13 +53,16 @@ function sit(room, seat, who) {
 // 사람을 앉힌다. 판이 진행 중이면 기다렸다가 다음 판 사이에 앉는다(queued).
 export function join(room, who) {
   if (seatOf(room, who.uid) >= 0 || room.queue.some((q) => q.uid === who.uid)) return { events: [], queued: false, already: true };
-  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); return { events: [], queued: true }; }
+  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); bumpArrive(room); return { events: [], queued: true }; }
   let seat = room.seats.findIndex((s) => !s);
   const ev = [];
   if (seat < 0) { seat = readyBot(room); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
   if (room.wait) delete room.wait[seat];
+  bumpArrive(room);
   return { events: ev.concat(sit(room, seat, who)), queued: false };
 }
+// 공개 방에 사람이 오면, 그 사람이 다음 AI 자리를 차지한 셈이라 다음 AI 는 한 간격 뒤에 온다
+function bumpArrive(room) { if (kindOf(room) === 'open' && room.arrive != null) room.arrive = Math.max(room.arrive, Date.now() + arriveGap(Math.random)); }
 // 자리가 꽉 찬 테이블에 사람이 오면 비켜 줄 AI: 할 만큼 한(앉은 판 수 ÷ 하려던 판 수가 가장 큰) AI. 없으면 -1
 function readyBot(room) {
   let best = -1, most = -1;
@@ -207,6 +210,16 @@ export function maintain(room, ctx) {
     ev.push({ t: 'leave', seat: i });
   });
   const kind = kindOf(room);
+  // 공개 방에 사람이 들어와 정한 인원(cap)을 넘으면 AI 가 자리를 내준다: 할 만큼 한 AI 부터 (2026-12-16 사용자: "방이 있으면 플레이어가 거기 참여, AI 는 나가지고")
+  if (kind === 'open' && room.cap != null) {
+    while (seated() > room.cap) {
+      const i = readyBot(room);
+      if (i < 0) break;
+      room.recent = [...(room.recent || []), room.seats[i].name].slice(-12);
+      room.seats[i] = null; left++;
+      ev.push({ t: 'leave', seat: i });
+    }
+  }
   if (kind === 'open' && ctx) arrivals(room, ctx, ev, left);
   else if (kind === 'auto' && ctx && ctx.fill !== false) {
     for (let i = 0; i < room.seats.length; i++) {

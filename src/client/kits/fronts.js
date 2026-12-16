@@ -84,10 +84,12 @@ const F = {
       + '@keyframes fzLens{0%,100%{transform:scale(.96);opacity:.85}50%{transform:scale(1.04);opacity:1}}',
   },
   phoenix: {
-    ink: '#2A0E05', red: '#E2321A', bg: '#FFF2D8', lift: 'rgba(255,236,200,.6)',
+    ink: '#2A0E05', red: '#E2321A', bg: 'transparent', lift: 'rgba(255,236,200,.6)', // 탄 가장자리 바깥은 비어 있어(투명) 테이블이 비친다
     html: '<i class="fz pem"></i><i class="fz psp p1"></i><i class="fz psp p2"></i><i class="fz psp p3"></i>',
-    // 그을린 테와 불길이 숨 쉬듯 빛나고, 왼쪽 아래에서 불씨가 피어오른다
-    css: (u) => '.card.dk-phoenix .fz.pem{inset:0;background:url("' + u('sets/phoenix/fember.webp') + '") 0 0/100% 100% no-repeat;mix-blend-mode:screen;animation:fzGlow 2.6s ease-in-out infinite}'
+    // 울퉁불퉁하게 탄 테와 불길이 숨 쉬듯 빛나고, 왼쪽 아래에서 불씨가 피어오른다.
+    // 2026-12-16 사용자: "종이에서 테두리 검은색 부분은 없애고 종이 울퉁불퉁한 건 유지" → 탄 테 바깥의 검은 자리를 비웠다. 네모 테두리 선 · 빛은 탄 종이 모양과 어긋나 뺐다 (빛은 그림의 불씨 테가 낸다)
+    css: (u) => '.card.dk-phoenix .cf.cf.front{box-shadow:none}'
+      + '.card.dk-phoenix .fz.pem{inset:0;background:url("' + u('sets/phoenix/fember.webp') + '") 0 0/100% 100% no-repeat;mix-blend-mode:screen;animation:fzGlow 2.6s ease-in-out infinite}'
       + '.card.dk-phoenix .fz.psp{left:14px;top:128px;width:3px;height:3px;border-radius:50%;background:#FFE7A0;box-shadow:0 0 4px 1px rgba(255,140,40,.9);opacity:0;animation:fzSpark 2.8s ease-out infinite}'
       + '.card.dk-phoenix .fz.p2{left:22px;animation-delay:-.9s;animation-duration:3.3s}.card.dk-phoenix .fz.p3{left:8px;top:120px;animation-delay:-1.9s;animation-duration:2.5s}'
       + '@keyframes fzSpark{0%{opacity:0;transform:translate(0,0) scale(1)}15%{opacity:1}100%{opacity:0;transform:translate(9px,-46px) scale(.4)}}',

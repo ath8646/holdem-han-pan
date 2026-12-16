@@ -70,11 +70,17 @@ def contrast(img, ink, red, name):
     print(f'  {name}: 명암비 숫자 {out[0]} (4.5 이상) · 빨강 {out[1]} (3 이상)')
     return out
 
-def finish(img, name, ink, red, q=86):
-    img[..., :3] = np.clip(img[..., :3], 0, 1); img[..., 3] = 1
-    contrast(img, ink, red, name)
+def finish(img, name, ink, red, q=86, under=None):
+    """under: 바탕이 비치는(투명한) 앞면이면 글자 자리 명암비를 잴 때 깔 색 (투명한 채로 저장한다)"""
+    if under is None:
+        img[..., :3] = np.clip(img[..., :3], 0, 1); img[..., 3] = 1
+        contrast(img, ink, red, name)
+    else:
+        img[..., :3] = np.clip(img[..., :3], 0, img[..., 3:4]); img[..., 3] = np.clip(img[..., 3], 0, 1)
+        chk = img.copy(); chk[..., :3] += np.asarray(under, np.float32) * (1 - img[..., 3:4]); chk[..., 3] = 1
+        contrast(chk, ink, red, name)
     preview(img, f'/tmp/art/f_{name}.png')
-    return save(img, f'{name}/face.webp', size=(PX, int(PX * 1.4)), q=q, alpha=False)
+    return save(img, f'{name}/face.webp', size=(PX, int(PX * 1.4)), q=q, alpha=under is not None)
 
 def shadow_of(layer, dx, dy, r, k):
     a = cv2.GaussianBlur(layer[..., 3], (0, 0), r * K)
@@ -398,7 +404,9 @@ def bolt(flash=False):
 # ═════════ 6단계 ═════════
 
 def moon_front():
-    """월광 (1,200): 흰 진주 바탕, 모서리마다 은 넝쿨, 오른쪽 위 은테 둥근 창 속 초승달 밤하늘, 아래쪽 옅은 안개 (움직이는 안개 · 진주빛은 CSS)"""
+    """월광 (1,200): 흰 진주 바탕, 은 두 줄 테, 오른쪽 위 잎 고리를 두른 둥근 창 속 초승달 밤하늘, 아래쪽 옅은 안개 (움직이는 안개 · 진주빛은 CSS).
+    가장자리에는 테 말고 아무것도 두지 않는다 (작은 장식은 카드가 작게 보일 때 먼지처럼 보인다).
+    2026-12-16 사용자: "월광은 카드 더 화려하게" → 창 둘레에 달빛 오라와 카드 안쪽으로 뻗는 은 빛살(테에 닿지 않게), 초승달 달무리, 창 속 반짝이는 별 셋"""
     import moon as M
     img = solid(col('#F4F3F7'))
     img[..., :3] = M.pearl(H, W, K, seed=5)
@@ -406,36 +414,41 @@ def moon_front():
     fog = np.exp(-((V - 140) / 20) ** 2) * (0.55 + 0.45 * fbm((H, W), 4, 4, 81))
     img[..., :3] = img[..., :3] * (1 - fog[..., None] * 0.5) + col('#BAC6E0') * fog[..., None] * 0.5
     calm(img, None, 0.6)
-    # 둥근 창 (오른쪽 위): 밤하늘 + 초승달 + 별
     cx, cy, R = 73, 29.5, 14.2
-    d = np.hypot(U - cx, V - cy); m = smoothstep(R + 0.25, R - 0.25, d)
+    d = np.hypot(U - cx, V - cy)
+    # 달빛 오라: 창 둘레에 옅은 푸른 라일락 빛 (은 빛살이 돋보이게)
+    aura = np.exp(-((d - 19) / 7) ** 2) * smoothstep(13.5, 19, d)
+    img[..., :3] = img[..., :3] * (1 - aura[..., None] * 0.3) + np.array([0.80, 0.84, 0.95]) * aura[..., None] * 0.3
+    # 둥근 창 (오른쪽 위): 밤하늘 + 달무리를 두른 초승달 + 별
+    m = smoothstep(R + 0.25, R - 0.25, d)
     sky = col('#0A1230')[None, None] * (1 - smoothstep(0, R * 1.3, d))[..., None] + col('#22305C')[None, None] * smoothstep(0, R * 1.2, d)[..., None] * 0.6
     mx, my, mr = cx + 3.0, cy - 2.8, 5.8
-    sky = sky + col('#6F86C8') * np.exp(-np.hypot(U - mx, V - my) / 4.5)[..., None] * 0.35
+    dm = np.hypot(U - mx, V - my)
+    sky = sky + col('#6F86C8') * np.exp(-dm / 4.5)[..., None] * 0.45
     rng = np.random.default_rng(12)
-    for i in range(30):
+    for i in range(22):
         a = rng.uniform(0, 2 * math.pi); rr_ = R * math.sqrt(rng.uniform(0.05, 0.9)); sx, sy = cx + math.cos(a) * rr_, cy + math.sin(a) * rr_
         if math.hypot(sx - mx, sy - my) < mr * 1.5: continue
         s = rng.uniform(0.1, 0.2); sky = sky + np.exp(-((U - sx) ** 2 + (V - sy) ** 2) / (s * s))[..., None] * np.array([0.9, 0.93, 1.0]) * rng.uniform(0.6, 1)
-    full = smoothstep(mr + 0.15, mr - 0.15, np.hypot(U - mx, V - my)); bite = smoothstep(mr * 0.86 + 0.15, mr * 0.86 - 0.15, np.hypot(U - (mx + 2.0), V - (my - 1.3)))
+    full = smoothstep(mr + 0.15, mr - 0.15, dm); bite = smoothstep(mr * 0.86 + 0.15, mr * 0.86 - 0.15, np.hypot(U - (mx + 2.0), V - (my - 1.3)))
     cres = np.clip(full - bite, 0, 1)
-    sky = sky * (1 - cres[..., None]) + col('#EEF1FA') * cres[..., None]
+    sky = sky + np.array([0.6, 0.7, 1.0]) * cv2.GaussianBlur(cres.astype(np.float32), (0, 0), K * 1.3)[..., None] * 0.55  # 달무리
+    sky = sky * (1 - cres[..., None]) + col('#F2F4FC') * cres[..., None]
     img[..., :3] = img[..., :3] * (1 - m[..., None]) + sky * m[..., None]
     img[..., :3] *= (1 - 0.35 * smoothstep(R - 1.6, R, d) * m)[..., None]
-    # 은 장식 마스크: 두 줄 테 + 모서리 넝쿨(작게) + 창 둘레 고리와 잎
+    # 창 속 반짝이는 네 갈래 별 셋
+    pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
+    for (sx, sy, L) in [(cx - 7.5, cy - 4.5, 2.0), (cx - 3.5, cy + 7.0, 1.4), (cx + 7.5, cy + 6.0, 1.2)]:
+        q = M.star4(sx, sy, L, L * 0.13, minor=0.3) * K
+        g.move_to(*q[0])
+        for p in q[1:]: g.line_to(*p)
+        g.close_path(); g.fill()
+    st = pen.array(); gl = glow(st, 1.3 * K, 1.6); gl[..., :3] = np.array([0.7, 0.8, 1.0]) * gl[..., 3:4]
+    gl[..., :3] *= m[..., None]; gl[..., 3] *= m
+    add(img, gl, 0.8); add(img, st, 1.0)
+    # 은 장식 마스크: 두 줄 테 + 창 둘레 고리와 잎 (2026-12-16 사용자: "카드 가에 있는 장식들이 너무 지저분해" → 모서리 넝쿨 · 늘어진 넝쿨을 뺐다)
     pen = Pen(W, H); g = pen.g; g.set_source_rgba(1, 1, 1, 1)
     frame(g, 3.8, 6, 0.9, (1, 1, 1, 1)); frame(g, 5.9, 4.4, 0.35, (1, 1, 1, 1))
-    corner = []
-    a = M.scroll((6.5, 15), (0.2, -1), (15.5, 9.8), 2.6, math.pi * 1.05, 1, 1.2); corner.append(M.tapered(a, 1.0, 0.3))
-    b = M.scroll((6.5, 15), (0.4, 1), (10.5, 24), 2.4, math.pi * 1.0, -1, 1.15); corner.append(M.tapered(b, 0.95, 0.28))
-    corner.append(M.leaf_poly(8.2, 13.2, -0.9, 3.2, 1.0))
-    for poly in corner:
-        for fx in (0, 1):
-            for fy in (0, 1):
-                q = M.mirror(poly, fx, fy) * K
-                g.move_to(*q[0])
-                for p in q[1:]: g.line_to(*p)
-                g.close_path(); g.fill()
     g.new_path(); g.arc(cx * K, cy * K, (R + 0.6) * K, 0, 2 * math.pi); g.set_line_width(1.6 * K); g.stroke()
     g.new_path(); g.arc(cx * K, cy * K, (R + 4.6) * K, 0, 2 * math.pi); g.set_line_width(0.45 * K); g.stroke()
     for i in range(16):  # 은 구슬
@@ -448,31 +461,20 @@ def moon_front():
         g.move_to(*lf[0])
         for q in lf[1:]: g.line_to(*q)
         g.close_path(); g.fill()
-    # 창 아래로 늘어진 넝쿨 (오른쪽 가장자리)
-    hang = M.scroll((cx + 6, cy + R + 3.5), (0.5, 1), (91, 66), 2.6, math.pi * 1.5, 1, 1.1)
-    poly = M.tapered(hang, 0.9, 0.25) * K
-    g.move_to(*poly[0])
-    for p in poly[1:]: g.line_to(*p)
-    g.close_path(); g.fill()
-    for f, sd in ((0.3, -1), (0.55, 1)):
-        (px_, py_), ang = M.along(hang, f)
-        lf = M.leaf_poly(px_, py_, ang + sd * 0.9, 2.4, 0.8) * K
-        g.move_to(*lf[0])
-        for q in lf[1:]: g.line_to(*q)
-        g.close_path(); g.fill()
-    # 왼쪽 아래 넝쿨 한 줄기 (안개 위로)
-    vine = M.scroll((9, 134), (1, -0.6), (26, 118), 3.6, math.pi * 0.2, -1, 1.15)
-    poly = M.tapered(vine, 1.1, 0.3) * K
-    g.move_to(*poly[0])
-    for p in poly[1:]: g.line_to(*p)
-    g.close_path(); g.fill()
-    for f, sd in ((0.25, 1), (0.45, -1), (0.62, 1)):
-        (px_, py_), ang = M.along(vine, f)
-        lf = M.leaf_poly(px_, py_, ang + sd * 0.9, 3.0, 1.0) * K
-        g.move_to(*lf[0])
-        for q in lf[1:]: g.line_to(*q)
-        g.close_path(); g.fill()
     mask = pen.array()[..., 3]
+    # 은 빛살: 창 둘레에서 바깥으로, 테에 닿지 않게 줄이고 끝으로 갈수록 옅게
+    rp = Pen(W, H); rg = rp.g; rg.set_source_rgba(1, 1, 1, 1)
+    n, lens, r0 = 44, [7.6, 3.6, 5.6, 3.6], R + 5.5
+    for i in range(n):
+        a = (i + 0.5) / n * 2 * math.pi; ca, sa = math.cos(a), math.sin(a)
+        room = min(t for t in ((91.5 - cx) / ca if ca > 1e-6 else (8.5 - cx) / ca if ca < -1e-6 else 1e9, (131.5 - cy) / sa if sa > 1e-6 else (8.5 - cy) / sa if sa < -1e-6 else 1e9) if t > 0)
+        L = min(lens[i % 4], room - r0 - 1.2)
+        if L < 1.4: continue
+        rib = M.tapered(np.array([[cx + ca * (r0 + L * t), cy + sa * (r0 + L * t)] for t in np.linspace(0, 1, 20)]), 0.5, 0.04) * K
+        rg.move_to(*rib[0])
+        for q in rib[1:]: rg.line_to(*q)
+        rg.close_path(); rg.fill()
+    mask = np.maximum(mask, rp.array()[..., 3] * (0.85 - 0.55 * smoothstep(r0, r0 + 8, d)))
     sh = cv2.warpAffine(cv2.GaussianBlur(mask, (0, 0), K * 0.5), np.float32([[1, 0, 0.45 * K], [0, 1, 0.7 * K]]), (W, H))
     img[..., :3] *= (1 - 0.3 * sh)[..., None]
     over(img, M.emboss(mask, K))
@@ -871,25 +873,25 @@ def flame_shape(g, x, y, h, w, lean):
     g.close_path()
 
 def phoenix_front(ember_out=True):
-    """불사조 (1,200): 불에 그을린 가장자리가 빛나는 따뜻한 종이, 오른쪽 위 불꽃 깃털, 왼쪽 아래 타오르는 불길 (불씨가 숨 쉬듯 빛나는 건 CSS)"""
+    """불사조 (1,200): 불에 그을려 가장자리가 울퉁불퉁한 따뜻한 종이(타는 테가 빛난다), 오른쪽 위 불꽃 깃털, 왼쪽 아래 타오르는 불길 (불씨가 숨 쉬듯 빛나는 건 CSS).
+    2026-12-16 사용자: "테두리에 검은색 있는 거 제거해 줘. 종이 질감이 더 맛있다" → "종이에서 테두리 검은색 부분은 없애고 종이 울퉁불퉁한 건 유지하라고":
+    울퉁불퉁하게 탄 종이 가장자리와 빛나는 불씨 테는 그대로 두고, 그 바깥의 검게 탄 부분은 비워(투명) 테이블이 비친다 — 카드가 탄 종이 한 장처럼 보인다"""
     base = col('#FFF2D8')
     img = solid(base)
     r = np.hypot((U - 50) / 56, (V - 70) / 78)
     img[..., :3] = base * (1 - smoothstep(0.3, 1.1, r)[..., None]) + col('#F5C27E') * smoothstep(0.3, 1.1, r)[..., None]
     img[..., :3] *= (0.97 + 0.05 * fbm((H, W), 5, 4, 151)[..., None])
-    # 그을린 가장자리
+    # 그을린 가장자리: 울퉁불퉁한 경계(th) 바깥은 탄 자리(char → 투명), 경계 안쪽은 그을린 띠(scorch), 경계에는 불씨 테(rim)
     e = np.minimum(np.minimum(U, 100 - U), np.minimum(V, 140 - V))
-    nz = fbm((H, W), 9, 5, 152)
-    th = 2.0 + 3.0 * nz + 1.6 * fbm((H, W), 30, 3, 153)
-    th = np.where((U < 50) & (V < 14), np.minimum(th, 3.8), th)  # 숫자 위쪽은 덜 탄다
+    th = 2.0 + 3.0 * fbm((H, W), 9, 5, 152) + 1.6 * fbm((H, W), 30, 3, 153)
+    wt = smoothstep(56, 44, U) * smoothstep(16, 11, V)  # 숫자 위쪽은 덜 탄다 (울퉁불퉁함은 남기고 얕게, 경계 없이 이어지게)
+    th = th * (1 - wt) + (2.0 + (th - 2.0) * 0.38) * wt
     char = smoothstep(th + 0.25, th - 0.25, e)
     rim = np.exp(-((e - th - 0.35) / 0.45) ** 2) * (0.6 + 0.4 * fbm((H, W), 25, 3, 154))
     scorch = smoothstep(th + 5, th, e) * (1 - char)
     img[..., :3] = img[..., :3] * (1 - scorch[..., None] * 0.55) + col('#8A3A10') * scorch[..., None] * 0.55
-    ctex = col('#24100A') * (0.7 + 0.6 * fbm((H, W), 40, 3, 155)[..., None])
-    img[..., :3] = img[..., :3] * (1 - char[..., None]) + ctex * char[..., None]
     emb = np.zeros((H, W, 4), np.float32)
-    emb[..., :3] = (col('#FF8A1F') * rim[..., None] * 1.1 + col('#FFD66A') * (rim ** 3)[..., None] * 0.8) * (1 - char[..., None] * 0.6)
+    emb[..., :3] = col('#FF8A1F') * rim[..., None] * 1.1 + col('#FFD66A') * (rim ** 3)[..., None] * 0.8
     emb[..., 3] = np.clip(rim, 0, 1)
     # 재 티끌
     rng = np.random.default_rng(156)
@@ -897,6 +899,7 @@ def phoenix_front(ember_out=True):
         x, y = rng.uniform(4, 96), rng.uniform(4, 136); s_ = rng.uniform(0.15, 0.35)
         img[..., :3] *= (1 - (np.exp(-(((U - x) ** 2 + (V - y) ** 2) / (s_ * s_))) * 0.35))[..., None]
     calm(img, None, 0.5)
+    img *= (1 - char)[..., None]  # 탄 자리는 비운다 (미리 곱한 알파) — 깃털 · 불길 · 불씨 빛은 그 위로 테이블까지 번진다
     # 불새 깃털 (오른쪽 위): 가는 깃가지가 깃대에서 바깥으로 휘어 나가며 노랑 → 주황 → 빨강, 끝에 눈 무늬, 가장자리는 불꽃으로 흩어진다
     fp = Pen(W, H); g = fp.g; rng = np.random.default_rng(157)
     rach = bez((58, 58), (63, 44), (74, 24), (90, 8), 80)
@@ -956,7 +959,7 @@ def phoenix_front(ember_out=True):
         eo = blank(W, H); add(eo, emb, 1.2); add(eo, gl2, 0.8); add(eo, gl, 0.4)
         eo[..., 3] = np.clip(eo[..., :3].max(-1), 0, 1); eo[..., :3] = np.clip(eo[..., :3], 0, 1)
         save(eo, 'phoenix/fember.webp', size=(PX // 2, int(PX * 1.4) // 2), q=72)
-    return finish(img, 'phoenix', '#2A0E05', '#E2321A')
+    return finish(img, 'phoenix', '#2A0E05', '#E2321A', under=base)
 
 def gun_front():
     """리볼버 (1,200): 결 낸 강철판, 볼트를 박은 검은 강철 테, 오른쪽 위 과녁과 총알 구멍, 왼쪽 아래 놋쇠 탄환 (빛이 훑는 건 CSS)"""

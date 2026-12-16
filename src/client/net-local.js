@@ -143,6 +143,7 @@ export function createLocal(opt) {
       token++;
       // 공개 방: 처음엔 혼자, AI 가 사람이 들어오는 빈도로 온다. 비공개 방: 예시 친구(방 코드를 받은 친구)만 온다 — 내가 만든 방이면 하나씩,
       // 친구 방으로 들어갈 때는 이미 앉아 있다. 게임 시작 테이블은 AI 가 바로 채운다.
+      // 이 기기 안의 연습·체험(가입 없이 한 판)·데모에는 다른 사람이 없으니 게임 시작은 AI 가 바로 채운다 (온라인의 게임 시작은 있는 방으로 가고, 없으면 공개 방을 연다)
       const made = !!(target && target.create), kind = made && target.open === true ? 'open' : made || (target && target.friend) ? 'private' : 'auto';
       room = R.createRoom('local', kind === 'auto' ? { league: lg } : { league: lg, code: newCode(rng), kind });
       me.gold -= buyIn;
