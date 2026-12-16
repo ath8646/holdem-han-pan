@@ -1,19 +1,45 @@
 // 소리는 전부 Web Audio 로 그 자리에서 만든다(파일 없음). 진동은 되는 기기에서만.
-let ctx = null, master = null, noise = null;
+let ctx = null, master = null, noise = null, limit = null, loud = null, verb = null, verbIn = null, crush = null;
+// 지금 만드는 소리를 보낼 곳(기본 master)과 울림(리버브)으로 보낼 양. via() 안에서만 바뀐다.
+let out = null, wet = 0;
 let lastChip = 0, voices = 0;
 export const Snd = { on: true, haptic: true };
 
+// 소리 길 (리미터 · 울림 · 거칠게 누르기 · 잡음) 을 소리판 c 위에 만든다
+function graph(c) {
+  ctx = c;
+  // 끝에 리미터를 둬서 총소리처럼 큰 소리를 크게 내도 찢어지지 않게 한다
+  limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -3; limit.knee.value = 2; limit.ratio.value = 20; limit.attack.value = 0.001; limit.release.value = 0.12;
+  limit.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = 0.55; master.connect(limit);
+  loud = ctx.createGain(); loud.gain.value = 1.35; loud.connect(limit); // 총소리 전용: master 보다 훨씬 크게
+  // 울림: 넓은 방처럼 퍼지는 꼬리 (두 귀가 조금씩 다른 잡음이 줄어드는 소리)
+  const len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t / 0.55) * (t < 0.012 ? t / 0.012 : 1) * (1 + (i % 1907 < 40 && t < 0.2 ? 2 : 0)); }
+  }
+  verb = ctx.createConvolver(); verb.buffer = ir;
+  verbIn = ctx.createGain(); verbIn.gain.value = 1;
+  const vg = ctx.createGain(); vg.gain.value = 0.6;
+  verbIn.connect(verb); verb.connect(vg); vg.connect(limit);
+  // 소리를 거칠게 눌러 주는 곡선 (총소리의 '쾅')
+  crush = ctx.createWaveShaper();
+  const cv = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; cv[i] = Math.tanh(x * 3.2) / Math.tanh(3.2); }
+  crush.curve = cv; crush.connect(loud);
+  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
 // 첫 터치(클릭) 안에서 불러야 소리가 열린다
 Snd.unlock = () => {
   try {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
-      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      graph(new AC());
     }
     if (ctx.state === 'suspended') ctx.resume();
   } catch (e) { ctx = null; }
@@ -30,7 +56,7 @@ function tone(t, f0, f1, peak, dur, type) {
   o.frequency.setValueAtTime(f0, t);
   if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   env(g, t, peak, dur);
-  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); link(g); o.start(t); o.stop(t + dur + 0.02);
 }
 function hiss(t, f0, f1, q, peak, dur, attack, kind) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -39,17 +65,95 @@ function hiss(t, f0, f1, q, peak, dur, attack, kind) {
   f.frequency.setValueAtTime(f0, t);
   if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   env(g, t, peak, dur, attack);
-  s.connect(f); f.connect(g); g.connect(master);
+  s.connect(f); f.connect(g); link(g);
   s.start(t, Math.random() * 0.9); s.stop(t + dur + 0.02);
 }
-const ready = () => Snd.on && ctx && ctx.state === 'running';
-const T = (d) => ctx.currentTime + (d || 0);
+// 만든 소리를 지금 보낼 곳으로 (울림으로도 조금)
+function link(g) {
+  g.connect(out || master);
+  if (wet > 0 && verbIn) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(verbIn); }
+}
+// fn 안에서 만드는 소리는 dest 로 가고, 울림으로 r 만큼 보낸다
+function via(dest, r, fn) { const po = out, pw = wet; out = dest; wet = r; try { fn(); } finally { out = po; wet = pw; } }
+
+/* ───────── 악기: 총소리 · 유리 · 불 · 목소리 · 우주 (세트들이 Snd.skin 으로 쓴다) ───────── */
+const NYQ = () => ctx.sampleRate * 0.45;
+// 진짜 총소리 한 발: 아주 짧은 파열 + 거칠게 눌린 '쾅' + 가슴을 치는 '둥' + 넓게 퍼지는 꼬리 + 멀리서 돌아오는 메아리 둘.
+// v: 세기(1 이 보통), p: 높낮이(작을수록 큰 총), far: 메아리 세기
+function bang(t, v, p, far) {
+  v = v ?? 1; p = p ?? 1; far = far ?? 1;
+  via(loud, 0, () => {
+    hiss(t, 2400 * p, 0, 0.5, 0.95 * v, 0.007, 0.0002, 'highpass'); // 파열 '탁'
+    hiss(t, 9500 * p, 650, 0.45, 0.85 * v, 0.13, 0.0004, 'lowpass'); // 폭발 몸통
+    hiss(t + 0.004, 3200 * p, 900, 0.9, 0.3 * v, 0.05, 0.0006); //    금속성 울림
+  });
+  via(crush, 0, () => { tone(t, 165 * p, 42, 1 * v, 0.18); tone(t, 82 * p, 36, 0.75 * v, 0.26, 'triangle'); }); // '쾅' '둥'
+  via(master, 0.6, () => hiss(t + 0.012, 1500 * p, 160, 0.5, 0.26 * v, 1.1, 0.012, 'lowpass')); // 꼬리
+  if (far > 0) via(master, 0.4, () => {
+    hiss(t + 0.14, 2000 * p, 420, 0.5, 0.15 * v * far, 0.1, 0.002, 'lowpass'); tone(t + 0.14, 92 * p, 44, 0.16 * v * far, 0.13);
+    hiss(t + 0.31, 1300 * p, 300, 0.5, 0.07 * v * far, 0.14, 0.004, 'lowpass');
+  });
+}
+// 총을 쏜 뒤 화약 연기가 '쉬' 하고 빠지는 소리
+function puff(t, v, dur) { via(master, 0.2, () => hiss(t, 900, 2200, 0.5, 0.035 * (v ?? 1), dur || 0.6, 0.15)); }
+// 유리 조각 하나: 높이가 어긋난 맑은 울림 세 겹 + 부딪히는 딸깍
+function ping(t, f, a, dur) {
+  for (const [m, k] of [[1, 1], [2.32, 0.42], [4.25, 0.2]]) if (f * m < NYQ()) tone(t, f * m, f * m * 0.996, a * k, dur / Math.sqrt(m));
+  hiss(t, Math.min(NYQ(), f * 1.5), 0, 2.5, a * 0.7, 0.004, 0.0003);
+}
+// 유리가 깨지는 소리: '쨍' 하는 파열 뒤 파편 n 개가 차르르 떨어지고 몇 개는 다시 튄다. spread: 파편이 떨어지는 시간(초)
+function shatter(t, n, v, spread) {
+  v = v ?? 1; spread = spread ?? 0.9;
+  via(master, 0.3, () => {
+    hiss(t, 4500, 0, 0.7, 0.55 * v, 0.035, 0.0004, 'highpass');
+    hiss(t, 2600, 1100, 1.4, 0.24 * v, 0.09, 0.0008);
+    tone(t, 150, 70, 0.14 * v, 0.1);
+    for (let i = 0; i < n; i++) {
+      const early = i < n * 0.45, d = early ? Math.random() * 0.12 : 0.06 + Math.pow(Math.random(), 1.7) * spread;
+      const f = 1800 + Math.random() * 6400, a = (0.045 + Math.random() * 0.06) * v * (1 - (d / (spread + 0.15)) * 0.65), dur = Math.min(0.32, 0.05 + Math.random() * 0.12 * (3600 / f));
+      ping(t + d, f, a, dur);
+      if (Math.random() < 0.32) ping(t + d + 0.05 + Math.random() * 0.12, f * (0.97 + Math.random() * 0.06), a * 0.38, dur * 0.7);
+    }
+  });
+}
+// 크리스털을 살짝 두드린 맑은 울림 (높이 f)
+function chime(t, f, v, dur) { via(master, 0.5, () => { for (const [m, k] of [[1, 1], [2.76, 0.3], [5.4, 0.12]]) if (f * m < NYQ()) tone(t, f * m, f * m, 0.05 * (v ?? 1) * k, (dur || 1.2) / Math.sqrt(m)); }); }
+// 불이 확 붙는 소리 (낮게 시작해 활짝 열리며 커진다)
+function ignite(t, v, dur) { v = v ?? 1; dur = dur ?? 0.5; via(master, 0.25, () => { hiss(t, 170, 2600, 0.7, 0.24 * v, dur, dur * 0.3, 'lowpass'); tone(t, 55, 96, 0.13 * v, dur); crackle(t + 0.04, Math.round(5 + dur * 8), dur, v); }); }
+// 계속 타오르는 불길 (dur 초)
+function roar(t, v, dur) { v = v ?? 1; via(master, 0.2, () => { hiss(t, 260, 520, 0.6, 0.13 * v, dur, Math.min(0.25, dur * 0.3), 'lowpass'); hiss(t, 1100, 800, 0.5, 0.045 * v, dur, 0.15); crackle(t, Math.round(dur * 16), dur, v * 0.8); }); }
+// 휙 지나가는 바람 (up: 점점 높아진다)
+function whoosh(t, v, dur, up) { via(master, 0.15, () => hiss(t, up ? 380 : 2800, up ? 2800 : 380, 0.8, 0.13 * (v ?? 1), dur || 0.35, (dur || 0.35) * 0.45)); }
+// 사람 목소리 같은 '우—'·'아—': 조금씩 어긋난 톱니파 셋이 목소리 울림(포먼트) 셋을 지난다. f: 음 높이
+function voice(t, f, dur, v, vowel) {
+  const F = vowel === 'a' ? [[730, 1, 9], [1090, 0.5, 11], [2440, 0.22, 14]] : [[330, 1, 7], [880, 0.32, 10], [2250, 0.1, 13]];
+  const g = ctx.createGain(), a = 0.1 * (v ?? 1);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a, t + dur * 0.35); g.gain.setValueAtTime(a, t + dur * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  via(master, 0.85, () => link(g));
+  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.value = f * 0.006; lfo.connect(lg);
+  for (const c of [-7, 0, 6]) {
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * Math.pow(2, c / 1200); lg.connect(o.frequency);
+    for (const [ff, k, q] of F) { const bp = ctx.createBiquadFilter(), kg = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = ff; bp.Q.value = q; kg.gain.value = k / 3; o.connect(bp); bp.connect(kg); kg.connect(g); }
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  lfo.start(t); lfo.stop(t + dur + 0.05);
+}
+// 반짝이며 길게 퍼지는 우주 소리 (fs: 높이들)
+function shimmer(t, fs, dur, v) { via(master, 0.8, () => fs.forEach((f, i) => { tone(t + i * 0.03, f, f, 0.03 * (v ?? 1), dur); tone(t + i * 0.03, f * 1.004, f * 1.004, 0.014 * (v ?? 1), dur * 0.9); })); }
+// 낮게 깔리는 우르릉 (폭발·블랙홀)
+function rumble(t, v, dur) { via(master, 0.3, () => { tone(t, 48, 32, 0.2 * (v ?? 1), dur); hiss(t, 220, 90, 0.7, 0.12 * (v ?? 1), dur, dur * 0.2, 'lowpass'); }); }
+// 세트가 쓰는 악기 묶음 (모두 시각 t 를 받는다)
+const INS = { tone: (...a) => tone(...a), hiss: (...a) => hiss(...a), bang, puff, ping, shatter, chime, ignite, roar, whoosh, voice, shimmer, rumble, crackle: (...a) => crackle(...a), brass: (...a) => brass(...a), shot: (...a) => shot(...a), thud: (...a) => thud(...a), click: (...a) => click(...a), cock: (...a) => cock(...a), spinAt: (...a) => spinAt(...a), casing: (...a) => casing(...a), wet: (r, fn) => via(master, r, fn) };
+// 시험용(미리보기 영상): 난 소리를 OfflineAudioContext 에 다시 그릴 때는 '지금'이 tbase 이고, 소리판이 멈춰 있어도 그린다
+let tbase = null, offline = false;
+const ready = () => Snd.on && ctx && (offline || ctx.state === 'running');
+const T = (d) => (tbase ?? ctx.currentTime) + (d || 0);
 
 // 세라믹 칩이 부딪히는 소리: 짧은 고음 두 겹 + 바람 소리 한 점 + 낮은 몸통
 Snd.chip = (vel, pitch, delay) => {
   if (!ready()) return;
   const n = performance.now();
-  if (n - lastChip < 9 && !delay) return; // 한꺼번에 떨어질 때 뭉개지지 않게
+  if (!offline && n - lastChip < 9 && !delay) return; // 한꺼번에 떨어질 때 뭉개지지 않게
   if (!delay) lastChip = n;
   const v = vel ?? 0.8, p = (pitch || 1) * (0.93 + Math.random() * 0.14), t = T(delay);
   tone(t, 2650 * p, 2500 * p, 0.11 * v, 0.045);
@@ -78,47 +182,6 @@ const SKIN = {
     fold: (t) => { tone(t, 1200, 600, 0.04, 0.05, 'triangle'); t += 0.3; hiss(t, 7000, 0, 0.9, 0.09, 0.025, 0.001, 'highpass'); [3951, 3136, 4699, 3520].forEach((f, i) => tone(t + 0.02 + i * 0.035, f, f * 0.97, 0.022, 0.18)); }, // 얼었다가 깨진다
     win: (t) => { t += 0.24; [3520, 2794, 2349, 1760, 2349].forEach((f, i) => tone(t + i * 0.06, f, f * 0.995, 0.03, 0.55)); hiss(t, 8000, 3000, 1, 0.04, 0.6, 0.02, 'highpass'); },
   },
-  firefly: { // 조용히 떠오르는 소리
-    deal: (t) => hiss(t, 700, 1500, 0.5, 0.045, 0.26, 0.08),
-    land: (t) => { tone(t, 660, 990, 0.04, 0.3); tone(t + 0.05, 1320, 1480, 0.018, 0.26); },
-    flip: (t) => { tone(t, 520, 1040, 0.045, 0.22); hiss(t, 900, 1800, 0.5, 0.03, 0.18, 0.05); },
-    allin: (t) => { [523, 784, 1047, 1568].forEach((f, i) => tone(t + i * 0.09, f, f * 1.01, 0.035, 0.7)); hiss(t, 600, 2400, 0.5, 0.04, 0.9, 0.2); },
-    fold: (t) => { hiss(t, 500, 1600, 0.5, 0.05, 0.4, 0.08); tone(t + 0.06, 660, 990, 0.03, 0.35); tone(t + 0.16, 990, 1320, 0.02, 0.3); },
-    win: (t) => { t += 0.3; [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.1, f, f * 1.01, 0.03, 0.8)); hiss(t, 700, 2600, 0.5, 0.035, 1.1, 0.25); },
-  },
-  bolt: { // 짧게 찢어지는 전기 소리
-    deal: (t) => hiss(t, 6000, 1200, 0.5, 0.11, 0.06, 0.001, 'highpass'),
-    land: (t) => { tone(t, 1800, 90, 0.15, 0.12, 'sawtooth'); hiss(t, 3000, 600, 0.4, 0.12, 0.1, 0.001); },
-    flip: (t) => { tone(t, 2400, 200, 0.09, 0.07, 'square'); hiss(t, 5000, 0, 0.6, 0.09, 0.03, 0.001, 'highpass'); },
-    allin: (t) => { hiss(t, 5000, 300, 0.4, 0.2, 0.12, 0.001); tone(t, 1400, 60, 0.18, 0.2, 'sawtooth'); hiss(t + 0.08, 220, 80, 0.7, 0.16, 0.9, 0.02, 'lowpass'); },
-    fold: (t) => { tone(t, 2200, 120, 0.12, 0.09, 'sawtooth'); hiss(t, 5000, 800, 0.5, 0.1, 0.07, 0.001); hiss(t + 0.24, 3000, 0, 0.6, 0.06, 0.04, 0.001, 'highpass'); }, // 찌릿, 덱에 꽂힐 때 딱
-    win: (t) => { t += 0.26; hiss(t, 6000, 400, 0.4, 0.22, 0.14, 0.001); tone(t, 1500, 60, 0.18, 0.22, 'sawtooth'); hiss(t + 0.06, 260, 60, 0.7, 0.2, 1.2, 0.03, 'lowpass'); hiss(t + 0.14, 4000, 0, 0.5, 0.08, 0.05, 0.001, 'highpass'); hiss(t + 0.26, 4000, 0, 0.5, 0.07, 0.05, 0.001, 'highpass'); }, // 천둥
-  },
-  gear: { // 딱딱 끊어지는 태엽 소리
-    deal: (t) => { for (const d of [0, 0.062, 0.124]) tone(t + d, 1900, 1500, 0.045, 0.018, 'square'); },
-    land: (t) => { tone(t, 210, 120, 0.2, 0.08); tone(t, 2600, 2200, 0.05, 0.03, 'square'); },
-    flip: (t) => tone(t, 1700, 1300, 0.06, 0.02, 'square'),
-    tick: (t) => { tone(t, 2300, 1800, 0.07, 0.025, 'square'); tone(t, 180, 110, 0.14, 0.06); },
-    allin: (t) => { for (let i = 0; i < 6; i++) { tone(t + i * 0.08, 2300, 1800, 0.06, 0.025, 'square'); tone(t + i * 0.08, 200, 120, 0.1, 0.05); } tone(t + 0.5, 150, 80, 0.22, 0.2); },
-    fold: (t) => { for (let i = 0; i < 4; i++) tone(t + 0.04 + i * 0.075, 2300, 1800, 0.06, 0.022, 'square'); tone(t + 0.36, 160, 90, 0.18, 0.1); }, // 똑딱똑딱 철컥
-    win: (t) => { t += 0.18; for (let i = 0; i < 8; i++) { tone(t + i * 0.08, 2300, 1800, 0.05, 0.022, 'square'); tone(t + i * 0.08, 190, 120, 0.07, 0.04); } [1319, 1976].forEach((f, i) => tone(t + 0.62 + i * 0.05, f, f, 0.04, 0.7)); },
-  },
-  najeon: { // 맑은 종소리 세 음
-    deal: (t) => hiss(t, 1800, 3600, 0.6, 0.045, 0.22, 0.05),
-    land: (t) => [1568, 2093, 2637].forEach((f, i) => tone(t + i * 0.05, f, f, 0.032, 0.42)),
-    flip: (t) => { tone(t, 1760, 1760, 0.04, 0.32); tone(t + 0.07, 2637, 2637, 0.03, 0.36); },
-    allin: (t) => [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { tone(t + i * 0.07, f, f, 0.035, 0.7); tone(t + i * 0.07, f * 2, f * 2, 0.01, 0.4, 'triangle'); }),
-    fold: (t) => { hiss(t, 1600, 3600, 0.6, 0.03, 0.3, 0.05); tone(t + 0.3, 2093, 2093, 0.03, 0.45); tone(t + 0.39, 2637, 2637, 0.025, 0.5); },
-    win: (t) => { t += 0.24; [1319, 1568, 2093, 2637, 3136].forEach((f, i) => { tone(t + i * 0.08, f, f, 0.032, 0.8); tone(t + i * 0.08, f * 2, f * 2, 0.008, 0.5, 'triangle'); }); },
-  },
-  hole: { // 낮게 울리며 빨려 드는 소리
-    deal: (t) => { hiss(t, 400, 2600, 0.9, 0.075, 0.22, 0.03); tone(t, 110, 70, 0.07, 0.2); },
-    land: (t) => { tone(t, 196, 98, 0.15, 0.3); tone(t, 1480, 740, 0.035, 0.24); },
-    flip: (t) => { hiss(t, 800, 3200, 1, 0.075, 0.18, 0.02); tone(t + 0.02, 147, 294, 0.06, 0.2); },
-    allin: (t) => { hiss(t, 3000, 300, 0.8, 0.09, 0.48, 0.05); tone(t, 220, 55, 0.14, 0.5); tone(t + 0.48, 60, 140, 0.22, 0.4); hiss(t + 0.48, 400, 3000, 0.7, 0.08, 0.35, 0.01); },
-    fold: (t) => { hiss(t, 2600, 300, 0.8, 0.08, 0.4, 0.04); tone(t, 330, 70, 0.1, 0.42); tone(t + 0.42, 90, 160, 0.08, 0.12); }, // 빨려 든다
-    win: (t) => { hiss(t, 3000, 300, 0.8, 0.09, 0.5, 0.05); tone(t, 220, 55, 0.14, 0.5); tone(t + 0.52, 55, 150, 0.24, 0.45); hiss(t + 0.52, 300, 3600, 0.7, 0.09, 0.4, 0.01); },
-  },
   crown: { // 금빛 종소리와 나팔 (랭킹 1등 전용)
     deal: (t) => { hiss(t, 4000, 9000, 1.2, 0.035, 0.18, 0.02, 'highpass'); tone(t + 0.05, 2637, 2637, 0.018, 0.25); },
     land: (t) => { tone(t, 2093, 2093, 0.035, 0.3); tone(t + 0.03, 3136, 3136, 0.02, 0.3); hiss(t, 6000, 0, 1, 0.03, 0.02, 0.001, 'highpass'); },
@@ -134,60 +197,6 @@ const SKIN = {
     },
   },
   // ───── 자수정 새 세트 ─────
-  cherry: { // 통통 튀는 소리, 이기면 슬롯머신 잭팟
-    deal: (t) => tone(t, 520, 820, 0.035, 0.09),
-    land: (t) => { tone(t, 880, 1480, 0.05, 0.07); tone(t + 0.09, 1180, 1760, 0.03, 0.06); },
-    flip: (t) => tone(t, 740, 1240, 0.04, 0.08),
-    allin: (t) => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(t + i * 0.05, f, f * 1.5, 0.035, 0.08)); for (let i = 0; i < 6; i++) tone(t + 0.36 + i * 0.05, 1200 + i * 160, 1800 + i * 160, 0.03, 0.06); },
-    fold: (t) => { tone(t, 380, 760, 0.04, 0.1); tone(t + 0.36, 1320, 1980, 0.035, 0.06); tone(t + 0.42, 1100, 1650, 0.03, 0.06); }, // 통 튀고, 톡톡
-    win: (t) => { t += 0.2; for (let r = 0; r < 2; r++) [784, 988, 1175, 1568].forEach((f, i) => tone(t + r * 0.26 + i * 0.06, f, f, 0.03, 0.09, 'square')); [1047, 1319, 1568, 2093].forEach((f) => tone(t + 0.56, f, f, 0.026, 0.6)); for (let i = 0; i < 8; i++) tone(t + 0.6 + i * 0.05 + Math.random() * 0.02, 2200 + Math.random() * 1400, 2100, 0.022, 0.08); },
-  },
-  engrave: { // 종이에 판을 찍는 소리, 이기면 인장이 쿵
-    deal: (t) => hiss(t, 900, 2600, 0.7, 0.06, 0.12, 0.02),
-    land: (t) => { tone(t, 150, 95, 0.12, 0.09); hiss(t, 2400, 0, 1.2, 0.04, 0.025, 0.001); },
-    flip: (t) => { hiss(t, 3200, 1400, 0.8, 0.07, 0.07, 0.004); tone(t + 0.03, 1760, 1760, 0.016, 0.25); },
-    allin: (t) => { tone(t, 90, 55, 0.2, 0.3); hiss(t, 500, 0, 0.8, 0.12, 0.08, 0.001, 'lowpass'); [880, 1319, 1760].forEach((f, i) => tone(t + 0.2 + i * 0.07, f, f, 0.03, 0.6)); },
-    fold: (t) => hiss(t, 2600, 900, 0.7, 0.06, 0.32, 0.02),
-    win: (t) => { t += 0.2; [1319, 1760, 2093].forEach((f, i) => tone(t + i * 0.08, f, f, 0.026, 0.6)); t += 0.66; tone(t, 85, 50, 0.24, 0.32); hiss(t, 600, 0, 0.8, 0.14, 0.1, 0.001, 'lowpass'); hiss(t, 3000, 0, 1, 0.04, 0.03, 0.001); tone(t + 0.12, 1047, 1047, 0.03, 0.9); tone(t + 0.12, 1568, 1568, 0.02, 0.8); },
-  },
-  opera: { // 현이 스치고 팀파니가 울리고, 이기면 금관이 팡파르를 분다
-    deal: (t) => { tone(t, 392, 440, 0.018, 0.2, 'triangle'); hiss(t, 900, 2000, 0.6, 0.03, 0.14, 0.03); },
-    land: (t) => { tone(t, 98, 80, 0.12, 0.26); tone(t, 196, 194, 0.026, 0.32, 'triangle'); },
-    flip: (t) => { tone(t, 784, 784, 0.03, 0.3, 'triangle'); tone(t + 0.05, 988, 988, 0.022, 0.32, 'triangle'); },
-    allin: (t) => { for (let i = 0; i < 10; i++) tone(t + i * 0.035, 110, 82, 0.07, 0.06); [392, 523, 659, 784].forEach((f) => brass(t + 0.38, f, 0.8, 0.75)); hiss(t + 0.38, 7000, 2500, 0.8, 0.05, 0.8, 0.005, 'highpass'); },
-    fold: (t) => [784, 659, 523].forEach((f, i) => tone(t + i * 0.07, f, f, 0.026, 0.3, 'triangle')),
-    win: (t) => { t += 0.15; [[0, 392, 0.14], [0.16, 523, 0.14], [0.32, 659, 0.5]].forEach(([d, f, dur]) => brass(t + d, f, dur, 0.9)); [523, 659, 784, 1047].forEach((f) => brass(t + 0.52, f, 0.8, 0.7)); tone(t + 0.52, 98, 70, 0.14, 0.3); hiss(t + 0.52, 8000, 3000, 0.7, 0.05, 0.9, 0.005, 'highpass'); },
-  },
-  phoenix: { // 불길이 훅 일고 타닥타닥 튄다. 높은 소리 없이 낮고 굵게 (이기면 금관)
-    deal: (t) => { hiss(t, 500, 2200, 0.9, 0.07, 0.2, 0.02); crackle(t + 0.05, 2, 0.12, 0.6); },
-    land: (t) => { hiss(t, 900, 260, 0.7, 0.11, 0.26, 0.004, 'lowpass'); tone(t, 140, 90, 0.08, 0.2); crackle(t + 0.04, 3, 0.2, 0.7); },
-    flip: (t) => { hiss(t, 260, 1500, 0.7, 0.16, 0.16, 0.004, 'lowpass'); tone(t, 120, 70, 0.12, 0.12); crackle(t + 0.03, 2, 0.1, 0.8); },
-    allin: (t) => { hiss(t, 250, 1800, 0.6, 0.16, 0.7, 0.08, 'lowpass'); tone(t, 70, 98, 0.1, 0.7); crackle(t + 0.05, 8, 0.7, 1); [392, 494, 587, 784].forEach((f) => brass(t + 0.62, f, 0.5, 0.75)); },
-    fold: (t) => { hiss(t, 1800, 500, 0.7, 0.09, 0.5, 0.03); tone(t, 220, 110, 0.04, 0.4); crackle(t + 0.03, 6, 0.45, 0.8); },
-    win: (t) => {
-      t += 0.12;
-      hiss(t, 300, 2600, 0.6, 0.15, 0.5, 0.05, 'lowpass'); crackle(t, 10, 1, 1);
-      hiss(t + 0.25, 200, 1200, 0.7, 0.14, 0.32, 0.01, 'lowpass'); tone(t + 0.25, 90, 55, 0.12, 0.3);
-      brass(t + 0.35, 392, 0.12, 0.8); brass(t + 0.5, 523, 0.12, 0.8); [659, 784, 1047].forEach((f) => brass(t + 0.65, f, 0.7, 0.75));
-      hiss(t + 0.65, 7000, 2500, 0.8, 0.05, 0.9, 0.005, 'highpass');
-    },
-  },
-  gun: { // 리볼버: 찰칵 공이치기, 철컥 탄창, 탕 총소리, 팅 탄피 (sets.js 의 gun 효과와 같은 때)
-    deal: (t) => { hiss(t, 1800, 3600, 0.8, 0.06, 0.07, 0.006); click(t + 0.05, 3400, 0.6); },
-    land: (t) => { click(t, 2600, 0.9); tone(t, 180, 120, 0.06, 0.04); },
-    flip: (t) => cock(t, 0.9),
-    allin: (t) => { spinAt(t, [0.06, 0.13, 0.19, 0.24, 0.285, 0.325, 0.36], 1); cock(t + 0.42, 1); shot(t + 0.52, 1.1, 1); casing(t + 0.8, 0.9); },
-    fold: (t) => { thud(t, 0.8); thud(t + 0.09, 0.6); },
-    win: (t) => { [0.08, 0.23, 0.38].forEach((d, i) => shot(t + d, 1, 1 - i * 0.04)); casing(t + 0.55, 0.8); casing(t + 0.7, 0.55); spinAt(t + 0.72, [0.02, 0.06, 0.1, 0.14, 0.18, 0.22], 0.8); cock(t + 1, 0.8); },
-  },
-  skull: { // 낮게 깔린 울림 위로 수정이 울리고 부서진다
-    deal: (t) => { hiss(t, 3000, 8000, 1, 0.05, 0.14, 0.01, 'highpass'); tone(t, 110, 98, 0.05, 0.2); },
-    land: (t) => { tone(t, 2349, 2330, 0.04, 0.32); tone(t + 0.02, 3520, 3500, 0.02, 0.26); tone(t, 147, 120, 0.08, 0.22); },
-    flip: (t) => { [1865, 2794].forEach((f, i) => tone(t + i * 0.035, f, f, 0.03, 0.3)); hiss(t, 7000, 0, 1, 0.04, 0.03, 0.001, 'highpass'); },
-    allin: (t) => { [220, 262, 330].forEach((f) => tone(t, f, f, 0.05, 0.9, 'triangle')); [1760, 2093, 2637, 3520].forEach((f, i) => tone(t + 0.1 + i * 0.05, f, f, 0.026, 0.7)); t += 0.42; hiss(t, 7000, 0, 0.9, 0.12, 0.04, 0.001, 'highpass'); [4699, 3520, 5274, 3951].forEach((f, i) => tone(t + i * 0.03, f, f * 0.96, 0.024, 0.18)); },
-    fold: (t) => { hiss(t + 0.16, 7000, 0, 0.9, 0.12, 0.04, 0.001, 'highpass'); [4699, 3520, 5274, 3951, 4186].forEach((f, i) => tone(t + 0.18 + i * 0.03, f, f * 0.96, 0.024, 0.16)); tone(t + 0.16, 120, 80, 0.07, 0.14); }, // 산산조각
-    win: (t) => { t += 0.2; [220, 262, 330, 440].forEach((f) => tone(t, f, f, 0.04, 1.2, 'triangle')); [1319, 1568, 1976, 2637, 3136].forEach((f, i) => tone(t + 0.1 + i * 0.07, f, f, 0.026, 0.8)); t += 0.6; hiss(t, 7000, 0, 0.9, 0.14, 0.05, 0.001, 'highpass'); [5274, 3951, 4699, 3520, 4186, 3136].forEach((f, i) => tone(t + i * 0.035, f, f * 0.96, 0.024, 0.2)); },
-  },
   // ───── 리그 세트: 리그가 높을수록 소리도 맑고 풍성해진다 ─────
   lg_bronze: { // 청동이 둔탁하게 울린다
     land: (t) => { tone(t, 620, 560, 0.05, 0.12, 'triangle'); hiss(t, 2600, 0, 1, 0.04, 0.02, 0.001); },
@@ -238,14 +247,6 @@ const SKIN = {
     fold: (t) => { for (let i = 0; i < 6; i++) hiss(t + i * 0.06 + Math.random() * 0.03, 2600 + Math.random() * 2600, 0, 2, 0.045, 0.012, 0.001); hiss(t, 800, 2400, 0.6, 0.04, 0.4, 0.05); }, // 타닥타닥
     win: (t) => { t += 0.2; hiss(t, 300, 3200, 0.6, 0.09, 0.6, 0.2); [440, 554, 659, 880, 1109, 1319].forEach((f, i) => tone(t + 0.2 + i * 0.07, f, f, 0.03, 0.9, 'triangle')); for (let i = 0; i < 10; i++) hiss(t + 0.3 + Math.random() * 0.9, 3000 + Math.random() * 3000, 0, 2, 0.04, 0.012, 0.001); },
   },
-  lg_challenger: { // 우주처럼 넓게 퍼지는 소리와 유성
-    deal: (t) => { hiss(t, 1200, 7000, 0.8, 0.06, 0.18, 0.02); tone(t + 0.04, 1760, 2637, 0.012, 0.2); },
-    land: (t) => { [1047, 1568, 2093, 3136].forEach((f, i) => { tone(t + i * 0.02, f, f, 0.026, 0.55); tone(t + i * 0.02, f * 1.004, f * 1.004, 0.012, 0.55); }); },
-    flip: (t) => { hiss(t, 2000, 9000, 1, 0.05, 0.15, 0.01, 'highpass'); [2093, 3136].forEach((f, i) => tone(t + i * 0.04, f, f, 0.025, 0.35)); },
-    allin: (t) => { hiss(t, 300, 8000, 0.7, 0.1, 0.55, 0.3); tone(t, 65, 130, 0.12, 0.55); [523, 784, 1047, 1568, 2093].forEach((f) => { tone(t + 0.5, f, f, 0.026, 1.1); tone(t + 0.5, f * 1.005, f * 1.005, 0.01, 1.1); }); },
-    fold: (t) => { hiss(t + 0.15, 8000, 800, 0.9, 0.08, 0.35, 0.01); tone(t + 0.15, 3136, 1047, 0.025, 0.35); }, // 유성이 지나간다
-    win: (t) => { t += 0.2; hiss(t, 200, 9000, 0.6, 0.09, 0.7, 0.3); [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => { tone(t + 0.3 + i * 0.06, f, f, 0.026, 1); tone(t + 0.3 + i * 0.06, f * 1.005, f * 1.005, 0.01, 1); }); for (let i = 0; i < 3; i++) hiss(t + 0.5 + i * 0.25, 8000, 900, 0.9, 0.05, 0.3, 0.01); },
-  },
 };
 // 나팔 비슷한 소리 (삼각파 + 톱니파 조금 + 한 옥타브 위)
 // 총소리 한 발: 날카로운 '탁' + 몸통 '쾅' + 낮은 '둥' + 짧은 울림. v: 세기, p: 높낮이
@@ -271,6 +272,10 @@ function casing(t, v) { v = v || 1; ting(t, v); ting(t + 0.09, v * 0.55); ting(t
 function crackle(t, n, span, v) { for (let i = 0; i < n; i++) hiss(t + Math.random() * span, 2500 + Math.random() * 3500, 0, 1.5, (0.05 + Math.random() * 0.06) * (v || 1), 0.012 + Math.random() * 0.012, 0.001, 'highpass'); }
 function brass(t, f, dur, v) { tone(t, f, f, 0.04 * v, dur, 'triangle'); tone(t, f, f, 0.014 * v, dur * 0.9, 'sawtooth'); tone(t, f * 2, f * 2, 0.008 * v, dur * 0.7, 'triangle'); }
 Snd.card = (deck, what) => { const k = SKIN[deck]; if (!k || !k[what]) return false; if (ready()) k[what](T()); return true; };
+// 세트가 자기 소리를 등록한다: recipes = { deal, land, flip, bet, check, allin, fold, win: (t, I) => … } (I: 악기)
+Snd.skin = (id, recipes) => { SKIN[id] = Object.fromEntries(Object.entries(recipes).map(([k, f]) => [k, (t) => f(t, INS)])); };
+// 효과가 시간에 맞춰 소리를 낸다: Snd.at(ms 뒤, (t, I) => …)
+Snd.at = (ms, fn) => { if (ready()) fn(T(Math.max(0, ms) / 1000), INS); };
 Snd.riffle = () => {
   if (!ready()) return;
   const t0 = T();
@@ -286,5 +291,17 @@ Snd.allin = () => { if (!ready()) return; const t = T(); tone(t, 82, 55, 0.26, 0
 Snd.tap = () => { if (ready()) tone(T(), 1250, 1100, 0.03, 0.02); };
 Snd.nope = () => { if (ready()) tone(T(), 190, 150, 0.09, 0.1, 'triangle'); };
 Snd.bloom = () => { if (!ready()) return; hiss(T(), 500, 2200, 0.5, 0.05, 0.4, 0.12); };
+
+// 시험용: log = [{ t: 초, f: 소리 함수, a: 인자 }] 를 sec 초 길이의 소리로 그린다 (미리보기 영상에 붙인다)
+Snd.render = async (sec, log) => {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const keep = { ctx, master, noise, limit, loud, verb, verbIn, crush }, on = Snd.on;
+  graph(new OAC(2, Math.ceil(sec * 44100), 44100));
+  const oc = ctx;
+  offline = true; Snd.on = true;
+  try { for (const e of log) { tbase = Math.max(0, e.t); try { e.f(...e.a); } catch (x) { /* 하나가 틀려도 나머지는 그린다 */ } } } finally { tbase = null; offline = false; Snd.on = on; }
+  ({ ctx, master, noise, limit, loud, verb, verbIn, crush } = keep);
+  return oc.startRendering();
+};
 
 Snd.buzz = (pattern) => { if (!Snd.haptic) return; try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* 막힌 곳에서는 조용히 넘어간다 */ } };

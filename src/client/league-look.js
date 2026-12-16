@@ -6,7 +6,7 @@
 //  다이아  보석처럼 깎은 면과 무지갯빛 테. 별이 반짝이고, 내려앉으면 보석 조각이 튄다.
 //  마스터  검은 바탕에 금빛 햇살과 금테. 둘레가 금빛으로 빛나고, 빛살이 핀다.
 //  그랜드마스터 석류빛 물결과 장밋빛 금테. 물결이 퍼지고 불씨가 날아오른다.
-//  챌린저  별이 뜬 밤하늘에 오로라가 흐르고 유성이 지나간다. 둘레 빛이 하늘빛과 보랏빛으로 번갈아 바뀐다.
+//  챌린저  성운 속에서 은하가 도는 칠한 그림 (kits/challenger.js 가 뒷면 · 움직임 · 효과 · 소리 · 테두리를 모두 맡는다).
 // 문양은 그 리그 테이블 가운데의 문양(themes.js MARKS)과 같다. 여기는 색·그림·칩·테두리, 움직임은 decks.js, 효과는 sets.js, 소리는 sound.js.
 import { MARKS } from './themes.js';
 
@@ -92,10 +92,7 @@ export const LG_ART = {
       + '<i class="em e1"></i><i class="em e2"></i><i class="em e3"></i><i class="em e4"></i>' + tw(1) + tw(2),
     front: svg(frame(4.5, 'url(#gRose)', 1.8, 8) + emb(6, 81, 23, 0.32, '#B0665A', 5)) + '<i class="em e1"></i>',
   },
-  lg_challenger: {
-    back: '<i class="au"></i>' + svg(night + frame(4.5, 'url(#gAur)', 2.4, 8) + frame(9, '#9FB3FF', 0.8, 4.5, 0.5)
-      + '<circle cx="50" cy="69" r="26" fill="#0B1233" fill-opacity=".82" stroke="url(#gAur)" stroke-width="2.2"/>' + emb(7, 50, 70, 0.72, '#E8F6FF', 3.4))
-      + tw(1) + tw(2) + tw(3) + tw(4) + '<i class="ss"></i>',
+  lg_challenger: { // 뒷면 · 효과 · 테두리 · 소리는 kits/challenger.js
     front: svg(frame(4, 'url(#gAur)', 2, 8.5) + emb(7, 81, 23, 0.32, '#4A3FC8', 5) + '<g fill="#6A5CFF">' + star4(66, 12, 2) + star4(93, 40, 1.6) + star4(10, 96, 1.8) + '</g>') + tw(4),
   },
 };
@@ -171,11 +168,6 @@ const FRAME = {
     + '.avf[data-set=lg_grandmaster] b::before,.avf[data-set=lg_grandmaster] b::after{width:calc(13px*var(--k));height:calc(17px*var(--k));top:46%;background:linear-gradient(#FFE6DC,#FF9DB0 60%,#C98B7B);clip-path:polygon(100% 10%,60% 0,20% 18%,0 50%,22% 46%,8% 74%,34% 62%,30% 92%,62% 70%,100% 60%)}'
     + '.avf[data-set=lg_grandmaster] b::before{left:-8%;transform:translate(-50%,-50%) scaleX(-1)}.avf[data-set=lg_grandmaster] b::after{left:108%;transform:translate(-50%,-50%)}'
     + '.avf[data-set=lg_grandmaster]::after{left:50%;top:-2%;width:calc(5px*var(--k));height:calc(5px*var(--k));border-radius:50%;transform:translate(-50%,-50%);background:#FFD3B0;box-shadow:0 0 calc(5px*var(--k)) calc(2px*var(--k)) rgba(255,120,100,.8);animation:avfBlink 1.8s ease-in-out infinite}',
-  lg_challenger: '.avf[data-set=lg_challenger]{--fw:calc(4.4px*var(--k));--fb:conic-gradient(#7CF2FF,#B9A6FF 25%,#7CFFD4 50%,#FFB3EE 70%,#7CF2FF);box-shadow:0 0 calc(10px*var(--k)) calc(2px*var(--k)) rgba(124,242,255,.6);animation:lgHue 4s ease-in-out infinite}'
-    + '.avf[data-set=lg_challenger]::before{animation:avfSpin 4s linear infinite}.avf[data-set=lg_challenger] b{inset:calc(-4px*var(--k));animation:avfSpin 6s linear infinite reverse}'
-    + '.avf[data-set=lg_challenger] b::before{left:50%;top:0;width:calc(7px*var(--k));height:calc(7px*var(--k));transform:translate(-50%,-50%);background:radial-gradient(circle,#FFFFFF 30%,#7CF2FF);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);filter:drop-shadow(0 0 2px #7CF2FF)}'
-    + '.avf[data-set=lg_challenger] b::after{left:50%;top:100%;width:calc(5px*var(--k));height:calc(5px*var(--k));border-radius:50%;transform:translate(-50%,-50%);background:#E6DDFF;box-shadow:0 0 calc(4px*var(--k)) #B9A6FF}'
-    + '.avf[data-set=lg_challenger]::after{left:86%;top:12%;width:calc(10px*var(--k));height:calc(10px*var(--k));transform:translate(-50%,-50%);background:radial-gradient(circle,#FFFFFF 20%,#B9F8FF);clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:avfTw 1.8s ease-in-out infinite}',
 };
 // 카드에 붙는 움직이는 장식: 빛이 훑기(골드 이상) · 둘레 빛(플래티넘 이상) · 반짝이는 별 · 불씨와 물결(그랜드마스터) · 오로라와 유성(챌린저)
 const SHEEN = { lg_gold: [5.2, 0.45, 'rgba(255,240,190,'], lg_platinum: [4.2, 0.55, 'rgba(255,255,255,'], lg_diamond: [3.8, 0.5, 'rgba(230,220,255,'], lg_master: [3.2, 0.6, 'rgba(255,240,190,'], lg_grandmaster: [3.4, 0.45, 'rgba(255,214,200,'], lg_challenger: [3, 0.4, 'rgba(200,250,255,'] };
@@ -203,7 +195,7 @@ const GLOWCHIP = {
 };
 
 // 리그 세트의 스타일 한 덩어리 (decks.js 가 처음 불릴 때 한 번 붙인다)
-export const LG_CSS = LG.map((L) => cardCss(L.id) + chipCss(L.id) + (GLOWCHIP[L.id] || '') + FRAME[L.id]).join('')
+export const LG_CSS = LG.map((L) => cardCss(L.id) + chipCss(L.id) + (GLOWCHIP[L.id] || '') + (FRAME[L.id] || '')).join('')
   // 그랜드마스터: 가운데서 퍼지는 물결과 날아오르는 불씨
   + '.dk-lg_grandmaster .rp{position:absolute;left:50%;top:50%;width:60%;aspect-ratio:1;margin:-30% 0 0 -30%;border-radius:50%;border:1.5px solid rgba(255,190,200,.55);animation:lgRp 2.8s ease-out infinite;pointer-events:none}'
   // 불씨: 카드 높이만 한 투명한 띠를 띠 높이의 % 로 올려서, 카드 크기와 상관없이 카드 위까지 날아오르게 한다
@@ -213,18 +205,14 @@ export const LG_CSS = LG.map((L) => cardCss(L.id) + chipCss(L.id) + (GLOWCHIP[L.
   + '.dk-lg_grandmaster .front .em{left:80%}.dk-lg_grandmaster .front .em::after{background:#FFB3A0}'
   + '@keyframes lgRp{0%{transform:scale(.25);opacity:.9}100%{transform:scale(1.9);opacity:0}}'
   + '@keyframes lgEm{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(40%,-82%);opacity:0}}'
-  // 챌린저: 흐르는 오로라, 지나가는 유성, 하늘빛 ↔ 보랏빛으로 바뀌는 둘레 빛
-  + '.dk-lg_challenger .au{position:absolute;inset:-30% -80%;background:linear-gradient(100deg,transparent 32%,rgba(80,255,210,.26) 42%,rgba(150,110,255,.3) 52%,rgba(124,242,255,.22) 60%,transparent 72%);animation:lgAu 7s ease-in-out infinite alternate;pointer-events:none}'
+  // 챌린저: 지나가는 유성 (뒷면 그림 · 은하 · 테두리는 kits/challenger.js)
   // 유성: 카드 크기에 맞춘 상자(.ss)를 상자 크기의 % 로 옮기고, 꼬리(::after)는 그 방향으로 눕혀 둔다
   + '.dk-lg_challenger .ss{position:absolute;left:34%;top:4%;width:60%;height:45%;animation:lgSs 4.2s ease-in infinite;pointer-events:none;z-index:1}'
   + '.dk-lg_challenger .ss::after{content:"";position:absolute;right:0;top:0;width:70%;height:1.6px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(185,248,255,.7) 60%,#FFFFFF);transform-origin:100% 50%;transform:rotate(133deg)}'
   + '.card.dk-lg_challenger .cf.front{box-shadow:0 0 0 1.5px #7CF2FF,0 0 14px 2px rgba(124,242,255,.5),0 0 24px 4px rgba(185,166,255,.3)}'
-  + '.card.dk-lg_challenger .cf.back{box-shadow:0 0 0 1.5px var(--cbe),0 0 18px 2px rgba(124,242,255,.6),0 0 30px 5px rgba(185,166,255,.35)}'
-  + '@keyframes lgAu{from{transform:translateX(-14%) skewX(-8deg)}to{transform:translateX(14%) skewX(8deg)}}'
   + '@keyframes lgSs{0%,62%{transform:translate(0,0);opacity:0}67%{opacity:1}84%{transform:translate(-60%,60%);opacity:0}100%{opacity:0}}'
-  + '@keyframes lgHue{0%,100%{box-shadow:0 0 calc(10px*var(--k)) calc(2px*var(--k)) rgba(124,242,255,.6)}50%{box-shadow:0 0 calc(10px*var(--k)) calc(2px*var(--k)) rgba(185,166,255,.7)}}'
   + '@keyframes lgChipHue{0%,100%{filter:none}50%{filter:hue-rotate(40deg)}}'
-  // 리그 세트의 이펙트 조각: 번뜩이는 별빛 · 불씨 · 유성
+  // 리그 세트의 이펙트 조각: 번뜩이는 별빛 · 불씨
   + '.fx-glint{width:30px;height:30px;margin:-15px 0 0 -15px;background:radial-gradient(circle,#fff 18%,var(--c) 40%,transparent 70%);clip-path:polygon(50% 0,55% 45%,100% 50%,55% 55%,50% 100%,45% 55%,0 50%,45% 45%)}'
   + '.fx-ember{width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#FFE3C8;box-shadow:0 0 6px 3px var(--c)}'
   // 빛살: 그랜드마스터는 장밋빛, 챌린저는 하늘빛·보랏빛 (마스터는 기본 금빛 .fx-rays)
@@ -232,5 +220,4 @@ export const LG_CSS = LG.map((L) => cardCss(L.id) + chipCss(L.id) + (GLOWCHIP[L.
   + '.fx-raysR::before,.fx-raysC::before{content:"";position:absolute;inset:0;border-radius:50%;-webkit-mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);mask:radial-gradient(circle,#000 18%,rgba(0,0,0,.6) 42%,transparent 70%);animation:turn 5s linear infinite}'
   + '.fx-raysR::after,.fx-raysC::after{content:"";position:absolute;inset:0;border-radius:50%}'
   + '.fx-raysR::before{background:repeating-conic-gradient(from 0deg,rgba(255,170,160,.85) 0 7deg,rgba(255,170,160,0) 9deg 22.5deg)}.fx-raysR::after{background:radial-gradient(circle,rgba(255,236,228,.95),rgba(255,140,150,.45) 26%,transparent 52%)}'
-  + '.fx-raysC::before{background:repeating-conic-gradient(from 0deg,rgba(150,240,255,.85) 0 6deg,rgba(150,240,255,0) 8deg 15deg,rgba(195,176,255,.8) 15deg 21deg,rgba(195,176,255,0) 23deg 30deg);animation-duration:3.6s}.fx-raysC::after{background:radial-gradient(circle,rgba(240,252,255,.95),rgba(124,242,255,.45) 26%,transparent 52%)}'
-  + '.fx-meteor{width:60px;height:2.5px;margin:-1.25px 0 0 -60px;border-radius:2px;transform-origin:100% 50%;background:linear-gradient(90deg,transparent,var(--c) 70%,#fff);box-shadow:0 0 6px var(--c)}';
+  + '.fx-raysC::before{background:repeating-conic-gradient(from 0deg,rgba(150,240,255,.85) 0 6deg,rgba(150,240,255,0) 8deg 15deg,rgba(195,176,255,.8) 15deg 21deg,rgba(195,176,255,0) 23deg 30deg);animation-duration:3.6s}.fx-raysC::after{background:radial-gradient(circle,rgba(240,252,255,.95),rgba(124,242,255,.45) 26%,transparent 52%)}';

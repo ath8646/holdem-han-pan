@@ -4,14 +4,26 @@
 //   dist/site/practice/index.html  사이트의 「가입 없이 해 보기」 (연습 모드, 설정에 가입하러 가는 줄이 있다)
 //   dist/function/index.ts         Edge Function 배포용 (src/core 를 합친 한 파일)
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, statSync, cpSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const root = new URL('..', import.meta.url).pathname;
 const html = readFileSync(root + 'src/client/index.html', 'utf8');
 const cfg = existsSync(root + 'config.json') ? JSON.parse(readFileSync(root + 'config.json', 'utf8')) : null;
 
+// 세트 그림 파일 (src/client/assets/sets/…): 내용이 바뀔 때만 새로 받도록 파일마다 짧은 해시를 붙인다 (fx.js 의 assetUrl)
+const ASSETS = root + 'src/client/assets/sets';
+const ASSETV = {};
+(function walk(d, rel) {
+  if (!existsSync(d)) return;
+  for (const f of readdirSync(d)) {
+    const p = d + '/' + f, r = rel + f;
+    if (statSync(p).isDirectory()) walk(p, r + '/');
+    else ASSETV['sets/' + r] = createHash('sha1').update(readFileSync(p)).digest('hex').slice(0, 8);
+  }
+})(ASSETS, '');
 async function bundle(entry, minify) {
-  const r = await build({ entryPoints: [root + entry], bundle: true, format: 'iife', target: 'es2020', minify, write: false, legalComments: 'none', charset: 'utf8' });
+  const r = await build({ entryPoints: [root + entry], bundle: true, format: 'iife', target: 'es2020', minify, write: false, legalComments: 'none', charset: 'utf8', define: { __ASSETV__: JSON.stringify(ASSETV) } });
   return r.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 }
 // 실제 서비스용 페이지는 Supabase 서버에 미리 연결해 둔다 (큰 스크립트를 읽는 동안 연결이 끝나 있게)
@@ -30,7 +42,8 @@ function page(js, config, head, title) {
 for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/function']) mkdirSync(root + d, { recursive: true });
 writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false), null));
 writeFileSync(root + 'dist/site/index.html', page(await bundle('src/client/main-site.js', true), cfg, SITE_HEAD));
-writeFileSync(root + 'dist/site/practice/index.html', page(await bundle('src/client/main-practice.js', true), null, '<link rel="apple-touch-icon" href="/icon-180.png">', '홀덤 한 판 · 연습'));
+writeFileSync(root + 'dist/site/practice/index.html', page(await bundle('src/client/main-practice.js', true), null, '<link rel="apple-touch-icon" href="/icon-180.png"><script>window.__ASSET="../assets/"</script>', '홀덤 한 판 · 연습'));
+if (existsSync(ASSETS)) for (const d of ['dist/site/assets/sets', 'dist/demo/assets/sets']) cpSync(ASSETS, root + d, { recursive: true });
 for (const f of ['og.png', 'icon-180.png', 'icon-512.png']) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);
 const fn = await build({ entryPoints: [root + 'supabase/functions/holdem/index.ts'], bundle: true, format: 'esm', target: 'es2022', write: false, external: ['npm:*', 'jsr:*'], charset: 'utf8', legalComments: 'none' });
 writeFileSync(root + 'dist/function/index.ts', '// tools/build.mjs 가 만든 파일. 고칠 때는 supabase/functions/holdem/index.ts 와 src/core 를 고친 뒤 다시 빌드한다.\n' + fn.outputFiles[0].text);

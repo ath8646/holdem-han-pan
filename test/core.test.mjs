@@ -365,7 +365,7 @@ const deckFor = (pops) => C(pops).reverse();
   assert.ok(Object.keys(sets).every((id) => ['classic', 'crane', 'frost', 'cherry', 'lg_bronze'].includes(id)), '브론즈에서는 종이학·눈꽃·체리와 브론즈 세트만: ' + JSON.stringify(sets));
   // 리그가 높을수록 자주 끼고, 그 리그에서 살 만한 세트만 낀다. 막 손이 닿은 가장 비싼 세트는 드물다.
   // 리그 세트는 그 리그(가끔 한 칸 아래)의 것만 낀다.
-  const cap = ['cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'skull', 'gun'];
+  const cap = ['cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'skull', 'moon'];
   let prev = 0;
   for (let lg = 0; lg < RANKS; lg++) {
     const cnt = {}, N = 4000;
@@ -384,7 +384,7 @@ const deckFor = (pops) => C(pops).reverse();
   assert.equal(DECKS[0].id, 'classic');
   assert.deepEqual(DECKS.slice(1, 9).map((d) => d.id), GOLDL.map((l) => 'lg_' + l.id), '리그 세트가 기본 다음에 리그 순서대로');
   assert.deepEqual(DECKS.slice(1, 9).map((d) => d.league), GOLDL.map((l, i) => i));
-  assert.deepEqual(SHOP_DECKS, ['crane', 'frost', 'cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'opera', 'skull', 'hole', 'phoenix', 'gun'], '상점 세트 (자수정 값 순서)');
+  assert.deepEqual(SHOP_DECKS, ['crane', 'frost', 'cherry', 'firefly', 'bolt', 'gear', 'engrave', 'najeon', 'opera', 'skull', 'hole', 'phoenix', 'gun', 'moon'], '상점 세트 (자수정 값 순서)');
   const sale = DECKS.filter(forSale).slice(1);
   assert.deepEqual(sale.map((d) => d.id), SHOP_DECKS, '파는 세트는 상점 세트뿐');
   assert.ok(sale.every((d, i) => !i || d.price >= sale[i - 1].price), '파는 세트는 값 순서대로 (같은 값이면 나란히)');

@@ -9,6 +9,7 @@ const EPS = { x: [0.4, 14], y: [0.4, 14], s: [0.003, 0.05], r: [0.5, 9], ry: [0.
 const states = new Map();
 const live = new Set();
 const tweens = new Set();
+const tickers = new Set(); // 매 걸음마다 부를 함수 (캔버스 효과가 그림을 다시 그린다)
 let timers = [];
 let now = 0, last = 0, rate = 1, manual = false, raf = 0;
 
@@ -120,6 +121,7 @@ function step(dt) {
     t.fn(t.ease(p));
     if (p >= 1) { tweens.delete(t); t.res(); }
   }
+  for (const f of tickers) f(dt);
   if (!live.size) return;
   const n = Math.max(1, Math.ceil(dt / 4)), h = dt / n / 1000;
   for (const s of live) {
@@ -145,6 +147,8 @@ function frame(ts) {
 }
 
 export const time = () => now;
+// 걸음마다 fn(dt) 를 부른다 (그만 부르려면 돌려받은 함수를 부른다)
+export const onTick = (fn) => { tickers.add(fn); return () => tickers.delete(fn); };
 export const setRate = (r) => { rate = r; };
 export const getRate = () => rate;
 export function start() { if (!manual && !raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame); }
