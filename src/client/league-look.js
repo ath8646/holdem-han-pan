@@ -44,6 +44,9 @@ const NIGHT = [[12, 14, 1.1, .9], [27, 26, .8, .7], [41, 11, 1, .8], [63, 17, .9
   [20, 104, 1, .7], [33, 122, .8, .6], [55, 130, 1, .8], [74, 118, .9, .7], [88, 128, .8, .6], [70, 100, .7, .5], [30, 92, .7, .5], [58, 40, .7, .5], [43, 108, .6, .5], [12, 126, 1, .8]];
 const night = '<g fill="#fff">' + NIGHT.map(([x, y, r, a]) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill-opacity="' + a + '"/>').join('') + '</g>';
 
+// 앞면(kits/fronts.js)이 같은 테 · 문양을 크게 쓴다
+export { svg as lgSvg, emb as lgEmb, frame as lgFrame, at4 as lgAt4, dia as lgDia, star4 as lgStar4, brackets as lgBrackets, tw as lgTw };
+
 export const LG_ART = {
   lg_bronze: {
     back: svg(frame(6.5, '#5E3416', 1.6, 6, 0.55) + frame(10, '#FFE3C2', 1, 4, 0.35)

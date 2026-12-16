@@ -48,7 +48,7 @@
 - [x] 시험 · 배포 · README/DESIGN (2026-12-16, 사용자: "나한테 영상 보낼 필요 없이 끝까지 전부 진행해 멈추지 말고" → 세트마다 정지 화면으로만 확인)
 
 ## 세트 묶음 (kits) 이 하는 일
-- `ART[세트]`: 뒷면은 그림(`--cb` 의 webp) 위에 움직이는 겹(`<i>` 요소)을 얹는다. 앞면은 예전 것을 그대로 쓴다.
+- `ART[세트]`: 뒷면은 그림(`--cb` 의 webp) 위에 움직이는 겹(`<i>` 요소)을 얹는다. 앞면은 `kits/fronts.js` 가 모든 세트를 한 곳에서 맡는다(2026-12-16): 칠한 바탕 `face.webp`(`tools/art/fronts.py`) + 세트 색 숫자·무늬 + 움직이는 겹. 미리보기 `python3 test/fronts.py`.
 - `MOVE[세트]` · `CHEER[세트]`: 나눠 주기 · 뒤집기 · 이긴 카드.
 - `SETS[세트]`: check · bet · fold(돌려 주는 값 = 카드를 지워도 되는 때) · allin · win · fly. 테이블 효과의 시간은 실제 ms 로 적고 `/Q`(c.quick)로 나눈다 — fx.js · later 가 다시 곱한다.
 - `Snd.skin(세트)`: deal · land · flip · fold · win (+ 효과 안의 `Snd.at`). 악기: tone · hiss · chime · ping · shatter · shimmer · rumble · whoosh · voice · brass · click · crackle …

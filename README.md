@@ -22,6 +22,7 @@
   - 리그마다 테이블(펠트 색·무늬, 레일, 문양)이 달라요. 고른 리그에 따라 홈·시트·칩 고르는 화면·게임 화면 바탕도 그 리그 색으로 물들어요
   - 리그에 처음 오를 때마다 자수정을 받아요 (실버 50 · 골드 80 · 플래티넘 120 · 다이아 200 · 마스터 300 · 그랜드마스터 500 · 챌린저 800). 한 리그에서 두 번 받지 않아요
   - 리그에 처음 오르면 그 리그의 세트(브론즈 … 챌린저)를 받아요. 높은 리그 세트일수록 훨씬 화려해요
+  - 세트마다 앞면도 달라요: 숫자·무늬는 크고 또렷하게 두고, 바탕 그림 · 오른쪽 위 그림 · 테두리가 세트를 닮았어요. 비싼 세트는 앞면에서도 움직여요
 - 자수정: 리그에 처음 오를 때와 하루(한국 시간)의 첫 승리(20개)에 받아요. 세트를 사는 데만 써요. 홈의 자수정 줄에 그날 아직 받지 않았으면 「오늘 첫 승리 +20」이 보이고, 받으면 판이 끝난 뒤 화면 위에 한 줄로 알려 줘요
 - 6인 테이블, 골드 ↔ 칩 1:1 교환. 시작 골드 1만
 - 무료 골드: 칩과 골드가 다 떨어지면(브론즈 최소 칩 500보다 적으면) 테이블에서 일어난 뒤 500씩, 하루(한국 시간)에 3번까지
@@ -71,15 +72,16 @@ src/client    화면 (index.html + app/table/chips/anim/sound/avatars, net-local
   decks.js    세트의 카드 그림·나눠 주기·뒤집기
   sets.js     세트의 올인·체크·베팅·폴드 효과
   league-look.js  리그 세트(브론즈 … 챌린저)의 그림·칩·테두리
-  shop-look.js    자수정 세트의 앞면 장식·칩 색·칩 무늬
+  shop-look.js    자수정 세트의 칩 색·칩 무늬
+  kits/fronts.js  모든 세트의 카드 앞면 (칠한 바탕 + 세트 색 숫자·무늬 + 움직이는 장식)
   fx.js       캔버스 효과 엔진 (입자 수백 개, 그림 낱장 넘기기, 직접 그리는 효과, 가상 시계)
   kits/       리메이크한 세트 하나에 파일 하나: 뒷면 그림 겹 · 나눠 주기 · 뒤집기 · 효과 · 소리 · 테두리 (kits/index.js 가 모두 부른다)
   assets/sets/<세트>/  세트마다 칠한 그림 (webp, 그 세트가 쓰일 때만 받는다)
 supabase/functions/holdem/index.ts   서버 함수 (계정, 매칭, 진행, 상점, 친구, 선물)
 supabase/migrations                  DB 표와 함수 (적용된 순서대로)
-tools         build.mjs (dist 만들기), pack-function.mjs (배포용 한 줄 파일)
-tools/art     세트 그림을 칠하는 파이썬 스크립트 (numpy · cairo · OpenCV): python3 tools/art/<세트>.py
-test          core / server / sql 시험, 화면 캡처 스크립트, preview.py (세트 효과를 장면별로 찍는다: STILLS=1 python3 test/preview.py <세트> deal bet allin win fold frame back)
+tools         build.mjs (dist 만들기), pack-function.mjs (배포용 한 줄 파일), sim-bots.mjs (AI 가 얼마나 들어오고 접는지 재기)
+tools/art     세트 그림을 칠하는 파이썬 스크립트 (numpy · cairo · OpenCV): python3 tools/art/<세트>.py, 앞면은 python3 tools/art/fronts.py
+test          core / server / sql 시험, 화면 캡처 스크립트, preview.py (세트 효과를 장면별로 찍는다: STILLS=1 python3 test/preview.py <세트> deal bet allin win fold frame back), fronts.py (세트별 앞면 모아 보기), layout.py (휴대폰 크기별 테이블 배치)
 docs/DESIGN.md  디자인 값과 예외 규칙
 ```
 
