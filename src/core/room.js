@@ -26,6 +26,9 @@ export function createRoom(id, cfg) {
 //  private 사람이 만든 비공개 방. 방 코드를 아는 사람만 온다 (게임 시작으로도, AI 도 안 온다). 사람이 둘 이상이어야 판이 돈다.
 // 어느 방이든 사람이 다 나가면 닫는다. 이 규칙 전에 만든 방은 코드가 있으면 비공개로 본다.
 export const kindOf = (room) => room.kind || (room.code ? 'private' : 'auto');
+// 자수정을 주는 방인지: 비공개 방(코드를 아는 사람끼리)에서는 판에서 딴 자수정도, 하루 첫 승리의 자수정도 주지 않는다
+// (2026-12-17 사용자: "비공개 방은 자수정 얻기 안되도록" — 아는 사람끼리 칩을 주고받아 자수정을 모으지 못하게)
+export const gemRoom = (room) => kindOf(room) !== 'private';
 
 export const active = (room) => !!(room.hand && !room.hand.done);
 export const humans = (room) => room.seats.filter((s) => s && !s.bot).length + room.queue.length;
@@ -287,7 +290,7 @@ function after(room, ev) {
       const g = s.sess, x = sm[p.seat];
       if (g && x) { g.hands++; if (x.net > 0) g.wins++; if (x.won > g.big) g.big = x.won; if (x.score > g.best) { g.best = x.score; g.bestName = x.name; } }
       // 칩을 딴 사람에게 자수정 (leagues.js 의 winGems). 사람 자리만, 받는 사람에게만 가는 줄로 알린다 — 서버는 저장할 때 이 줄대로 자수정을 더한다
-      if (g && x && x.net > 0 && s.uid) {
+      if (g && x && x.net > 0 && s.uid && gemRoom(room)) {
         const w = winGems(room.league, s.gemAcc, x.net);
         s.gemAcc = w.acc;
         if (w.n > 0) { g.gems = (g.gems || 0) + w.n; gems.push({ t: 'gem', n: w.n, hand: h.handNo, only: s.uid }); }

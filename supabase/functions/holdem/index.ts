@@ -219,13 +219,14 @@ function finish(room: any, ev: any[]) {
   }
   room.lag = (room.lag || 0) + R.estimateMs(ev);
   if (R.toAct(room) >= 0 && R.autoSeat(room) < 0) room.deadline = Date.now() + room.lag + room.turnMs + GRACE;
+  out.gemRoom = R.gemRoom(room); // 비공개 방이면 자수정을 주지 않는다 (firstWin 이 본다)
   return out;
 }
 
-// 하루(한국 시간)의 첫 승리: 팟을 하나라도 가져간 사람에게 자수정을 준다. 오늘 이미 받았는지 여기서 보고 그 사람에게만 알리며,
+// 하루(한국 시간)의 첫 승리: 팟을 하나라도 가져간 사람에게 자수정을 준다 (비공개 방은 빼고: 다음에 공개 테이블에서 이길 때 받는다). 오늘 이미 받았는지 여기서 보고 그 사람에게만 알리며,
 // 겹쳐 받지 않게 저장(holdem_commit)이 한 번 더 확인한다. 알림은 그 판이 끝난 뒤에 화면에 뜬다.
 async function firstWin(out: any) {
-  const won = (out.stats || []).filter((x: any) => x.won > 0);
+  const won = out.gemRoom === false ? [] : (out.stats || []).filter((x: any) => x.won > 0);
   if (!won.length) return out;
   const day = kstDay();
   const { data } = await admin.from('profiles').select('id,win_day').in('id', won.map((x: any) => x.uid));

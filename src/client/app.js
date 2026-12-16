@@ -703,7 +703,7 @@ async function friendDo(fn, note, errAt) {
 const RM = { kind: 'open' };
 const ROOM_SUB = {
   open: '누구나 들어올 수 있어요. 게임 시작을 누른 사람도 이 방에 먼저 와요. 처음엔 혼자고, 사람이 하나둘 들어와요.',
-  private: '방 코드를 아는 사람만 들어와요. 게임 시작으로는 아무도 오지 않고, 친구가 들어와야 판이 시작돼요.',
+  private: '방 코드를 아는 사람만 들어와요. 게임 시작으로는 아무도 오지 않고, 친구가 들어와야 판이 시작돼요. 비공개 방에서는 자수정을 받지 않아요.',
 };
 function renderRoom() {
   for (const b of $('#roomKind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === RM.kind));

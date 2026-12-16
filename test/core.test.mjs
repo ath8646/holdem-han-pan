@@ -888,6 +888,26 @@ const deckFor = (pops) => C(pops).reverse();
     assert.ok(wins > 20 && got > 0, '이긴 판이 있고 자수정도 받았다');
     assert.ok(!('gemAcc' in R.view(room, me).seats[me]), '화면에 보내는 상태에는 없다');
   }
-  ok('판에서 딴 칩에 비례하는 자수정: 리그마다 비율 · 남은 몫 넘김 · 한 판 상한 · 딴 사람에게만 · 팟보다 먼저');
+  // 비공개 방에서는 자수정을 주지 않는다 (2026-12-17 사용자: "비공개 방은 자수정 얻기 안되도록"). 공개 방 · 게임 시작 테이블은 준다
+  assert.deepEqual(['auto', 'open', 'private'].map((kind) => R.gemRoom(R.createRoom('k', { code: kind === 'auto' ? null : 'ABCDEF', kind }))), [true, true, false]);
+  assert.equal(R.gemRoom(R.createRoom('old', { code: 'ABCDEF' })), false, '종류가 없던 때의 코드 방은 비공개로 본다');
+  for (const kind of ['private', 'open']) {
+    const rng = E.rng32(kind === 'open' ? 91 : 92), room = R.createRoom('pv', { league: 0, code: 'ABCDEF', kind });
+    R.join(room, { uid: 'a', name: 'a', stack: 2000 }); R.join(room, { uid: 'b', name: 'b', stack: 2000 });
+    let gems = 0, wonA = 0;
+    for (let i = 0; i < 120; i++) {
+      room.seats.forEach((x) => { if (x) x.stack = 2000; });
+      room.hand = null;
+      const all = [...R.begin(room, rng)];
+      // b 가 늘 접어 a 에게 칩을 몰아준다 (아는 사람끼리 주고받는 경우)
+      while (R.active(room)) { const t = R.toAct(room); all.push(...R.action(room, t, room.seats[t].uid === 'b' ? { type: 'fold', muck: true } : { type: 'raise', to: 100 })); }
+      gems += all.filter((e) => e.t === 'gem').reduce((s, e) => s + e.n, 0);
+      wonA += Math.max(0, room.seats[R.seatOf(room, 'a')].stack - 2000);
+    }
+    assert.ok(wonA >= 1000, '칩은 몰렸다: ' + wonA);
+    if (kind === 'private') { assert.equal(gems, 0, '비공개 방에서는 자수정이 없다'); assert.ok(room.seats.every((x) => !x || !x.gemAcc), '쌓아 두지도 않는다'); }
+    else assert.equal(gems, Math.floor(wonA / LEAGUES[0].gemPer), '공개 방은 그대로 받는다');
+  }
+  ok('판에서 딴 칩에 비례하는 자수정: 리그마다 비율 · 남은 몫 넘김 · 한 판 상한 · 딴 사람에게만 · 팟보다 먼저 · 비공개 방은 없음');
 }
 console.log(n + ' groups passed');

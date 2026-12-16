@@ -102,7 +102,7 @@ export function createLocal(opt) {
     let bonus = null;
     if (sm) {
       tally(sm);
-      if (sm.won > 0 && me.firstWin) { me.winDay = dayStart(Date.now()); me.gems += FIRST_WIN_GEMS; bonus = [{ t: 'bonus', gems: FIRST_WIN_GEMS }]; }
+      if (sm.won > 0 && me.firstWin && R.gemRoom(room)) { me.winDay = dayStart(Date.now()); me.gems += FIRST_WIN_GEMS; bonus = [{ t: 'bonus', gems: FIRST_WIN_GEMS }]; }
     }
     save();
     return bonus;

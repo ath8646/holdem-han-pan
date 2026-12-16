@@ -582,8 +582,19 @@ for (let round = 0; round < 8; round++) {
   assert.equal(db.room_members.length, 0, '자리 기록이 남으면 안 된다');
 }
 assert.ok(midLeaves >= 8, '판 도중 일어나기를 충분히 확인하지 못했다: ' + midLeaves);
+// 비공개 방에서는 자수정을 주지 않는다 (2026-12-17): 여섯이 수십 판을 쳐 이긴 사람이 있어도 판에서 딴 자수정 · 하루 첫 승리 자수정 모두 없다
+{
+  const mine = (u) => db.evlog.filter((e) => e.user_id === u.id).flatMap((e) => e.events);
+  const { gemsFor: gemsFor6 } = await import(root + 'src/core/leagues.js');
+  assert.ok(six.some((u) => prof(u).stats.wins > 0), '이긴 사람은 있다');
+  for (const u of six) {
+    assert.equal(prof(u).gems, gemsFor6(0, prof(u).gem_league), '비공개 방에서 자수정을 받으면 안 된다 (골드가 모여 리그에 처음 오를 때 받는 몫만 있다)');
+    assert.equal(prof(u).win_day, null, '하루 첫 승리도 비공개 방에서는 세지 않는다 (공개 테이블에서 이길 때 받는다)');
+    assert.ok(!mine(u).some((e) => e.t === 'gem' || e.t === 'bonus'), '자수정 알림도 가지 않는다');
+  }
+}
 console.log('   ', '판 도중 일어나기', midLeaves, '번 확인');
-console.log('  ok 골드 보존: 사람 여섯의 친구 방에서 한 푼도 새지 않음');
+console.log('  ok 골드 보존: 사람 여섯의 친구 방에서 한 푼도 새지 않음 · 비공개 방은 자수정 없음');
 
 // ───── 리그 · 경기 기록 · 아이디 바꾸기 · 처음부터 다시 · 개발자 도구 ─────
 const lea = await mk('lea'), kim = await mk('kim');
