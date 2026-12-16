@@ -370,5 +370,30 @@ console.log('  ok 하루 첫 승리 자수정: 저장과 함께 · 그날 한 �
   await as('postgres');
 }
 console.log('  ok 홀덤 배우기: 서버만 · 끝까지 하면 한 번 · 건너뛰면 보상 없음 · 상한');
+// 계정 삭제: 서버가 계정(auth.users)을 지우면 프로필과 친구 · 선물 · 경기 기록 · 방 멤버가 외래 키로 함께 지워지고, 다른 사람의 것은 남는다
+{
+  await as('postgres');
+  const X = '55555555-5555-4555-8555-555555555555';
+  await q('insert into auth.users (id) values ($1)', [X]);
+  await q("insert into public.profiles (id, username, nickname, login) values ($1, 'leaver', 'leaver', 'loginx')", [X]);
+  const [lo, hi] = [X, U[0]].sort();
+  await q("insert into public.friends (a, b, asker, status) values ($1, $2, $3, 'accepted')", [lo, hi, X]);
+  await q('insert into public.gifts (from_id, to_id, amount) values ($1, $2, 100), ($2, $1, 200)', [X, U[1]]);
+  await q('insert into public.games (user_id, hands) values ($1, 3), ($2, 4)', [X, U[2]]);
+  const room = await one(`insert into public.rooms (state) values ('{}') returning id`);
+  await q('insert into public.room_members (room_id, user_id) values ($1, $2), ($1, $3)', [room, X, U[3]]);
+  const count = async (sql) => Number(await one(sql, [X]));
+  const others = async () => [await one('select count(*) from public.games where user_id = $1', [U[2]]), await one('select count(*) from public.room_members where user_id = $1', [U[3]]), await one('select count(*) from public.gifts where from_id <> $1 and to_id <> $1', [X])].map(Number);
+  const before = await others();
+  await q('delete from auth.users where id = $1', [X]);
+  assert.equal(await count('select count(*) from public.profiles where id = $1'), 0, '프로필');
+  assert.equal(await count('select count(*) from public.friends where a = $1 or b = $1'), 0, '친구');
+  assert.equal(await count('select count(*) from public.gifts where from_id = $1 or to_id = $1'), 0, '선물');
+  assert.equal(await count('select count(*) from public.games where user_id = $1'), 0, '경기 기록');
+  assert.equal(await count('select count(*) from public.room_members where user_id = $1'), 0, '방 멤버');
+  assert.deepEqual(await others(), before, '다른 사람의 기록 · 자리 · 선물은 남는다');
+  assert.equal(Number(await one('select count(*) from public.profiles')), U.length, '다른 프로필은 그대로');
+}
+console.log('  ok 계정 삭제: 계정을 지우면 프로필 · 친구 · 선물 · 경기 기록 · 방 멤버가 함께 지워진다');
 console.log('DB 시험 통과');
 await db.close();

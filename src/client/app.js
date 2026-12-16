@@ -42,6 +42,7 @@ function shake(node) {
 const ERR = {
   gold: '골드가 모자라요', gems: '자수정이 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '지금은 바꿀 수 없어요. 이 판이 끝나면 다시 해 주세요', busy: '테이블이 바빠요. 한 번 더 눌러 주세요',
   league_locked: '아직 열리지 않은 리그예요', in_room: '테이블에서 일어난 뒤에 할 수 있어요',
+  bad_pw: '비밀번호가 맞지 않아요', too_many: '비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요', auth_busy: '지금은 비밀번호를 확인할 수 없어요. 잠시 뒤에 다시 해 주세요',
   pending: '앞 판에 걸린 칩이 아직 돌아오는 중이에요. 잠깐 뒤에 다시 눌러 주세요',
   free_limit: '오늘 받을 수 있는 무료 골드를 다 받았어요. 내일 다시 받을 수 있어요', not_broke: '골드가 다 떨어졌을 때만 받을 수 있어요', seated: '테이블에서 일어난 뒤에 받을 수 있어요',
   no_room: '그 방을 찾지 못했어요. 코드를 다시 확인해 주세요', room_full: '방이 꽉 찼어요. 자리가 나면 다시 해 주세요', not_friend: '친구가 된 뒤에 할 수 있어요',
@@ -118,7 +119,7 @@ function renderHome(msg) {
   $('#nickNow').textContent = '닉네임 ' + me.name;
   $('#nameNow').textContent = '아이디 ' + (me.id || '');
   $('#codeNow').textContent = me.recovery ? '복구 코드' : '복구 코드 · 아직 없어요';
-  show($('#optId'), online()); show($('#optCode'), online()); show($('#optAcct'), online()); show($('#optJoin'), S.practice && !online());
+  show($('#optId'), online()); show($('#optCode'), online()); show($('#optAcct'), online()); show($('#optDel'), online()); show($('#optJoin'), S.practice && !online());
   show($('#optAdmin'), me.role === 'admin');
   if (conn.keep && S.screen === 'home' && (!S.booting || S.warm)) conn.keep(paintOf(S.league)); // 다음에 열 때 이 화면 그대로 먼저 그린다
 }
@@ -794,6 +795,29 @@ function openName() {
   openSheet('shName');
   $('#nameIn').focus();
 }
+// 계정 삭제 (2026-12-16 사용자: "계정 삭제 버튼도 추가해줘. 삭제할 때는 비밀번호 입력하고 인증돼야 삭제되도록"):
+// 비밀번호를 넣으면 서버가 그 비밀번호로 한 번 더 로그인해 보고, 맞을 때만 계정과 모든 기록을 지운다. 지우면 로그인 첫 화면으로 간다.
+function openDel() {
+  $('#delIn').value = ''; $('#delErr').textContent = '';
+  openSheet('shDel');
+  $('#delIn').focus();
+}
+let delBusy = false;
+async function delGo() {
+  const pw = $('#delIn').value, err = $('#delErr'), go = $('#delGo');
+  if (delBusy) return;
+  Snd.unlock();
+  err.textContent = '';
+  if (!pw) { err.textContent = '비밀번호를 입력해 주세요'; Snd.nope(); $('#delIn').focus(); return; }
+  delBusy = true; go.disabled = true; go.textContent = '확인하고 있어요';
+  try {
+    await conn.deleteAccount(pw);
+    $('#delIn').value = '';
+    closeSheet(true); TU.asked = false; $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false;
+    showAuth('계정을 삭제했어요. 그동안 함께해 줘서 고마워요.');
+  } catch (e) { err.textContent = errText(e); Snd.nope(); $('#delIn').select(); }
+  delBusy = false; go.disabled = false; go.textContent = '계정 삭제하기';
+}
 let nameBusy = false;
 async function nameGo() {
   const u = $('#nameIn').value.trim().toLowerCase(), err = $('#nameErr');
@@ -1211,8 +1235,12 @@ function renderAuth(goText) {
   go.textContent = goText || (st === 'intro' ? '시작하기' : st === 'pw' ? (AU.exists ? '들어가기' : '가입하고 시작하기') : st === 'code' ? '바꾸고 들어가기' : '다음');
   go.disabled = AU.busy;
 }
-function showAuth() {
+function showAuth(note) {
   show($('#home'), false); show($('#auth'), true);
+  // 계정을 지우고 왔으면 첫 화면 설명 대신 알림 한 줄 (다음에 올 때는 원래 설명)
+  const lead = $('#authIntro .lead');
+  if (lead.dataset.base == null) lead.dataset.base = lead.innerHTML;
+  if (note) lead.textContent = note; else lead.innerHTML = lead.dataset.base;
   // 「가입 없이 한 판 해 보기」를 마치고 왔으면 첫 화면을 건너뛰고 바로 아이디를 묻는다
   const trial = AU.trial || location.hash === '#trial';
   if (location.hash === '#trial') { AU.trial = true; history.replaceState(null, '', location.pathname + location.search); }
@@ -1307,6 +1335,10 @@ function bind() {
   tap('#btnSnd', () => { conn.me.settings.sound = conn.me.settings.sound ? 0 : 1; applySettings(); conn.saveSettings(); Snd.unlock(); Snd.tap(); });
   // 설정에서 여는 화면들
   open('#btnName', openName);
+  open('#btnDel', openDel);
+  $('#delForm').addEventListener('submit', (e) => { e.preventDefault(); delGo(); });
+  tap('#delGo', delGo);
+  tap('#delBack', openSettings);
   $('#nameForm').addEventListener('submit', (e) => { e.preventDefault(); nameGo(); });
   tap('#nameBack', openSettings);
   open('#btnNick', openNick);

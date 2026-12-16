@@ -229,6 +229,12 @@ export function createOnline(cfg, opt) {
     },
     // 로그아웃하면 이 기기에 남겨 둔 내 정보와 기록도 지운다
     async logout() { stop(); roomId = null; mailOf = ''; mailFor = ''; forget(); await sb.auth.signOut(); },
+    // 계정 삭제: 서버가 비밀번호를 확인한 뒤 계정과 기록을 지운다. 지워지면 이 기기에 남은 내 정보와 로그인도 치운다
+    async deleteAccount(password) {
+      await call('delete_account', { password }, 20000);
+      stop(); roomId = null; mailOf = ''; mailFor = ''; forget();
+      try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* 계정이 이미 없다 */ }
+    },
     async refresh() { const r = await call('me'); fresh(r.profile); me.pending = Number(r.pending) || 0; },
     // target: { league } 그 리그의 아무나 만나는 테이블(게임 시작), { create, open } 방 만들기(공개 · 비공개), { code } 코드로, { friend } 친구가 있는 공개 방으로
     async match(buyIn, target) {

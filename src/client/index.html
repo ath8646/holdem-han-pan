@@ -697,6 +697,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .flist li.skel .res{width:56px;flex:none}
 .fine2{font:400 13px/18px var(--font);color:var(--ink-sub);margin:0}
 .pill.danger{background:var(--err);color:#fff}
+.txt.danger{color:var(--err)}
 .sheet .err{color:var(--err);min-height:0;margin:0}.sheet .err:empty{display:none}
 </style>
 <div class="scrim" id="scrim" hidden></div>
@@ -754,6 +755,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     <div class="opt" id="optCode" hidden><span id="codeNow">복구 코드</span><button class="txt press" id="btnCode">새로 만들기</button></div>
     <div class="opt" id="optAdmin" hidden><span>개발자</span><button class="txt press" id="btnAdmin">플레이어 골드·자수정 조절</button></div>
     <div class="opt" id="optAcct" hidden><span>계정</span><button class="txt press" id="btnLogout">로그아웃</button></div>
+    <div class="opt" id="optDel" hidden><span>계정 삭제</span><button class="txt press danger" id="btnDel">삭제하기</button></div>
     <div class="opt" id="optJoin" hidden><span>계정</span><a class="txt press" id="btnJoin" href="../">가입하고 기록 남기기</a></div>
   </div>
   <p class="fine2">골드와 칩은 게임 안에서만 쓰는 재화예요. 현금으로 사거나 바꿀 수 없어요.</p>
@@ -783,6 +785,13 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   <form class="frow" id="nameForm"><input id="nameIn" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="새 아이디" aria-label="새 아이디"><button class="txt press">바꾸기</button></form>
   <p class="err" id="nameErr" role="alert"></p>
   <button class="txt press" id="nameBack">돌아가기</button>
+</div>
+<div class="sheet" id="shDel" hidden role="dialog" aria-label="계정 삭제">
+  <h2>계정을 삭제할까요?</h2>
+  <p>골드 · 칩 · 자수정 · 캐릭터와 세트 · 친구 · 경기 기록이 모두 지워지고 되돌릴 수 없어요. 지우려면 비밀번호를 입력해 주세요.</p>
+  <form class="frow" id="delForm"><input id="delIn" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="비밀번호" aria-label="비밀번호"></form>
+  <p class="err" id="delErr" role="alert"></p>
+  <div class="row2"><button class="pill press danger" id="delGo">계정 삭제하기</button><button class="txt press" id="delBack">돌아가기</button></div>
 </div>
 <div class="sheet" id="shNick" hidden role="dialog" aria-label="닉네임 바꾸기">
   <h2>닉네임 바꾸기</h2>

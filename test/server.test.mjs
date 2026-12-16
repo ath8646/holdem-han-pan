@@ -15,9 +15,16 @@ let handler; const pending = [];
 globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'http://x', SUPABASE_SERVICE_ROLE_KEY: 'k' }[k]) }, serve: (h) => { handler = h; } };
 globalThis.EdgeRuntime = { waitUntil: (p) => pending.push(p) };
 // 방 채널의 종(Realtime Broadcast)은 시험에서 적어 두기만 한다. 그 밖의 바깥 연결은 없다
-const bells = [];
+const bells = [], pwTries = [];
 globalThis.fetch = async (url, init) => {
   if (String(url) === 'http://x/realtime/v1/api/broadcast') { bells.push(JSON.parse(init.body)); return new Response('{}', { status: 202 }); }
+  // 계정 삭제가 비밀번호를 확인하려고 Supabase Auth 에 로그인해 본다 (가짜: 가입할 때 적은 비밀번호와 같으면 세션을 준다)
+  if (String(url) === 'http://x/auth/v1/token?grant_type=password') {
+    const { email, password } = JSON.parse(init.body), u = globalThis.__db.users.find((x) => x.email === email);
+    pwTries.push(email);
+    return u && u.password === password ? new Response(JSON.stringify({ access_token: 'check-' + u.id }), { status: 200 }) : new Response('{"error":"invalid_grant"}', { status: 400 });
+  }
+  if (String(url) === 'http://x/auth/v1/logout?scope=local') return new Response(null, { status: 204 });
   throw new Error('no network in tests: ' + url);
 };
 await import(root + 'test/.server.bundle.mjs');
@@ -799,4 +806,42 @@ console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기�
   assert.equal((await call('anon', 'tutorial', { done: true })).error, 'auth', '로그인해야 한다');
   console.log('  ok 홀덤 배우기: 처음엔 묻고 · 끝까지 하면 자수정 20 한 번 · 건너뛰면 보상 없음');
 }
+}
+
+// 계정 삭제: 비밀번호가 맞아야 지운다 · 틀리면 15분에 5번까지 · 테이블에 앉아 있으면 못 지운다 · 지우면 친구 · 선물 · 기록도 함께
+{
+  const mk3 = async (name) => {
+    assert.equal((await call('anon', 'signup', { username: name, password: 'secret1' })).ok, true);
+    const id = db.profiles.find((p) => p.username === name).id;
+    return { id, tok: 'tok-' + id };
+  };
+  const bye = await mk3('byebye'), pal = await mk3('palpal');
+  const lo = bye.id < pal.id ? bye.id : pal.id, hi = bye.id < pal.id ? pal.id : bye.id;
+  db.friends.push({ a: lo, b: hi, asker: bye.id, status: 'accepted' });
+  db.gifts.push({ id: 9001, from_id: pal.id, to_id: bye.id, amount: 500 }, { id: 9002, from_id: bye.id, to_id: pal.id, amount: 300 });
+  db.games.push({ id: 9101, user_id: bye.id, hands: 3 }, { id: 9102, user_id: pal.id, hands: 2 });
+  assert.equal((await call('anon', 'delete_account', { password: 'secret1' })).error, 'auth', '로그인해야 한다');
+  assert.equal((await call(bye.tok, 'delete_account', {})).error, 'bad_pw', '비밀번호 없이는 안 된다');
+  for (let i = 0; i < 3; i++) assert.equal((await call(bye.tok, 'delete_account', { password: 'nope' + i })).error, 'bad_pw', '틀린 비밀번호');
+  assert.equal((await call(bye.tok, 'delete_account', { password: 'nope9' })).error, 'too_many', '다섯 번째로 틀리면 막는다');
+  assert.equal((await call(bye.tok, 'delete_account', { password: 'secret1' })).error, 'too_many', '막힌 동안은 맞는 비밀번호도 받지 않는다');
+  assert.ok(db.profiles.some((p) => p.id === bye.id), '아직 지우지 않았다');
+  skew += 16 * 60 * 1000; // 15분이 지나면 다시 받는다
+  // 테이블에 앉아 있으면 지우지 않는다 (일어난 뒤에)
+  const m = await call(bye.tok, 'match', { buyIn: 1000 });
+  assert.ok(m.roomId, JSON.stringify(m));
+  const sat = await call(bye.tok, 'delete_account', { password: 'secret1' });
+  assert.ok(['in_room', 'pending'].includes(sat.error), '앉아 있으면 못 지운다: ' + sat.error);
+  for (let i = 0; i < 40 && db.room_members.some((r) => r.user_id === bye.id); i++) { await call(bye.tok, 'leave', { roomId: m.roomId }); skew += 30_000; for (const r of db.rooms) { r.state.deadline = 0; if (r.state.driver) r.state.driver.at = 0; } await call(pal.tok, 'me', {}); }
+  assert.ok(!db.room_members.some((r) => r.user_id === bye.id), '일어났다');
+  const tries = pwTries.length;
+  assert.deepEqual(await call(bye.tok, 'delete_account', { password: 'secret1' }), { ok: true }, '맞는 비밀번호면 지운다');
+  assert.equal(pwTries.length, tries + 1, '비밀번호는 Supabase Auth 로 확인한다');
+  assert.ok(!db.users.some((u) => u.id === bye.id) && !db.profiles.some((p) => p.id === bye.id), '계정과 프로필이 지워졌다');
+  assert.ok(!db.friends.some((f) => f.a === bye.id || f.b === bye.id), '친구 관계도');
+  assert.ok(!db.gifts.some((g) => g.from_id === bye.id || g.to_id === bye.id) && !db.games.some((g) => g.user_id === bye.id), '선물 · 경기 기록도');
+  assert.ok(db.profiles.some((p) => p.id === pal.id) && db.games.some((g) => g.user_id === pal.id), '다른 사람의 것은 그대로');
+  assert.equal((await call(bye.tok, 'me', {})).error, 'auth', '지운 계정으로는 더 못 들어온다');
+  assert.equal((await call('anon', 'check', { username: 'byebye' })).exists, false, '아이디도 비었다');
+  console.log('  ok 계정 삭제: 비밀번호를 확인해야 · 틀리면 15분에 5번 · 앉아 있으면 못 지움 · 친구 · 선물 · 기록도 함께');
 }

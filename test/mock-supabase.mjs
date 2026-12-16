@@ -48,7 +48,7 @@ export function createClient() {
   return {
     from: (t) => new Q(t),
     auth: {
-      getUser: async (tok) => (db.tokens.has(tok) ? { data: { user: { id: db.tokens.get(tok) } }, error: null } : { data: { user: null }, error: { message: 'bad' } }),
+      getUser: async (tok) => { const id = db.tokens.get(tok), u = id && db.users.find((x) => x.id === id); return u ? { data: { user: { id, app_metadata: u.app_metadata || {} } }, error: null } : { data: { user: null }, error: { message: 'bad' } }; },
       admin: {
         createUser: async ({ email, password }) => {
           if (db.users.some((u) => u.email === email)) return { data: { user: null }, error: { message: 'already registered' } };
@@ -56,8 +56,15 @@ export function createClient() {
           db.users.push(u); db.tokens.set('tok-' + u.id, u.id);
           return { data: { user: u }, error: null };
         },
-        deleteUser: async (id) => { db.users = db.users.filter((u) => u.id !== id); return {}; },
-        updateUserById: async (id, attrs) => { const u = db.users.find((x) => x.id === id); if (!u) return { data: { user: null }, error: { message: 'no user' } }; Object.assign(u, attrs); return { data: { user: u }, error: null }; },
+        // 진짜 DB 처럼 계정을 지우면 외래 키(on delete cascade)로 걸린 줄도 지운다
+        deleteUser: async (id) => {
+          db.users = db.users.filter((u) => u.id !== id);
+          for (const [t, v] of [...db.tokens]) if (v === id) db.tokens.delete(t);
+          db.profiles = db.profiles.filter((r) => r.id !== id); db.room_members = db.room_members.filter((r) => r.user_id !== id);
+          db.friends = db.friends.filter((r) => r.a !== id && r.b !== id); db.gifts = db.gifts.filter((r) => r.from_id !== id && r.to_id !== id); db.games = db.games.filter((r) => r.user_id !== id);
+          return { error: null };
+        },
+        updateUserById: async (id, attrs) => { const u = db.users.find((x) => x.id === id); if (!u) return { data: { user: null }, error: { message: 'no user' } }; const { app_metadata, ...rest } = attrs; Object.assign(u, rest); if (app_metadata) u.app_metadata = { ...(u.app_metadata || {}), ...app_metadata }; return { data: { user: u }, error: null }; },
       },
     },
     rpc: async (fn, a) => {

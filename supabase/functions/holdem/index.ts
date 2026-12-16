@@ -792,8 +792,50 @@ async function handle(op: string, user: any, b: any) {
       const p = await profileOf(user.id), pc = await pendingChips(user.id);
       return { gold: Number(p.gold), gems: Number(p.gems) || 0, profile: pub(p), pending: pc }; // 아직 판에 걸려 있어 그 판이 끝나면 돌아올 칩
     }
+    case 'delete_account': return await deleteAccount(user, b);
   }
   throw new Fail('bad_op');
+}
+
+/* ───────── 계정 삭제 ───────── */
+// 2026-12-16 사용자: "계정 삭제 버튼도 추가해줘. 삭제할 때는 비밀번호 입력하고 인증돼야 삭제되도록".
+// 받은 비밀번호로 Supabase Auth 에 한 번 더 로그인해 보고 맞을 때만 지운다. 틀리면 15분 안에 5번까지만 받는다
+// (로그인된 남의 기기에서 비밀번호를 맞혀 보지 못하게. 센 수는 사용자가 못 바꾸는 app_metadata 에 둔다).
+// 테이블에 앉아 있거나(줄 포함) 앞 판의 칩이 아직 안 돌아왔으면 지우지 않는다: 판이 끝날 때 돌려줄 칩 · 경기 기록이 지운 계정으로 가지 않게.
+// 계정(auth.users)을 지우면 profiles 와 친구 · 선물 · 경기 기록 · 방 멤버가 외래 키(on delete cascade)로 함께 지워진다 (test/sql.test.mjs).
+const AUTH_URL = (Deno.env.get('SUPABASE_URL') || '') + '/auth/v1';
+const AUTH_KEY = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const DEL = { tries: 5, ms: 15 * 60 * 1000 };
+// 비밀번호가 맞는가: true 맞다 · false 틀리다 · null 지금은 알 수 없다(Auth 가 바쁘거나 막혔다). 확인하려고 만든 세션은 바로 닫는다
+async function passwordOk(email: string, password: string) {
+  try {
+    const r = await fetch(AUTH_URL + '/token?grant_type=password', { method: 'POST', headers: { apikey: AUTH_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const s = await r.json().catch(() => null);
+      if (s && s.access_token) bg(fetch(AUTH_URL + '/logout?scope=local', { method: 'POST', headers: { apikey: AUTH_KEY, authorization: 'Bearer ' + s.access_token }, signal: AbortSignal.timeout(5000) }).catch(() => {}));
+      return true;
+    }
+    if (r.status === 400) return false; // 틀린 비밀번호 (invalid_credentials). 401 · 429 · 5xx 는 키나 Auth 쪽 문제라 틀린 것으로 세지 않는다
+    console.error('password check', r.status);
+    return null;
+  } catch (e) { console.error('password check', e); return null; }
+}
+async function deleteAccount(user: any, b: any) {
+  const pw = String(b.password || ''), meta = user.app_metadata || {}, now = Date.now();
+  const fails = meta.del_at && now - Number(meta.del_at) < DEL.ms ? Number(meta.del_fail) || 0 : 0;
+  if (fails >= DEL.tries) throw new Fail('too_many', 429);
+  if (await seated(user.id)) throw new Fail((await pendingChips(user.id)) > 0 ? 'pending' : 'in_room', 409);
+  const { data: p } = await admin.from('profiles').select('id,username,login').eq('id', user.id).maybeSingle();
+  if (!p) throw new Fail('no_profile', 404);
+  const ok = pw && pw.length <= 64 ? await passwordOk(mail(p.login || p.username), pw) : false;
+  if (ok === null) throw new Fail('auth_busy', 503);
+  if (!ok) {
+    await admin.auth.admin.updateUserById(user.id, { app_metadata: { del_fail: fails + 1, del_at: now } });
+    throw new Fail(fails + 1 >= DEL.tries ? 'too_many' : 'bad_pw', 403);
+  }
+  const { error } = await admin.auth.admin.deleteUser(user.id);
+  if (error) { console.error('delete account', error); throw new Fail('server', 500); }
+  return { ok: true };
 }
 
 Deno.serve(async (req: Request) => {
