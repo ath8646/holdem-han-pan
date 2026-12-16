@@ -4,7 +4,7 @@
 //   dist/site/practice/index.html  사이트의 「가입 없이 해 보기」 (연습 모드, 설정에 가입하러 가는 줄이 있다)
 //   dist/function/index.ts         Edge Function 배포용 (src/core 를 합친 한 파일)
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, statSync, cpSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, statSync, cpSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -43,7 +43,8 @@ for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/function'
 writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false), null));
 writeFileSync(root + 'dist/site/index.html', page(await bundle('src/client/main-site.js', true), cfg, SITE_HEAD));
 writeFileSync(root + 'dist/site/practice/index.html', page(await bundle('src/client/main-practice.js', true), null, '<link rel="apple-touch-icon" href="/icon-180.png"><script>window.__ASSET="../assets/"</script>', '홀덤 한 판 · 연습'));
-if (existsSync(ASSETS)) for (const d of ['dist/site/assets/sets', 'dist/demo/assets/sets']) cpSync(ASSETS, root + d, { recursive: true });
+// 지운 그림이 남지 않게 먼저 비우고 복사한다
+if (existsSync(ASSETS)) for (const d of ['dist/site/assets/sets', 'dist/demo/assets/sets']) { rmSync(root + d, { recursive: true, force: true }); cpSync(ASSETS, root + d, { recursive: true }); }
 for (const f of ['og.png', 'icon-180.png', 'icon-512.png']) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);
 const fn = await build({ entryPoints: [root + 'supabase/functions/holdem/index.ts'], bundle: true, format: 'esm', target: 'es2022', write: false, external: ['npm:*', 'jsr:*'], charset: 'utf8', legalComments: 'none' });
 writeFileSync(root + 'dist/function/index.ts', '// tools/build.mjs 가 만든 파일. 고칠 때는 supabase/functions/holdem/index.ts 와 src/core 를 고친 뒤 다시 빌드한다.\n' + fn.outputFiles[0].text);
