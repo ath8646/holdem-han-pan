@@ -80,6 +80,14 @@ STRESS2 = """() => {
   return true;
 }"""
 
+# 사이드 팟이 둘 이상인 올인 판: 팟 글자가 두 줄(메인 / 사이드 N개)이 되고, 금액이 아주 클 때
+STRESS3 = """() => {
+  const h = window.__holdem, T = h.T, TB = h.TB;
+  T.pots = [{ amount: 12345000, eligible: [] }, { amount: 23455000, eligible: [] }, { amount: 99995000, eligible: [] }];
+  TB.potText(0); TB.layout();
+  return document.getElementById('potL').innerText;
+}"""
+
 
 async def one(b, port, W, H):
     ctx = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2)
@@ -128,6 +136,8 @@ async def one(b, port, W, H):
     await until('() => window.__holdem.K.on && window.__holdem.T.street === 0 && window.__holdem.T.board.length === 0', limit=3000)
     await js(STRESS1); await adv(1500); await js(STRESS2); await adv(1500); await js('() => window.__holdem.TB.layout()'); await adv(200)
     await shot('5-busy')
+    await js(STRESS3); await adv(300)
+    await shot('6-side')
     await ctx.close()
     return errs
 

@@ -9,6 +9,7 @@ import * as D from './decks.js';
 import * as S from './sets.js';
 import * as E from '../core/engine.js';
 import { LEAGUES } from '../core/leagues.js';
+import { splitPots, paidAdd, potNames, potTags, topWinner, josa } from '../core/pots.js';
 
 export const $ = (s, r) => (r || document).querySelector(s);
 const comma = (n) => n.toLocaleString('ko-KR', { maximumFractionDigits: 4 });
@@ -35,6 +36,9 @@ export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', skin: 'potato', deck: 'classic', timed: false,
   ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, bonus: 0,
+  // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
+  // 판이 끝나 팟을 하나씩 나눠 줄 때 가운데 팟 글자에 보일 것, 사이드 팟이 생겼다고 알린 팟 수
+  paid: [], paidOk: false, pots: null, potShow: null, potsSaid: 1,
 };
 export const P = { stack: [], bet: [], pot: null }; // stack 은 내 것(0번)만 있다
 export const el = {};
@@ -108,7 +112,8 @@ export function build() {
   P.stack[0] = new C.Pile({ layer: el.Lrail, size: size('me'), colAt: (v) => pt(ringOf[C.tierOf(v)]), cap: capMe, num: true, z: 100, own: true });
   P.bet[0] = new C.Pile({ layer: el.Lstage, at: () => pt(seatEl[0].bet), size: size('bet'), rows: 6, z: 600 });
   for (let v = 1; v < T.n; v++) P.bet[v] = new C.Pile({ layer: el.Lstage, at: () => pt(seatEl[v].bet), size: size('bet'), rows: 8, one: true, z: 400 });
-  P.pot = new C.Pile({ layer: el.Lstage, at: () => pt(el.aPot), size: size('pot'), rows: 10, z: 500 });
+  // 세로 화면의 팟 칩은 아래 양옆 자리의 펼친 패 사이(팟 글자와 같은 폭) 안에 세운다
+  P.pot = new C.Pile({ layer: el.Lstage, at: () => pt(el.aPot), size: size('pot'), rows: 10, z: 500, wmax: () => (T.mode === 'port' && T.room && T.room[6] ? 2 * T.room[6].half : Infinity), hmax: potRise });
   dbtn = document.createElement('div'); dbtn.className = 'dbtn'; dbtn.textContent = 'D'; dbtn.hidden = true; el.Lstage.appendChild(dbtn);
   // 내 카드 던지기: 카드는 손가락을 통과시키는 층에 있으니, 그 밑의 자리(.r-cards)가 손가락을 받는다
   const zone = $('.r-cards', el.rail);
@@ -197,7 +202,8 @@ function lblRoom(W0, k, l) {
 function landRoom(W0, k, l) {
   const pad = 4 * k, sl = (l.seat[1][0] / 100) * W0, sr = (l.seat[5][0] / 100) * W0;
   const deckL = (l.deck[0] / 100) * W0 - l.cw * l.dk * 0.5 * k, potR = (l.potl[0] / 100) * W0 + 62 * k;
-  return [null, { cx: l.bo * k, inner: deckL - pad - sl }, null, null, null, { cx: l.bo * k, inner: sr - potR - pad }, null];
+  // 팟 글자는 오른쪽 자리 말풍선이 비켜 준 폭(가운데에서 양쪽 62) 안에 맞춘다 (메인·사이드 두 줄도 이 폭 안에)
+  return [null, { cx: l.bo * k, inner: deckL - pad - sl }, null, null, null, { cx: l.bo * k, inner: sr - potR - pad }, { half: 62 * k }];
 }
 function fitOne(node, R, v) {
   if (!node) return;
@@ -232,10 +238,11 @@ function roomOf(v) {
 }
 function fitLbls() { for (let v = 0; v < T.n; v++) fitOne(seatEl[v].lbl, roomOf(v), v); fitPot(); }
 function fitPot() {
-  const b = $('b', el.potL), now = b.textContent;
-  b.textContent = fmt(T.potAmt || 0);
+  // 보통 글자는 숫자가 굴러가는 중일 수 있어 다 굴러간 금액으로 잰다. 이름이 붙은 글자(메인·사이드·무승부)는 그대로 잰다.
+  const b = el.potL.dataset.k ? null : $('b', el.potL), now = b && b.textContent;
+  if (b) b.textContent = fmt(T.potAmt || 0);
   fitOne(el.potL, (T.room || [])[6], 6);
-  b.textContent = now;
+  if (b) b.textContent = now;
 }
 
 export function layout() {
@@ -470,7 +477,40 @@ function count(node, to, ms) {
 }
 export function myTotal(n) { const a = seatEl[0].amt; counts.set(a, n); a.textContent = fmt(n); }
 export function stackText(seat, ms) { const s = T.seats[seat]; if (s) count(seatEl[vi(seat)].amt, s.stack, ms); }
-function potText(ms) { el.potL.hidden = false; fitPot(); count($('b', el.potL), T.potAmt, ms); el.potL.style.opacity = T.potAmt > 0 ? 1 : 0; }
+// 가운데 팟 글자. 보통은 「팟 1,200」(숫자가 굴러간다). 올인으로 사이드 팟이 생기면 두 줄로 「메인 3,000 / 사이드 4,000」,
+// 판이 끝나 팟을 하나씩 나눠 줄 때는 지금 나눠 주는 팟(「메인 3,000」 · 「무승부 · 반씩」)을 보인다. (2026-12-16 사용자: 둘 다 이긴 건지 비긴 건지 구분이 안 간다)
+// 팟 칩이 올라갈 수 있는 높이: 위에 있는 팟 글자의 아래 끝까지 (사이드 팟으로 글자가 두 줄이 되어도 덮지 않게). 글자가 아래에 있으면(가로 화면) 한도 없음
+function potRise() {
+  const pl = el.potL;
+  if (!pl || pl.hidden || pl.style.opacity === '0') return Infinity;
+  const a = pt(el.aPot), r = pl.getBoundingClientRect(), t = el.table.getBoundingClientRect(), bot = r.bottom - t.top;
+  return bot < a.y ? a.y - (bot + 3) - (L().chip.pot * T.k) / 2 : Infinity;
+}
+function potLines() {
+  if (T.potShow) return T.potShow;
+  const ps = T.pots;
+  if (!ps || ps.length < 2) return null;
+  const side = ps.slice(1).reduce((s, p) => s + p.amount, 0);
+  return [['메인', ps[0].amount], [ps.length > 2 ? '사이드 ' + (ps.length - 1) + '개' : '사이드', side]];
+}
+export function potText(ms) {
+  const pl = el.potL, lines = potLines(), key = lines ? JSON.stringify(lines) : '';
+  pl.hidden = false;
+  if ((pl.dataset.k || '') !== key) {
+    pl.dataset.k = key;
+    pl.classList.toggle('two', !!lines && lines.length > 1);
+    pl.replaceChildren();
+    for (const [t, n] of lines || [['팟', T.potAmt]]) {
+      const ln = document.createElement('span');
+      ln.append(n != null && /[0-9]$/.test(t) ? t + ' ·' : t); // 「사이드 1」 뒤에 금액이 붙으면 「사이드 11,800」처럼 읽히지 않게 점을 둔다
+      if (n != null) { const b = document.createElement('b'); b.className = 'num'; b.textContent = fmt(n); ln.append(b); }
+      pl.append(ln);
+    }
+  }
+  fitPot();
+  if (!lines) count($('b', pl), T.potAmt, ms);
+  pl.style.opacity = T.potAmt > 0 ? 1 : 0;
+}
 function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
 // 세트 테두리: 기본 세트는 테두리가 없다. pop 이면 바뀐 테두리가 튀어나오듯 나타난다 (왕관이 넘어갈 때).
 function frame(v, set, pop) {
@@ -505,13 +545,16 @@ function dim(seat, on) {
   seatEl[vi(seat)].root.classList.toggle('out', on);
   (T.hole[seat] || []).forEach((c) => { if (!c.gone) D.faceFade(c.el, on ? 0.38 : 1); });
 }
-function floater(seat, amount) {
+// 이긴 사람 위에 뜨는 숫자. 팟이 여럿이면 어느 팟인지(「메인 +3,000」 · 「사이드 +4,000」), 비기면 「무승부 +1,500」을 테두리만 있는 모양으로.
+// 캐릭터 가운데에 맞추되 화면 밖으로 나가지 않게 한다.
+function floater(seat, amount, tag, tie) {
   const f = document.createElement('div');
-  f.className = 'floater'; f.textContent = '+' + fmt(amount);
+  f.className = 'floater' + (tie ? ' tie' : ''); f.textContent = (tag ? tag + ' ' : '') + '+' + fmt(amount);
   el.Lrail.appendChild(f);
   const v = vi(seat), a = v ? pt(seatEl[v].av) : pt(el.myTotal);
   const down = v && L().cls[v] === 'h'; // 위쪽 자리는 문장을 가리지 않게 아래로 띄운다
-  A.set(f, { x: a.x - 30, y: a.y + (down ? 16 : -14), o: 0, s: 0.92 });
+  const w = f.offsetWidth, W0 = el.table.clientWidth || innerWidth;
+  A.set(f, { x: clamp(a.x - w / 2, 4, Math.max(4, W0 - w - 4)), y: a.y + (down ? 16 : -14), o: 0, s: 0.92 });
   A.fade(f, 1, 140); A.to(f, { y: a.y + (down ? 40 : -46), s: 1 }, A.BOUNCY);
   A.wait(1300).then(() => A.fade(f, 0, 220)).then(() => { A.drop(f); f.remove(); });
 }
@@ -706,19 +749,64 @@ async function collectCards() {
 
 const who = (seat) => (seat === T.me ? '' : (T.seats[seat] ? T.seats[seat].name : '상대') + ' 님이 ');
 
+// 지금까지 낸 금액으로 본 팟들 (사이드 팟이 있을 때만). 판을 처음부터 보지 못했으면 알 수 없으니 null.
+// 서버가 판 끝에 나누는 규칙(engine.js buildPots)과 같다: 나간 자리는 접은 것으로 본다.
+function livePots(pot) {
+  if (!T.paidOk) return null;
+  const ps = splitPots(T.paid.map((total, seat) => ({ seat, total, folded: !T.seats[seat] || !!T.seats[seat].folded })), pot);
+  return ps.length > 1 ? ps : null;
+}
+// 사이드 팟이 처음 생기면 위 문장으로 한 번 알려 준다: 칩이 모자라 올인한 사람은 메인 팟까지만 가져갈 수 있다. 하나 더 생기면 그것도.
+async function sideNote() {
+  const ps = T.pots;
+  if (!ps || ps.length <= T.potsSaid) return;
+  const first = T.potsSaid < 2;
+  T.potsSaid = ps.length;
+  if (!first) { say('사이드 팟이 하나 더 생겼어요'); await W(1100); return; }
+  // 한 줄에 다 안 들어가니 두 번에 나눠 말한다: 생겼다 → 누가 메인 팟까지만 가져갈 수 있는지
+  say('사이드 팟이 생겼어요');
+  await W(900);
+  const s0 = ps[0].eligible.find((s) => !ps[1].eligible.includes(s));
+  if (s0 == null) return;
+  const nm = s0 === T.me ? '나는' : (T.seats[s0] ? T.seats[s0].name : '상대') + ' 님은';
+  say([nm + ' 메인 팟까지만 가져갈 수 있어요', nm + ' 메인 팟만 가져갈 수 있어요', nm + ' 메인 팟만 가져가요']);
+  await W(1300);
+}
+// 팟을 나눠 줄 때의 위 문장 (긴 것부터, 폭이 모자라면 짧은 것으로. 금액은 이긴 자리 위의 +숫자로도 보인다)
+function awardLine(pot, i, n, names, showdown, seats, mine, tie) {
+  const P = names[i], hand = pot.name || '', a0 = pot.winners[0].amount;
+  if (tie) {
+    const k = seats.length, even = pot.winners.every((w) => w.amount === a0);
+    const head = n > 1 ? P + josa(P, '은', '는') + ' 무승부예요' : '무승부예요';
+    const all = mine ? '똑같이 ' : k === 2 ? '둘 다 ' : k === 3 ? '셋 다 ' : '모두 ';
+    const share = even ? fmt(a0) + '씩 나눠 가져요' : '팟을 나눠 가져요';
+    return [head + '. ' + (hand ? all + hand + josa(hand, '이라', '라') + ' ' : '') + share, head + '. ' + share, head];
+  }
+  const amt = fmt(a0) + ' 칩을 ', nm = who(seats[0]), by = hand ? hand + '로 ' : '';
+  if (n > 1) {
+    const eun = josa(P, '은', '는'), eul = josa(P, '을', '를');
+    return mine ? [P + ' ' + amt + by + '땄어요', P + eul + ' ' + by + '땄어요', P + eul + ' 땄어요']
+      : [P + eun + ' ' + nm + by + '가져갔어요', P + eun + ' ' + nm + '가져갔어요', nm + P + eul + ' 가져갔어요'];
+  }
+  return mine ? (showdown ? [by + amt + '땄어요', amt + '땄어요'] : ['모두 접어서 ' + amt + '땄어요', amt + '땄어요'])
+    : showdown ? [nm + by + amt + '가져갔어요', nm + by + '이겼어요', nm + '이겼어요'] : [nm + amt + '가져갔어요', nm + '가져갔어요'];
+}
+
 /* ───────── 이벤트 재생 ───────── */
 
 const H = {
   async hand(e) {
     T.handNo = e.handNo; T.button = e.button; T.street = 0; T.live = true; T.runout = false; T.sd = {}; T.mine = null;
     T.shown.clear(); T.hole = []; T.board = []; T.potAmt = 0;
-    for (let s = 0; s < T.n; s++) { label(s, ''); if (T.seats[s]) { Object.assign(T.seats[s], { bet: 0, folded: false, allIn: false, inHand: false }); dim(s, false); seatEl[vi(s)].root.classList.remove('win'); } }
+    T.paid = new Array(T.n).fill(0); T.paidOk = true; T.pots = null; T.potShow = null; T.potsSaid = 1;
+    for (let s = 0; s < T.n; s++) { label(s, ''); if (T.seats[s]) { Object.assign(T.seats[s], { bet: 0, folded: false, allIn: false, inHand: false }); dim(s, false); seatEl[vi(s)].root.classList.remove('win', 'tie'); } }
     meta(); el.hint.classList.remove('show'); potText();
     say('카드를 섞어요');
     await moveBtn(e.button);
   },
   // 앤티 (높은 리그): 모두가 가장 작은 칩 하나를 내고, 그 칩이 바로 팟으로 모인다
   async ante(e) {
+    paidAdd(T.paid, e);
     for (const f of e.from) {
       const s = T.seats[f.seat];
       if (s) { s.stack = f.stack; s.allIn = f.allIn; }
@@ -800,9 +888,12 @@ const H = {
     e.from.forEach((f, i) => { C.moveAll(betOf(f.seat), P.pot, { delay: i * 45, stagger: 14, vel: 0.5, lift: 0.12 }); if (T.seats[f.seat]) T.seats[f.seat].bet = 0; });
     for (let s = 0; s < T.n; s++) { const m = T.seats[s]; if (m && !m.folded && !m.allIn) label(s, ''); else if (m && m.allIn) label(s, '올인', true); }
     Snd.slide();
+    paidAdd(T.paid, e);
+    T.pots = livePots(e.pot); // 올인으로 사이드 팟이 생겼으면 팟 글자가 메인·사이드 두 줄이 된다
     T.potAmt = e.pot; potText(380);
     await W(520);
     C.tidy(P.pot); // 잔칩이 많으면 큰 칩으로 바꿔 팟을 작게 유지한다
+    await sideNote();
   },
   async street(e) {
     T.street = e.street; active(-1);
@@ -827,37 +918,45 @@ const H = {
     for (const h of e.hands) label(h.seat, h.name);
     await W(650);
   },
+  // 팟을 하나씩 나눠 준다. 팟이 여럿(사이드 팟)이면 가운데 팟 글자 · 위 문장 · 이긴 사람 위 숫자에 어느 팟인지 붙이고,
+  // 비긴 팟은 「무승부」로 보인다(테두리만 있는 숫자와 자리 표시, 큰 효과 없음). 큰 승리 효과는 한 판에 한 사람만 받는다.
   async award(e) {
     active(-1);
-    for (let i = 0; i < e.pots.length; i++) {
-      const pot = e.pots[i], seats = pot.winners.map((w) => w.seat), mine = seats.includes(T.me);
+    const n = e.pots.length, names = potNames(n), tags = potTags(n), bb = T.rules.bb;
+    // 테이블 가운데의 큰 승리 효과는 큰 판에서만: 올인으로 끝까지 간 판, 쇼다운까지 간 꽤 큰 팟, 아주 큰 팟.
+    // 블라인드 몇 개를 가져가는 작은 판은 칩이 날아가고 +숫자가 뜨는 것으로 끝낸다 (매 판 터지면 금방 질린다).
+    // 받는 사람은 팟을 혼자 가져간 사람 가운데 그 판에서 칩을 가장 많이 번 한 사람 (2026-12-16 사용자: 둘 다 터지면 둘 다 이긴 것 같다)
+    const top = topWinner(e.pots, T.paidOk ? T.paid : null);
+    const fxBig = (amount) => T.runout || amount >= bb * (e.showdown ? 12 : 30);
+    T.pots = null;
+    for (let i = 0; i < n; i++) {
+      const pot = e.pots[i], seats = pot.winners.map((w) => w.seat), mine = seats.includes(T.me), tie = seats.length > 1;
       if (e.showdown) { lift(seats.flatMap((s) => (T.sd[s] ? T.sd[s].best : [])), true); for (const s of Object.keys(T.sd)) label(+s, T.sd[s].name, seats.includes(+s)); }
-      const amt = fmt(pot.winners[0].amount) + ' 칩을 ', nm = who(seats[0]);
-      // 폭이 좁으면 짧은 문장으로 (금액은 이긴 자리 옆의 +숫자로도 보인다)
-      say(seats.length > 1 ? [mine ? '팟을 나눠 가졌어요' : '팟이 나뉘었어요']
-        : mine ? (e.showdown ? [pot.name + '로 ' + amt + '땄어요', amt + '땄어요'] : ['모두 접어서 ' + amt + '땄어요', amt + '땄어요'])
-          : e.showdown ? [nm + pot.name + '로 ' + amt + '가져갔어요', nm + pot.name + '로 이겼어요', nm + '이겼어요']
-            : [nm + amt + '가져갔어요', nm + '가져갔어요']);
-      const big = pot.amount >= T.rules.bb * 40;
-      // 테이블 가운데의 큰 승리 효과는 큰 판에서만: 올인으로 끝까지 간 판, 쇼다운까지 간 꽤 큰 팟, 아주 큰 팟.
-      // 블라인드 몇 개를 가져가는 작은 판은 칩이 날아가고 +숫자가 뜨는 것으로 끝낸다 (매 판 터지면 금방 질린다)
-      const grand = T.runout || pot.amount >= T.rules.bb * (e.showdown ? 12 : 30);
-      // 내가 이겼으면 이긴 카드: 쇼다운이면 내 족보의 다섯 장 (왼쪽부터), 아니면 내 패 두 장
+      // 가운데 팟 글자: 지금 나눠 주는 팟 (팟이 하나뿐이고 혼자 가져가면 원래대로 「팟 N」이 줄어든다)
+      T.potShow = tie ? [[(n > 1 ? tags[i] + ' · ' : '') + '무승부' + (n > 1 ? '' : seats.length === 2 ? ' · 반씩' : ' · ' + seats.length + '명이 나눠요'), null]]
+        : n > 1 ? [[tags[i], pot.amount]] : null;
+      if (T.potShow) potText();
+      say(awardLine(pot, i, n, names, e.showdown, seats, mine, tie));
+      // 내가 혼자 이겼으면 이긴 카드: 쇼다운이면 내 족보의 다섯 장 (왼쪽부터), 아니면 내 패 두 장
       const best = e.showdown && T.sd[T.me] ? T.sd[T.me].best : null;
-      const won = !mine ? [] : (best ? T.board.concat(T.hole[T.me] || []).filter((c) => best.includes(c.c)) : T.hole[T.me] || []).filter((c) => !c.gone).sort((a, b) => A.st(a.el).x - A.st(b.el).x);
+      const won = !mine || tie ? [] : (best ? T.board.concat(T.hole[T.me] || []).filter((c) => best.includes(c.c)) : T.hole[T.me] || []).filter((c) => !c.gone).sort((a, b) => A.st(a.el).x - A.st(b.el).x);
+      const star = top && top.pot === i && fxBig(top.won) ? top.seat : -1;
       pot.winners.forEach((w, j) => {
         pay(w.seat, w.amount, j * 120);
-        if (grand) later(j * 120, () => winFx(w.seat, big, w.seat === T.me ? won : null));
+        if (w.seat === star) later(j * 120, () => winFx(w.seat, top.won >= bb * 40, w.seat === T.me ? won : null));
+        else if (w.seat === T.me && won.length && fxBig(pot.amount)) later(j * 120, () => D.cheer(T.deck, won.map((c) => c.el), fxc({}))); // 큰 효과는 없어도 내 이긴 카드는 기뻐한다
         const s = T.seats[w.seat];
         if (s) { s.stack += w.amount; stackText(w.seat, 500); }
-        seatEl[vi(w.seat)].root.classList.add('win');
-        floater(w.seat, w.amount);
+        seatEl[vi(w.seat)].root.classList.add(tie ? 'tie' : 'win');
+        floater(w.seat, w.amount, tie ? '무승부' : tags[i], tie);
       });
-      T.potAmt = Math.max(0, T.potAmt - pot.amount); potText(300);
-      if (mine) { Snd.win(big); Snd.buzz([15, 30, 15, 30, 40]); }
+      T.potAmt = Math.max(0, T.potAmt - pot.amount);
+      if (!T.potShow) potText(300);
+      if (mine && tie) { Snd.tie(); Snd.buzz([15, 40, 15]); } else if (mine) { Snd.win(pot.amount >= bb * 40); Snd.buzz([15, 30, 15, 30, 40]); }
       await W(1350);
-      if (i < e.pots.length - 1) { lift([], false); for (const s of seats) seatEl[vi(s)].root.classList.remove('win'); }
+      if (i < n - 1) { lift([], false); for (const s of seats) seatEl[vi(s)].root.classList.remove('win', 'tie'); }
     }
+    if (T.potShow) { T.potShow = null; potText(); }
   },
   async end(e) {
     await W(700);
@@ -868,14 +967,14 @@ const H = {
       const s = T.seats[seat];
       label(seat, '');
       if (!s) return;
-      seatEl[vi(seat)].root.classList.remove('win', 'out');
+      seatEl[vi(seat)].root.classList.remove('win', 'tie', 'out');
       if (st == null) return;
       Object.assign(s, { stack: st, bet: 0, folded: false, allIn: false, inHand: false });
       C.sync(betOf(seat), 0);
       if (seat === T.me) { C.sync(P.stack[0], st); C.tidy(P.stack[0]); }
       stackText(seat);
     });
-    C.sync(P.pot, 0); T.potAmt = 0; potText();
+    C.sync(P.pot, 0); T.potAmt = 0; T.pots = null; T.potShow = null; potText();
     bonusNow();
     if (T.onEnd) await T.onEnd(e);
     await W(260);
@@ -960,6 +1059,7 @@ function wipe() {
   deck = null;
   for (const f of el.Lrail.querySelectorAll('.floater')) { A.drop(f); f.remove(); }
   T.hole = []; T.board = []; T.sd = {}; T.shown.clear(); T.seats = []; T.live = false; T.runout = false; T.mine = null; T.potAmt = 0; T.handNo = 0; T.button = -1; T.echo = false; T.code = ''; T.bonus = 0;
+  T.paidOk = false; T.pots = null; T.potShow = null; // 판 도중에 들어오면 누가 얼마 냈는지 모르니 그 판은 「팟 N」 하나로만 보인다
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
   if (el.toast) { el.toast.hidden = true; toastN++; }
   for (let v = 0; v < T.n; v++) { seatEl[v].root.className = v ? 'seat empty ' + L().cls[v] : 'seat me'; seatEl[v].lbl.classList.remove('show'); }

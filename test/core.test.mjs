@@ -7,6 +7,7 @@ const GOLDL = LEAGUES.slice(0, RANKS);
 import { SKINS, DECKS, SHOP_DECKS, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
 import { BOT_NAMES, pickBotName, suggestNick } from '../src/core/names.js';
 import { NICK_RE, normNick, newRecovery, normRecovery, showRecovery } from '../src/core/social.js';
+import { splitPots, paidAdd, potNames, potTags, topWinner, josa } from '../src/core/pots.js';
 
 const C = (s) => s.trim().split(/\s+/).map((x) => (E.RANKS.indexOf(x[0]) << 2) | 'shdc'.indexOf(x[1]));
 const cat = (s) => E.decode(E.evaluate(C(s))).cat;
@@ -654,5 +655,48 @@ const deckFor = (pops) => C(pops).reverse();
     assert.ok(j && j.events.some((e) => e.t === 'leave' && e.seat === tired) && R.seatOf(r, 'p3') === tired, '가장 오래 한 AI 자리에 앉는다');
   }
   ok('AI 가 하다가 일어나고 · 빈자리는 잠시 비워 두고 · 자리를 찾는 사람이 먼저 앉는다');
+}
+// 21. 메인 팟 · 사이드 팟 · 무승부 보여 주기: 화면이 판 도중에 셈한 팟(앤티와 거리마다 모인 금액, 접은 사람)이
+//     판 끝에 서버가 나눈 팟과 금액 · 가져갈 수 있는 사람까지 같다. 큰 효과를 받을 한 사람, 팟 이름, 조사.
+{
+  const rng = E.rng32(2112);
+  let side = 0, three = 0, ties = 0, checked = 0;
+  for (let g = 0; g < 4000; g++) {
+    const n = 2 + Math.floor(rng() * 5), bb = 20, ante = rng() < 0.3 ? 10 : 0;
+    const seats = Array.from({ length: n }, (_, seat) => ({ seat, stack: bb * (1 + Math.floor(rng() * 60)) }));
+    const st = E.startHand({ n, seats, button: Math.floor(rng() * n) - 1, sb: 10, bb, unit: 10, ante, handNo: g + 1 }, rng);
+    if (!st) continue;
+    const h = st.hand, ev = [...st.events];
+    for (let k = 0; k < 200 && !h.done; k++) {
+      const L = E.legal(h), r = rng();
+      const a = r < 0.12 ? { type: 'fold', muck: true } : r < 0.6 ? { type: L.canCheck ? 'check' : 'call' } : { type: 'raise', to: rng() < 0.3 ? L.maxTo : L.minTo + Math.floor(rng() * (L.maxTo - L.minTo + 1)) };
+      ev.push(...E.act(h, a));
+    }
+    assert.ok(h.done);
+    const aw = ev.find((e) => e.t === 'award');
+    if (!aw.showdown) continue;
+    const paid = [], folded = new Set();
+    for (const e of ev) { paidAdd(paid, e); if (e.t === 'act' && e.kind === 'fold') folded.add(e.seat); }
+    const last = ev.filter((e) => e.t === 'collect').pop();
+    const mine = splitPots(paid.map((total, seat) => ({ seat, total: total || 0, folded: folded.has(seat) })), last.pot);
+    const theirs = aw.pots.map((p) => ({ amount: p.amount, eligible: [...p.eligible].sort((x, y) => x - y) }));
+    assert.deepEqual(mine.map((p) => ({ amount: p.amount, eligible: [...p.eligible].sort((x, y) => x - y) })), theirs, '판 ' + g);
+    checked++; if (aw.pots.length > 1) side++; if (aw.pots.length > 2) three++; if (aw.pots.some((p) => p.winners.length > 1)) ties++;
+  }
+  assert.ok(checked > 1000 && side > 200 && three > 20 && ties > 20, `쇼다운 ${checked} · 사이드 팟 ${side} · 사이드 둘 이상 ${three} · 무승부 ${ties}`);
+  // 큰 효과는 한 사람: 혼자 가져간 사람 가운데 가장 많이 번 사람 (낸 금액을 모르면 받은 금액으로)
+  const W = (pairs) => pairs.map(([seat, amount]) => ({ seat, amount }));
+  const two = [{ amount: 300, winners: W([[0, 300]]) }, { amount: 400, winners: W([[1, 400]]) }];
+  assert.deepEqual(topWinner(two, [100, 300, 300]), { seat: 0, pot: 0, won: 300, net: 200 }, '올인한 사람이 메인 팟으로 더 많이 벌었다');
+  assert.equal(topWinner(two, null).seat, 1, '낸 금액을 모르면 많이 받은 사람');
+  assert.equal(topWinner([{ amount: 3000, winners: W([[0, 1500], [1, 1500]]) }], [1500, 1500]), null, '무승부만 있으면 큰 효과 없음');
+  assert.deepEqual(topWinner([{ amount: 300, winners: W([[0, 150], [1, 150]]) }, { amount: 400, winners: W([[1, 400]]) }], [100, 300, 300]), { seat: 1, pot: 1, won: 550, net: 250 });
+  assert.equal(topWinner([{ amount: 300, winners: W([[0, 300]]) }, { amount: 250, winners: W([[1, 250]]) }], [100, 300, 150]).seat, 0, '사이드 팟을 가져가도 잃었으면 효과 없음');
+  assert.equal(topWinner([{ amount: 40, winners: W([[2, 40]]) }], [10, 10, 20]).seat, 2);
+  assert.deepEqual([potNames(1), potNames(2), potNames(3)], [['팟'], ['메인 팟', '사이드 팟'], ['메인 팟', '사이드 팟 1', '사이드 팟 2']]);
+  assert.deepEqual([potTags(1), potTags(2), potTags(3)], [[''], ['메인', '사이드'], ['메인', '사이드 1', '사이드 2']]);
+  assert.deepEqual(['메인 팟', '사이드 팟 2', '사이드 팟 1', '사이드 팟 3'].map((w) => josa(w, '은', '는')), ['은', '는', '은', '은']);
+  assert.deepEqual(['트리플', '스트레이트', '로열 플러시', '풀하우스', '원페어'].map((w) => josa(w, '이라', '라')), ['이라', '라', '라', '라', '라']);
+  ok(`메인·사이드 팟과 무승부: 판 도중 셈 = 판 끝 서버 셈 (쇼다운 ${checked}판, 사이드 팟 ${side}, 무승부 ${ties}) · 큰 효과 한 사람 · 이름과 조사`);
 }
 console.log(n + ' groups passed');

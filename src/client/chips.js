@@ -56,7 +56,7 @@ export function compactBreak(amount) {
 }
 
 export class Pile {
-  // o: { layer, at(): {x,y} 바닥 칩의 중심, size(): 지름 px, colAt?(v): 고정 열 위치, cap?(v): 그 열이 올라갈 수 있는 높이 px, rows, num(숫자 표시), z, one(금액 구분 없이 한 줄로 쌓기),
+  // o: { layer, at(): {x,y} 바닥 칩의 중심, size(): 지름 px, colAt?(v): 고정 열 위치, cap?(v): 그 열이 올라갈 수 있는 높이 px, wmax?(): 더미 전체 폭 한도 px, hmax?(): 열 높이 한도 px, rows, num(숫자 표시), z, one(금액 구분 없이 한 줄로 쌓기),
   //      ck: 이 더미에서 새로 만드는 칩의 스킨(세트 id), own: 들어오는 칩을 이 더미의 스킨으로 바꾼다(내 칩 더미) }
   constructor(o) { Object.assign(this, { rows: 10, gap: 0.14, num: false, z: 0, colAt: null, one: false, ck: 'classic', own: false }, o); this.chips = []; }
   total() { let s = 0; for (const c of this.chips) s += c.v; return s; }
@@ -72,11 +72,18 @@ export class Pile {
       }
       return out;
     }
-    const a = this.at(), step = d * (1 + this.gap), cols = [];
+    const a = this.at(), cols = [];
+    let step = d * (1 + this.gap);
     if (this.one) { const cs = DENOMS.flatMap((v) => this.of(v)); for (let i = 0; i < cs.length; i += this.rows) cols.push(cs.slice(i, i + this.rows)); }
     else for (const v of DENOMS) { const cs = this.of(v); for (let i = 0; i < cs.length; i += this.rows) cols.push(cs.slice(i, i + this.rows)); }
+    // wmax(): 더미가 차지할 수 있는 폭(px). 열이 많아 넘치면 열 사이를 좁혀 겹쳐 세운다 (팟 칩이 양옆 자리의 펼친 패를 덮지 않게)
+    const wm = this.wmax ? this.wmax() : Infinity;
+    if (cols.length > 1 && (cols.length - 1) * step + d > wm) step = Math.max(d * 0.5, (wm - d) / (cols.length - 1));
     const w = (cols.length - 1) * step;
-    cols.forEach((col, ci) => col.forEach((c, ri) => out.set(c, { x: a.x - w / 2 + ci * step, y: a.y - ri * rise, z: this.z + ci * 16 + ri, s })));
+    // hmax(): 열이 올라갈 수 있는 높이(px). 넘치면 칩 사이를 좁혀 그 안에 쌓는다 (팟 칩이 위의 팟 글자를 덮지 않게)
+    const rows = cols.reduce((m, c) => Math.max(m, c.length), 0), hm = this.hmax ? Math.max(0, this.hmax()) : Infinity;
+    const r = rows > 1 ? Math.min(rise, hm / (rows - 1)) : rise;
+    cols.forEach((col, ci) => col.forEach((c, ri) => out.set(c, { x: a.x - w / 2 + ci * step, y: a.y - ri * r, z: this.z + ci * 16 + ri, s })));
     return out;
   }
 }

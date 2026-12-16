@@ -287,6 +287,8 @@ Snd.slide = (dur) => { if (!ready()) return; hiss(T(), 1300, 1900, 0.6, 0.05, du
 Snd.fold = () => { if (ready()) hiss(T(), 1200, 2600, 0.7, 0.045, 0.12, 0.02); };
 Snd.turn = () => { if (!ready()) return; const t = T(); tone(t, 587, 587, 0.05, 0.09); tone(t + 0.09, 784, 784, 0.055, 0.14); };
 Snd.win = (big) => { if (!ready()) return; const t = T(); [523, 659, 784].concat(big ? [1047] : []).forEach((f, i) => { tone(t + i * 0.085, f, f, 0.06, 0.3); tone(t + i * 0.085, f * 2, f * 2, 0.018, 0.2, 'triangle'); }); };
+// 무승부: 이길 때처럼 올라가지 않고 같은 높이 두 번 (팟을 나눠 가진다)
+Snd.tie = () => { if (!ready()) return; const t = T(); [659, 659].forEach((f, i) => { tone(t + i * 0.12, f, f, 0.05, 0.22); tone(t + i * 0.12, f * 2, f * 2, 0.014, 0.16, 'triangle'); }); };
 Snd.allin = () => { if (!ready()) return; const t = T(); tone(t, 82, 55, 0.26, 0.36); hiss(t, 900, 1500, 0.6, 0.06, 0.3, 0.04); };
 Snd.tap = () => { if (ready()) tone(T(), 1250, 1100, 0.03, 0.02); };
 Snd.nope = () => { if (ready()) tone(T(), 190, 150, 0.09, 0.1, 'triangle'); };
