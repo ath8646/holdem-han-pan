@@ -288,6 +288,22 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .lbl.strong{background:var(--ink);color:var(--surface);box-shadow:none}
 .seat.me>.lbl{left:calc(28px*var(--k));top:calc(-9px*var(--k));transform:none}
 #betTap{position:absolute;left:calc(-44px*var(--k));top:calc(-34px*var(--k));width:calc(88px*var(--k));height:calc(50px*var(--k));border:0;background:none;padding:0;border-radius:12px}
+/* 세로 화면: 남의 캐릭터·이름표·말풍선·팟 글자를 키운다 (2026-12-16 친구 의견: 가시성) */
+[data-mode="port"] .seat:not(.me) .av{left:calc(-25px*var(--k));top:calc(-25px*var(--k));width:calc(50px*var(--k));height:calc(50px*var(--k))}
+[data-mode="port"] .seat:not(.me) .tring{width:calc(60px*var(--k));height:calc(60px*var(--k))}
+[data-mode="port"] .s-plate{top:calc(30px*var(--k));padding:2px 9px 3px}
+[data-mode="port"] .seat.h .s-plate{left:calc(33px*var(--k));top:0}
+[data-mode="port"] .s-name{font-size:clamp(12px,calc(13.5px*var(--k)),17px);max-width:calc(74px*var(--k))}
+[data-mode="port"] .s-amt{font-size:clamp(12px,calc(13.5px*var(--k)),17px);font-weight:700}
+[data-mode="port"] .seat.l .s-cards{left:calc(52px*var(--k))}
+[data-mode="port"] .seat.r .s-cards,[data-mode="port"] .seat.h .s-cards{left:calc(-52px*var(--k))}
+[data-mode="port"] .seat.h .s-bet{top:calc(58px*var(--k))}
+[data-mode="port"] .seat.h .s-btn{left:calc(-17px*var(--k));top:calc(41px*var(--k))}
+[data-mode="port"] .seat.l .s-btn{left:calc(29px*var(--k));top:calc(-33px*var(--k))}
+[data-mode="port"] .seat.r .s-btn{left:calc(-29px*var(--k));top:calc(-33px*var(--k))}
+[data-mode="port"] .seat:not(.me)>.lbl,[data-mode="port"] .seat:not(.me) .lbl{font-size:clamp(12px,calc(13.5px*var(--k)),17px);top:calc(15px*var(--k))}
+[data-mode="port"] .potl{font-size:clamp(12px,calc(13.5px*var(--k)),17px);padding:4px 14px}
+[data-mode="port"] .potl b{font-size:clamp(15px,calc(18px*var(--k)),22px)}
 .layer{position:absolute;inset:0;pointer-events:none;z-index:7}
 #Lrail{z-index:12}
 .dbtn{position:absolute;left:calc(-9px*var(--k));top:calc(-9px*var(--k));width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:50%;background:#F4F4F1;color:#111114;font:700 calc(10px*var(--k))/calc(18px*var(--k)) var(--font);text-align:center;box-shadow:0 0 0 1px rgba(17,17,20,.5),0 calc(2px*var(--k)) 0 0 #BDBDB7,0 calc(2px*var(--k)) 0 1px rgba(17,17,20,.5);will-change:transform}

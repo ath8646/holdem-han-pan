@@ -112,9 +112,11 @@ export function decide(h, seat, style, rng, opts = {}) {
       const v3 = (0.035 + 0.035 * st.aggr) * Math.sqrt(st.loose);
       if (pct >= 1 - v3) return rng() < 0.55 + 0.45 * st.aggr ? raise(h.currentBet * 3 + bb) : call();
       if (pct >= 0.55 && pct <= 0.85 && late >= 0.5 && rng() < st.bluff * 0.25) return raise(h.currentBet * 3);
-      // 레이즈를 받을 때 너무 쉽게 접지 않는다 (사용자: "AI 들이 너무 폴드를 많이 한다"). 빅 블라인드는 이미 낸 돈이 있어 더 넓게 지킨다.
-      let rc = (0.12 + 0.14 * late) * st.loose * (1 + 0.6 * st.sticky) * clamp(3 / sizeBB, 0.5, 1.15) * wide;
-      if (seat === h.bbSeat) rc *= 1.6;
+      // 레이즈를 받을 때 너무 쉽게 접지 않는다 (사용자: "AI 들이 너무 폴드를 많이 한다", 2026-12-16 친구 의견으로 한 번 더 넓힘). 빅 블라인드는 이미 낸 돈이 있어 더 넓게 지킨다.
+      // 앤티 리그는 이미 wide 로 넓어져 있어 조금만 더한다 (높은 리그일수록 단단하게)
+      const more = h.ante ? 1.08 : 1.25;
+      let rc = (0.12 + 0.14 * late) * more * st.loose * (1 + 0.6 * st.sticky) * clamp(3 / sizeBB, 0.5, 1.15) * wide;
+      if (seat === h.bbSeat) rc *= h.ante ? 1.65 : 1.8;
       return pct >= 1 - Math.min(0.85, rc) ? call() : passive();
     }
 

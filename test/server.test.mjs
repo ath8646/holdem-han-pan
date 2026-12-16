@@ -257,7 +257,8 @@ console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바�
     const i1 = st.seats.findIndex((x) => x && x.uid === p1.id), i2 = st.seats.findIndex((x) => x && x.uid === p2.id);
     // p1 은 판에 들어가 있고, 지금은 p2 의 차례: p1 이 일어난다
     if (h && i1 >= 0 && i2 >= 0 && h.players[i1].inHand && !h.players[i1].folded && h.toAct === i2) { waited = true; break; }
-    if (h && h.toAct >= 0 && st.seats[h.toAct] && st.seats[h.toAct].uid) { const u = st.seats[h.toAct].uid === p1.id ? p1 : p2; await call(u.tok, 'act', { roomId: rid, action: { type: 'call' } }); continue; }
+    // 사람 둘은 싸면 따라가고 비싸면 접는다 (AI 가 크게 올릴 때 둘 다 칩을 다 잃어 판에 못 들어가는 일이 없게)
+    if (h && h.toAct >= 0 && st.seats[h.toAct] && st.seats[h.toAct].uid) { const u = st.seats[h.toAct].uid === p1.id ? p1 : p2, me = h.players[h.toAct], owe = Math.max(0, h.currentBet - me.bet); await call(u.tok, 'act', { roomId: rid, action: { type: owe * 4 <= me.stack ? 'call' : 'fold' } }); continue; }
     st.deadline = 0; if (st.driver) st.driver.at = 0; await call(p1.tok, 'tick', { roomId: rid });
   }
   assert.ok(waited, 'p2 차례에 p1 이 판에 들어가 있는 순간을 만들어야 한다');

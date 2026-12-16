@@ -496,7 +496,8 @@ const deckFor = (pops) => C(pops).reverse();
   assert.ok(!R.begin(low, rng).some((e) => e.t === 'ante'), '골드 리그까지는 앤티가 없다');
   ok('앤티: 높은 리그만 · 블라인드 전에 · 팟으로 · 칩이 새지 않음');
 }
-// 16. Claude 의 수 다듬기: 공짜로 볼 수 있으면 접지 않고, 싸게 따라갈 수 있는데 규칙 AI 가 따라가면 규칙대로
+// 16. Claude 의 수 다듬기: 공짜면 체크, 규칙 AI 가 따라가면 (아주 비싼 자리가 아닌 한) 규칙대로 — AI 가 규칙보다 자주 접지 않는다.
+//     큰 금액을 빈손으로 따라가려 하면 규칙대로 접는다.
 {
   const rng = E.rng32(21);
   const room = R.createRoom('steady', { league: 3 });
@@ -504,25 +505,37 @@ const deckFor = (pops) => C(pops).reverse();
   R.maintain(room, { rng, name: () => 'b' });
   R.begin(room, rng);
   assert.equal(R.steady(room, null, { type: 'call' }), null, 'Claude 의 수가 없으면 그대로');
-  assert.deepEqual(R.steady(room, { type: 'call' }, { type: 'fold' }), { type: 'call' }, '접는 수가 아니면 그대로');
+  assert.deepEqual(R.steady(room, { type: 'call' }, { type: 'fold' }), { type: 'call' }, '싼 콜은 그대로');
   const h = room.hand;
   // 앞사람들이 블라인드만큼 따라와서, 큰 블라인드는 공짜로 볼 수 있다
   let guard = 0;
   while (R.active(room) && R.toAct(room) !== h.bbSeat && guard++ < 20) R.action(room, R.toAct(room), { type: E.legal(h).canCheck ? 'check' : 'call' });
   if (R.active(room) && R.toAct(room) === h.bbSeat) assert.deepEqual(R.steady(room, { type: 'fold' }, { type: 'fold' }), { type: 'check' }, '공짜면 접지 않고 체크');
-  // 싸게(팟의 반 이하) 받을 때: 규칙이 따라가면 규칙대로, 규칙도 접으면 접는다. 비싸면 Claude 대로 접는다
-  const r2 = R.createRoom('steady2', { league: 3 });
-  R.join(r2, { uid: 'h', name: 'h', stack: 40000 });
+  // 보통 크기의 레이즈(프리플랍 3배): 규칙이 따라가면 규칙대로, 규칙도 접으면 접는다
+  const r2 = R.createRoom('steady2', { league: 0 }); // 앤티 없는 리그: 예전에는 이 자리에서 Claude 가 접으면 그대로 접었다
+  R.join(r2, { uid: 'h', name: 'h', stack: r2.maxBuy });
   R.maintain(r2, { rng, name: () => 'b' });
   R.begin(r2, rng);
-  const h2 = r2.hand, L = E.legal(h2);
-  assert.ok(L.toCall > 0 && L.toCall * 2 <= L.pot, '앤티 리그 첫 차례: 큰 블라인드만 받으면 싸다 ' + L.toCall + '/' + L.pot);
-  assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'call' });
+  const h2 = r2.hand;
+  R.action(r2, R.toAct(r2), { type: 'raise', to: h2.bb * 3 });
+  const L = E.legal(h2);
+  assert.ok(R.active(r2) && L.toCall > 0 && L.toCall * 2 > L.pot && L.toCall < 0.4 * L.stack, '프리플랍 3배 레이즈를 받는 자리 ' + L.toCall + '/' + L.pot);
+  assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'call' }, '레이즈를 받아도 규칙이 따라가면 따라간다');
+  assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'raise', to: L.minTo }), { type: 'raise', to: L.minTo });
   assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'fold' }), { type: 'fold' });
-  R.action(r2, R.toAct(r2), { type: 'raise', to: E.legal(h2).maxTo }); // 올인으로 크게 올리면
+  // 올인으로 크게 올리면(내 칩의 40% 이상): 접는 건 Claude 대로, 빈손으로 따라가는 건 규칙대로 접는다
+  R.action(r2, R.toAct(r2), { type: 'raise', to: E.legal(h2).maxTo });
   const L2 = E.legal(h2);
-  if (R.active(r2) && L2.toCall * 2 > L2.pot) assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'fold' }, '비싸면 Claude 대로 접는다');
-  ok('Claude 의 수 다듬기: 공짜면 체크 · 싸면 규칙대로 따라감');
+  if (R.active(r2) && L2.toCall >= 0.4 * L2.stack) {
+    assert.deepEqual(R.steady(r2, { type: 'fold' }, { type: 'call' }), { type: 'fold' }, '아주 비싸면 Claude 대로 접는다');
+    const me = h2.players[h2.toAct], keep = me.hole;
+    me.hole = [0, 21]; // 2♠ 7♥: 가장 약한 쪽
+    assert.deepEqual(R.steady(r2, { type: 'call' }, { type: 'fold' }), { type: 'fold' }, '아주 비싼데 빈손이면 규칙대로 접는다');
+    me.hole = [48, 49]; // A A
+    assert.deepEqual(R.steady(r2, { type: 'call' }, { type: 'fold' }), { type: 'call' }, '좋은 패면 Claude 대로 따라간다');
+    me.hole = keep;
+  }
+  ok('Claude 의 수 다듬기: 공짜면 체크 · 규칙이 따라가면 따라감 · 아주 비싼 빈손 콜은 접음');
 }
 // 17. AI 가 사람처럼 보이게: 사람 닉네임 규칙을 따르는 이름, 리그에 맞는 캐릭터, 칩을 몰래 깎지 않고 자리를 오간다
 {

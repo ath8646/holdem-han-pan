@@ -1,7 +1,7 @@
 // 테이블 하나의 자리와 판 진행. 시계·저장·통신이 없는 순수 로직이라 브라우저(데모)와 서버(Supabase)가 같은 코드를 쓴다.
 // room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
 import * as E from './engine.js';
-import { decide, STYLES } from './bots.js';
+import { decide, STYLES, preflopPct } from './bots.js';
 import { SKINS, CROWN, SHOP_DECKS, leagueDeck } from './skins.js';
 import { LEAGUES, leagueAt } from './leagues.js';
 
@@ -223,13 +223,24 @@ export function botAction(room, seat, rng, opts) {
   return a;
 }
 
-// Claude 가 고른 수를 다듬어 AI 가 너무 쉽게 접지 않게 한다 (Claude 의 수가 없으면 null 그대로).
-// 공짜로 볼 수 있으면 접지 않고 체크한다. 받을 칩이 팟의 반 이하인데 규칙 AI 는 따라가자고 하면 규칙의 수로 둔다.
-export function steady(room, a, rule) {
-  if (!a || a.type !== 'fold' || !active(room)) return a;
-  const L = E.legal(room.hand);
-  if (L.canCheck) return { type: 'check' };
-  if (rule && rule.type !== 'fold' && L.toCall * 2 <= L.pot) return rule;
+// Claude 가 고른 수를 다듬는다 (Claude 의 수가 없으면 null 그대로).
+// 접는 수: 공짜로 볼 수 있으면 체크한다. 규칙 AI 가 따라가자고 하면, 내 칩의 큰 몫(40% 이상)을 내야 하는 자리가 아닌 한 규칙의 수로 둔다.
+//   그래서 AI 는 규칙 AI 보다 자주 접지 않는다 (2026-12-16 친구 의견: "AI 들이 너무 폴드만 한다" — 프리플랍 레이즈에도 Claude 가 접던 것을 막는다).
+// 따라가는 수: 내 칩의 큰 몫을 아무것도 없는 패로 따라가려 하면(규칙은 접는데) 규칙대로 접는다 (과하지 않게).
+// seen: 규칙 AI 가 잰 플랍 이후 승률 ({ eq })
+export function steady(room, a, rule, seen) {
+  if (!a || !active(room)) return a;
+  const h = room.hand, L = E.legal(h);
+  const big = L.toCall >= 0.4 * L.stack;
+  if (a.type === 'fold') {
+    if (L.canCheck) return { type: 'check' };
+    if (rule && rule.type !== 'fold' && !big) return rule;
+    return a;
+  }
+  if (a.type === 'call' && big && rule && rule.type === 'fold') {
+    const weak = h.street === 0 ? preflopPct(h.players[h.toAct].hole) < 0.5 : !!(seen && seen.eq != null && seen.eq < 0.25);
+    if (weak) return rule;
+  }
   return a;
 }
 

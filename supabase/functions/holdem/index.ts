@@ -291,7 +291,7 @@ async function drive(roomId: string) {
       const watched = room.seats.some((x: any) => x && !x.bot && !x.leaving);
       let a: any = s && s.bot && watched && !rule.bluff ? await brain(room, seat).catch((e) => { console.error('brain', e); return null; }) : null;
       if (a && a.type === 'raise' && room.hand.street > 0 && seen.eq != null && seen.eq < 0.3) a = null;
-      a = R.steady(room, a, rule); // Claude 가 너무 쉽게 접지 않게: 공짜면 체크, 싸게 따라갈 수 있고 규칙이 따라가면 규칙대로
+      a = R.steady(room, a, rule, seen); // Claude 가 규칙 AI 보다 자주 접지 않게 (공짜면 체크, 규칙이 따라가면 규칙대로), 큰 금액을 빈손으로 따라가지 않게
       if (!a) a = rule;
       const ev = R.action(room, seat, a, { think: Math.max(300, R.thinkMs(room, a, Math.random) - (Date.now() - t0)) });
       if (!ev) continue;
