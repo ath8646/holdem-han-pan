@@ -524,13 +524,15 @@ function potLines() {
   return [[tr('pot.tag_main'), ps[0].amount], [ps.length > 2 ? tr('pot.tag_sides', { n: ps.length - 1 }) : tr('pot.tag_side'), side]];
 }
 export function potText(ms) {
+  // 팟 숫자는 가운데 모인 칩에 지금 앞에 낸 칩을 더한 것 (프리플랍에도 팟이 얼마인지 보인다: ½ 팟 · 팟 버튼이 무엇의 절반인지)
+  const inPlay = T.potAmt + T.seats.reduce((a, s) => a + (s && s.bet > 0 ? s.bet : 0), 0);
   const pl = el.potL, lines = potLines(), key = (lines ? JSON.stringify(lines) : '') + '#' + lang(); // 언어가 바뀌면 「팟」 글자도 다시 쓴다
   pl.hidden = false;
   if ((pl.dataset.k || '') !== key) {
     pl.dataset.k = key;
     pl.classList.toggle('two', !!lines && lines.length > 1);
     pl.replaceChildren();
-    for (const [t, n] of lines || [[tr('pot.pot'), T.potAmt]]) {
+    for (const [t, n] of lines || [[tr('pot.pot'), inPlay]]) {
       const ln = document.createElement('span');
       ln.append(n != null && /[0-9]$/.test(t) ? t + ' ·' : t); // 「사이드 1」 뒤에 금액이 붙으면 「사이드 11,800」처럼 읽히지 않게 점을 둔다
       if (n != null) { const b = document.createElement('b'); b.className = 'num'; b.textContent = fmt(n); ln.append(b); }
@@ -538,8 +540,8 @@ export function potText(ms) {
     }
   }
   fitPot();
-  if (!lines) count($('b', pl), T.potAmt, ms);
-  pl.style.opacity = T.potAmt > 0 ? 1 : 0;
+  if (!lines) count($('b', pl), inPlay, ms);
+  pl.style.opacity = inPlay > 0 ? 1 : 0;
 }
 function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
 // 세트 테두리: 기본 세트는 테두리가 없다. pop 이면 바뀐 테두리가 튀어나오듯 나타난다 (왕관이 넘어갈 때).
@@ -869,7 +871,7 @@ const H = {
     const s = T.seats[e.seat];
     if (s) { s.stack = e.stack; s.bet = e.bet; s.allIn = e.allIn; }
     label(e.seat, (e.kind === 'sb' ? 'SB ' : 'BB ') + fmt(e.bet));
-    chipsToBet(e.seat, e.bet);
+    chipsToBet(e.seat, e.bet); potText(200);
     stackText(e.seat, 200);
     await W(190);
   },
@@ -884,6 +886,7 @@ const H = {
   },
   async turn(e) {
     active(e.seat, T.timed ? e.ms : 0);
+    if (e.seat !== T.me && T.seats[e.seat]) say([tr('tbl.turn_of', { name: T.seats[e.seat].name }), tr('tbl.wait_turn')]); // 누구 차례인지 (이름이 길면 짧은 말로)
     if (e.seat !== T.me || !T.ask) return;
     Snd.turn(); Snd.buzz(10);
     const g = gen;
@@ -902,7 +905,7 @@ const H = {
       s.folded = true;
       if (!echo) foldCards(seat);
       label(seat, tr('act.fold')); dim(seat, true);
-      if (seat === T.me) { say(tr('tbl.sit_out')); el.hint.classList.remove('show'); }
+      if (seat === T.me) { say(tr('tbl.folded')); el.hint.classList.remove('show'); }
     } else if (e.kind === 'check') {
       if (!echo) { knock(seat); actFx(seat, 'check'); }
       label(seat, tr('act.check'));
@@ -924,7 +927,7 @@ const H = {
   async refund(e) {
     const s = T.seats[e.seat];
     if (s) { s.stack = e.stack; s.bet = e.bet; }
-    chipsToBet(e.seat, e.bet);
+    chipsToBet(e.seat, e.bet); potText(200);
     stackText(e.seat, 200);
     await W(320);
   },

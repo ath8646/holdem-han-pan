@@ -128,7 +128,7 @@ function renderLeagues() {
   const me = conn.me;
   const row = (l, i) => {
     const open = i <= me.league, now = i === S.league;
-    const info = tr('lg.info', { blinds: TB.blinds(l.sb, l.bb, l.ante), min: fmt(l.minBuy), max: fmt(l.maxBuy) }) + '<br>' + tr('lg.gem_per', { n: fmt(l.gemPer) });
+    const info = tr('lg.info', { blinds: TB.blinds(l.sb, l.bb, l.ante), min: C.chipLabel(l.minBuy), max: C.chipLabel(l.maxBuy) }) + '<br>' + tr('lg.gem_per', { n: fmt(l.gemPer) });
     const state = !open ? tr('lg.opens_at', { n: fmt(l.entry) }) : !canPlay(i) ? tr('lg.need', { n: fmt(l.minBuy) }) : info;
     return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + lgName(i) + (now ? '<i>' + tr('lg.now') + '</i>' : '') + '</b><small>' + state + '</small></span>'
       + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">' + tr('lg.play_here') + '</button>') + '</li>';
@@ -241,7 +241,7 @@ function openX(first, text, quiet) {
   const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, half = Math.round(hi / 2 / step) * step, mid = half > lo && half < hi ? half : Math.round((lo + hi) / 2 / step) * step; // 가운데 값은 최대의 절반 (50BB): 딱 떨어지는 값
   $('#xCur').textContent = tr('x.gold_left');
   const ante = LEAGUES[T.league].ante ? '<br>' + tr('x.fine_ante', { n: C.chipLabel(LEAGUES[T.league].ante) }) : '';
-  $('#xFine').innerHTML = tr('x.fine') + '<br>' + tr('x.fine_ai') + ante;
+  $('#xFine').innerHTML = tr('x.range', { min: fmt(xMin()), max: fmt(xMax()) }) + ' ' + tr('x.fine') + '<br>' + tr('x.fine_ai') + ante;
   [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = fmt(v); });
   if (el.xpanel.animate && !A.reduced && !quiet) el.xpanel.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
   el.bar.classList.remove('off'); el.presets.classList.add('off');
@@ -502,7 +502,7 @@ const crownIcon = () => '<svg class="crn" viewBox="22 34 56 54" role="img" aria-
 const RK = { data: null, err: null, busy: false };
 const rankOpen = () => !!sheet && sheet.id === 'shRank';
 const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? crownIcon() : fmt(x.rank)) + '</span>' + avatar(x.skin)
-  + '<span class="fn"><b>' + esc(x.name) + (x.me && !isMeDefault(x.name) ? '<small class="tag">' + tr('me.tag') + '</small>' : '') + '</b><small class="tier">' + swatch(x.league) + lgName(x.league) + '</small></span><b class="res">' + fmt(x.gold) + '</b></li>';
+  + '<span class="fn"><b>' + esc(x.name) + (x.me && !isMeDefault(x.name) ? '<small class="tag">' + tr('me.tag') + '</small>' : '') + '</b><small class="tier">' + swatch(x.league) + lgName(x.league) + '</small></span><b class="res">' + fmtFull(x.gold) + '</b></li>';
 function renderRank() {
   const d = RK.data, me = conn.me;
   $('#rankSub').textContent = RK.err ? errText(RK.err) : tr('rank.sub', { demo: !!(d && d.demo), admin: me.role === 'admin', rank: d && d.me ? fmt(d.me.rank) : '' });
@@ -597,7 +597,7 @@ function fitNames() {
   requestAnimationFrame(() => {
     for (const b of document.querySelectorAll('#shop .sk > b')) {
       b.style.fontSize = '';
-      for (const f of [12, 11]) if (b.scrollWidth > b.clientWidth) b.style.fontSize = f + 'px';
+      for (const f of [12, 11, 10]) if (b.scrollWidth > b.clientWidth) b.style.fontSize = f + 'px';
     }
   });
 }
@@ -706,7 +706,7 @@ const ROOM_SUB = {
 };
 function renderRoom() {
   for (const b of $('#roomKind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === RM.kind));
-  $('#roomSub').textContent = ROOM_SUB[RM.kind];
+  $('#roomSub').textContent = tr(ROOM_SUB[RM.kind]);
   $('#roomGo').textContent = RM.kind === 'open' ? tr('room.make_open') : tr('room.make_private');
 }
 function openRoom() { renderRoom(); openSheet('shRoom'); }
@@ -1046,7 +1046,7 @@ function matchOn(title, stopText, done, bye) {
   if (M.anims.length) { M.seq++; for (const a of M.anims.splice(0)) a.cancel(); } // 테이블로 걷던 중이면 그만두고 매칭 화면을 그대로 쓴다
   if (!M.on) { M.t0 = Date.now(); M.stop = false; }
   M.on = true; M.queued = false; M.done = done; M.bye = bye || tr('match.canceled');
-  $('#mStop').textContent = stopText; $('#mStop').disabled = false;
+  $('#mStop').textContent = stopText; $('#mStop').disabled = false; $('#mSub').hidden = false;
   m.style.top = el.stage.offsetTop + 'px';
   el.table.classList.add('mmode');
   if (m.hidden) { show(m, true); m.classList.remove('on'); void m.offsetWidth; } // 처음 그린 모습(작고 투명)에서 시작해야 커지며 나타난다
@@ -1075,7 +1075,7 @@ async function matchOff(say) {
   M.closing = false;
   if (!M.on) return; // 그사이 취소했다
   M.on = false; M.queued = false; M.ask = false; clearInterval(M.timer);
-  $('#mStop').disabled = true;
+  $('#mStop').disabled = true; $('#mSub').hidden = true; // 매칭됐으면 「자리가 나면…」은 지운다
   // 「매칭됐어요」를 보인다. 다만 이미 내 차례면 테이블이 미뤄 둔 물음(「체크할까요, 걸까요?」)을 보인다
   const g = TB.heldSay();
   sayIn(K.on && g ? g : say || g || '');
@@ -1299,6 +1299,7 @@ function showAuth(note) {
 }
 function authStep(st) {
   AU.step = st; $('#authErr').textContent = '';
+  if (st === 'code') $('#authPw').value = ''; // 틀린 비밀번호를 새 비밀번호 칸으로 가져가지 않는다
   renderAuth();
   const f = { id: '#authId', nick: '#authNick', pw: '#authPw', code: '#authCode' }[st];
   if (f) $(f).focus();
@@ -1311,13 +1312,13 @@ async function authGo() {
   if (st === 'intro') return authStep('id');
   if (st === 'id') {
     const u = $('#authId').value.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = tr(ERR.bad_username); return; }
+    if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = u ? tr(ERR.bad_username) : tr('auth.e_id_empty'); return; }
     AU.busy = true; renderAuth(tr('st.checking_s'));
     let next = '';
     try { AU.exists = await conn.check(u); AU.id = u; next = AU.exists ? 'pw' : 'nick'; } catch (e) { err.textContent = net; }
     AU.busy = false;
     if (!next) return renderAuth();
-    if (next === 'nick' && !$('#authNick').value) $('#authNick').value = suggestNick(Math.random); // 마음에 안 들면 바꾸면 된다
+    if (next === 'nick' && !$('#authNick').value) $('#authNick').value = tr('nick.suggest', Math.random) || suggestNick(Math.random); // 마음에 안 들면 바꾸면 된다
     return authStep(next);
   }
   if (st === 'nick') {
