@@ -186,6 +186,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 
 .err{font:400 13px/18px var(--font);color:var(--err);min-height:18px;margin:8px 0 0}
 #authSub{margin-top:2px}
+#authErr:not(:empty){margin-bottom:0}#authErr:not(:empty)+#authSub{display:none} /* 오류가 있으면 안내 대신 오류를 (같은 말을 두 번 하지 않는다) */
 .auth-bar{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
 .pill{min-width:168px;height:52px;padding:0 28px;border:0;border-radius:999px;background:var(--ink);color:var(--surface);font:600 17px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
 .pill:disabled{opacity:.35;cursor:default}
