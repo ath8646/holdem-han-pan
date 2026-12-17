@@ -252,5 +252,5 @@ def ring(S=360):
     return p
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['back', 'curtain', 'top', 'drape', 'rose', 'ring']
+    what = sys.argv[1:] or ['back', 'curtain', 'top', 'rose', 'ring']  # drape: 2026-12-17 부터 쓰지 않는다 (효과의 커튼은 kits/opera.js 가 직접 그린다)
     for w in what: print(globals()[w]())

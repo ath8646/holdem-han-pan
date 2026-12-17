@@ -647,7 +647,8 @@ function pay(seat, amount, delay) {
   C.discard(cs, () => g, o);
 }
 // 펠트의 자리 (눈송이·별이 내리는 곳)
-function feltBox() { const r = el.felt.getBoundingClientRect(), a = el.table.getBoundingClientRect(); return { x0: r.left - a.left, y0: r.top - a.top, x1: r.right - a.left, y1: r.bottom - a.top }; }
+// r: 펠트 모서리의 둥글기(px). 펠트 모양대로 그리는 효과(오페라 세트의 무대)가 쓴다
+function feltBox() { const r = el.felt.getBoundingClientRect(), a = el.table.getBoundingClientRect(); return { x0: r.left - a.left, y0: r.top - a.top, x1: r.right - a.left, y1: r.bottom - a.top, r: Math.min(parseFloat(getComputedStyle(el.felt).borderTopLeftRadius) || 0, r.width / 2, r.height / 2) }; }
 // 이긴 사람의 효과: 그 사람의 세트대로, 테이블 가운데(이긴 사람 쪽으로 조금)에서 크고 짧게 터진다.
 // 누가 이겼든 같은 테이블의 모두에게 같은 크기로 보인다 (사용자: "게임 참여한 모든 사람에게 보이는 테이블 이펙트, 큰 짧은 효과").
 // 내가 이기면 이긴 카드들이 내 카드 스킨대로 기뻐한다.
