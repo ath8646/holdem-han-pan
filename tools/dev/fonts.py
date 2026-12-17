@@ -10,7 +10,7 @@ SRC = ROOT / 'vendor/npm'
 OUT = ROOT / 'src/client/assets/fonts'
 OUT.mkdir(parents=True, exist_ok=True)
 text = ''.join((ROOT / f).read_text(encoding='utf-8') for f in ['src/client/lang/ko.js', 'src/client/lang/en.js', 'src/core/names.js'])
-chars = set(text) | set(map(chr, range(0x20, 0x7f))) | set('·…‘’“”›×½−→←↑↓°±©')
+chars = set(text) | set(map(chr, range(0x20, 0x7f))) | set('·…‘’“”›×½−→←↑↓°±©\u00a0')
 chars = sorted(c for c in chars if ord(c) >= 0x20)
 def make(src, out, unicodes, family, extra=()):
     opt = subset.Options(); opt.flavor = 'woff2'; opt.layout_features = ['*']; opt.notdef_outline = True; opt.name_IDs = [1, 2, 4, 6]

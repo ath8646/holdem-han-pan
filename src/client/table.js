@@ -242,11 +242,16 @@ function fitPot() {
 }
 
 export function layout() {
-  const W0 = el.table.clientWidth || innerWidth, H0 = el.table.clientHeight || innerHeight;
-  const land = W0 >= 900 && W0 / H0 >= 1.25;
+  const WW = el.table.clientWidth || innerWidth, H0 = el.table.clientHeight || innerHeight;
+  const land = WW >= 900 && WW / H0 >= 1.25;
   T.mode = land ? 'land' : 'port';
+  // PC(가로 화면): 테이블은 높이가 정하는 크기(kh)에 맞는 폭 안에서 가운데에 둔다 (2026-12-17 사용자: PC용 배치 따로).
+  // 창이 더 넓어도 펠트만 옆으로 늘어나지 않고, 윗줄 · 문장 · 아래 패널도 이 폭(--tw)을 따른다.
+  const kh = clamp((H0 - 210) / 546, 0.72, 1.35);
+  const W0 = land ? Math.min(WW, Math.round(1040 * kh * 1.1)) : WW;
+  el.table.style.setProperty('--tw', W0 + 'px');
   // 테이블이 들어갈 높이가 모자라면(짧은 화면) 전체를 조금 줄인다
-  T.k = land ? clamp(Math.min(W0 / 1040, (H0 - 210) / 546), 0.72, 1.35) : clamp(Math.min(W0 / 390, (H0 - 214) / 520), 0.62, 1.45);
+  T.k = land ? clamp(Math.min(W0 / 1040, kh), 0.72, 1.35) : clamp(Math.min(W0 / 390, (H0 - 214) / 520), 0.62, 1.45);
   el.table.dataset.mode = T.mode;
   el.table.style.setProperty('--k', T.k.toFixed(3));
   let l = L();

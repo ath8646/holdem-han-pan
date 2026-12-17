@@ -22,6 +22,10 @@ let conn;
 // practice: 사이트 안의 연습 페이지 (/practice/) · trial: 그 페이지의 「가입 없이 한 판 해 보기」 — 브론즈 한 판 뒤 로그인 화면으로 간다.
 const S = { screen: 'home', busy: false, leaving: false, wantX: false, startGold: 0, msg: '', league: 0, rank: 0, booting: true, warm: false, ready: null, practice: false, trial: false, trialEnd: false };
 const show = (node, on) => { node.hidden = !on; };
+// PC용 배치를 쓰는 화면인지 (index.html 의 미디어 조건 · table.js 의 가로 배치와 같은 조건) · 마우스로 쓰는 기기인지
+const MQ_WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width:900px) and (min-aspect-ratio:5/4)') : null;
+const wide = () => !!(MQ_WIDE && MQ_WIDE.matches);
+const mouse = () => typeof matchMedia === 'function' && matchMedia('(hover:hover) and (pointer:fine)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = () => T.rules.unit || 100;
 const downU = (n) => Math.floor(n / unit()) * unit();
@@ -464,7 +468,14 @@ function openSheet(id) {
   show(sc, true); show(sh, true);
   sh.scrollTop = 0;
   if (sc.animate) sc.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
-  A.set(sh, { y: sh.offsetHeight + 20 });
+  if (wide()) {
+    // PC: 가운데 창. 제자리에서 살짝 커지며 나타난다 (아래에서 길게 올라오지 않는다)
+    if (A.reduced) { A.set(sh, { y: 0, s: 1, o: 1 }); return; }
+    A.set(sh, { y: 10, s: 0.98, o: 0 });
+    A.to(sh, { y: 0, s: 1 }, A.FLAT); A.fade(sh, 1, 160);
+    return;
+  }
+  A.set(sh, { y: sh.offsetHeight + 20, s: 1, o: 1 });
   A.to(sh, { y: 0 }, A.FLAT);
 }
 function closeSheet(now) {
@@ -474,6 +485,7 @@ function closeSheet(now) {
   show($('#scrim'), false);
   if (!now && S.screen === 'home') setTimeout(askTut, 320); // 복구 코드 시트를 닫으면 (가입하고 처음) 홀덤 배우기를 묻는다
   if (now || A.reduced) { show(sh, false); return; }
+  if (wide()) { A.fade(sh, 0, 130); A.to(sh, { y: 6 }, A.FLAT); A.wait(140).then(() => { if (sheet !== sh) show(sh, false); }); return; } // PC: 가운데 창은 제자리에서 사라진다
   A.to(sh, { y: sh.offsetHeight + 20 }, A.FLAT);
   A.wait(240).then(() => { if (sheet !== sh) show(sh, false); });
 }
@@ -1183,6 +1195,11 @@ function matchReveal() {
   go(dot, [{ opacity: 1 }, { opacity: 0 }], { duration: 230, delay: 150, easing: 'ease-out' });
   go(el.stage, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 150, easing: 'ease-out' });
   go(el.felt, [{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 480, delay: 150, easing: OUT });
+  // PC: 기다리는 동안 문장은 가운데 판의 왼쪽 끝에, 테이블이 나오면 펠트의 왼쪽 끝에 있다. 펠트가 펼쳐지는 동안 문장도 그 자리로 옮겨 간다 (끝나고 한 번에 튀지 않게).
+  if (el.table.dataset.mode === 'land') {
+    const sayEl = $('#say'), shift = parseFloat(getComputedStyle(sayEl).paddingLeft) - 0.14 * parseFloat(el.table.style.getPropertyValue('--tw'));
+    if (shift > 1) go(sayEl, [{ transform: 'none' }, { transform: 'translateX(' + (-shift).toFixed(1) + 'px)' }], { duration: 480, delay: 150, easing: OUT });
+  }
   [el.Lcards, el.Lstage, el.Lfx, el.Lrail, el.panel].forEach((n, i) => go(n, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 340 + i * 24, easing: 'ease-out' }));
   return Promise.all(M.anims.map((a) => a.finished.catch(() => {}))).then(done);
 }
@@ -1354,9 +1371,10 @@ function renderAuth(goText) {
       : st === 'code' ? tr('auth.sub_recover', { id: AU.id })
         : AU.exists ? '' : tr('auth.sub_pw_new');
   show($('#authForgot'), st === 'pw' && AU.exists);
-  show($('#authBack'), st !== 'intro');
-  show($('#authTry'), st === 'intro');
-  show($('#authLang'), st === 'intro'); $('#authLang').textContent = LANG_LIST.find(([l]) => l !== lang())[1]; // 첫 화면에서만: 다른 언어의 이름을 제 글자로
+  const w = wide(); // PC: 왼쪽에 소개가 늘 있고 오른쪽에서 아이디부터 묻는다 → 아이디 걸음이 첫 걸음 노릇을 한다
+  show($('#authBack'), st !== 'intro' && !(w && st === 'id'));
+  show($('#authTry'), st === 'intro' || (w && st === 'id'));
+  show($('#authLang'), st === 'intro' || w); $('#authLang').textContent = LANG_LIST.find(([l]) => l !== lang())[1]; // 첫 화면에서만: 다른 언어의 이름을 제 글자로
   go.textContent = goText || (st === 'intro' ? tr('auth.start') : st === 'pw' ? (AU.exists ? tr('auth.signin') : tr('auth.signup')) : st === 'code' ? tr('auth.reset_go') : tr('act.next'));
   go.disabled = AU.busy;
 }
@@ -1367,11 +1385,11 @@ function showAuth(note) {
   // 「가입 없이 한 판 해 보기」를 마치고 왔으면 첫 화면을 건너뛰고 바로 아이디를 묻는다
   const trial = AU.trial || location.hash === '#trial';
   if (location.hash === '#trial') { AU.trial = true; history.replaceState(null, '', location.pathname + location.search); }
-  AU.step = trial ? 'id' : 'intro'; AU.busy = false; S.screen = 'auth';
+  AU.step = trial || wide() ? 'id' : 'intro'; AU.busy = false; S.screen = 'auth';
   $('#authErr').textContent = '';
   renderAuth();
-  if (trial) $('#authId').focus();
-  else requestAnimationFrame(() => D.demo($('#introStage'), 'classic')); // 첫 화면의 테이블: 카드를 나눠 뒤집는다
+  if (trial || (wide() && mouse())) $('#authId').focus(); // PC 에서는 열자마자 아이디를 칠 수 있게 (손가락으로 쓰는 기기는 자판이 튀어나오지 않게 그대로 둔다)
+  if (!trial || wide()) requestAnimationFrame(() => D.demo($('#introStage'), 'classic')); // 첫 화면의 테이블: 카드를 나눠 뒤집는다
 }
 function authStep(st) {
   AU.step = st; $('#authErr').textContent = '';
@@ -1380,7 +1398,7 @@ function authStep(st) {
   const f = { id: '#authId', nick: '#authNick', pw: '#authPw', code: '#authCode' }[st];
   if (f) $(f).focus();
 }
-function authBack() { authStep(AU.step === 'id' ? 'intro' : AU.step === 'nick' ? 'id' : AU.step === 'pw' ? (AU.exists ? 'id' : 'nick') : 'pw'); }
+function authBack() { authStep(AU.step === 'id' ? (wide() ? 'id' : 'intro') : AU.step === 'nick' ? 'id' : AU.step === 'pw' ? (AU.exists ? 'id' : 'nick') : 'pw'); }
 async function authGo() {
   if (AU.busy) return;
   const err = $('#authErr'), net = tr('net.later'), st = AU.step;
@@ -1564,6 +1582,8 @@ function bind() {
     else if (k >= '1' && k <= '5') colTap(C.DENOMS[5 - Number(k)]);
   });
   let rz = 0;
+  // 창 크기가 바뀌어 PC용 배치와 휴대폰 배치가 바뀌면 첫 화면의 걸음을 다시 맞춘다 (PC 에는 「아이디로 시작하기」 걸음이 없다)
+  if (MQ_WIDE && MQ_WIDE.addEventListener) MQ_WIDE.addEventListener('change', () => { if (S.screen !== 'auth' || AU.busy) return; if (wide() && AU.step === 'intro') authStep('id'); else renderAuth(); });
   window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (S.screen === 'table') TB.layout(); if (M.on) $('#match').style.top = el.stage.offsetTop + 'px'; }); });
   // 다른 탭·창을 보다가 돌아오면: 잠깐이었고 밀린 장면이 적으면 이어서 보여 주고(새 줄만 바로 읽는다),
   // 오래 비웠거나 밀린 장면이 많으면 지금 테이블로 한 번에 맞춘다 (화면이 통째로 다시 그려지는 일을 줄인다)

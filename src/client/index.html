@@ -121,12 +121,14 @@ html:lang(en) .sk b{white-space:normal;text-align:center;line-height:15px;overfl
 .txt:disabled{opacity:.35;cursor:default}
 .free{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:16px}
 .dock{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
-.dock .side{flex:1;min-width:0;display:flex;gap:4px}.dock .side:first-child{justify-content:flex-end}
+.dock .side{flex:1;min-width:0;display:flex;gap:4px}.dock .dot+.side{justify-content:flex-end}
+/* 마크업은 읽는 차례(문장 → 점과 메뉴 → 내 정보)대로 적혀 있다. 휴대폰에서는 내 정보를 문장 아래로, 점 줄을 엄지가 닿는 맨 아래로 보내고 점을 메뉴 가운데에 둔다. */
+#home .list{order:1}#home .free{order:2}#home .dock{order:3}
+.dock .dot{order:1}.dock .side:last-child{order:2}
 /* 낮은 화면(주소창이 보이는 작은 휴대폰 · 가로로 돌린 화면): 내용이 넘치면 그 안에서 스크롤하고, 점은 늘 아래에 붙어 있다 (한 판 시작이 화면 밖으로 밀리지 않게) */
 .rest{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}
 .rest::-webkit-scrollbar{display:none}
 #home .dock{position:sticky;bottom:0;z-index:1;background:var(--bg)}
-#home .dock::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:16px;background:linear-gradient(to top,var(--bg),transparent);pointer-events:none}
 @media (max-height:660px){
   #home{padding-top:20px}
   #home .sentence{font-size:30px;line-height:36px;margin:6px 0 16px}
@@ -159,6 +161,12 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 <main id="home" class="rest">
   <div class="h-top"><p class="ctx" id="homeCtx"></p><span class="plat"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span></div>
   <h1 class="sentence" id="homeSay"></h1>
+  <nav class="dock">
+    <button class="dot press" id="dot" data-i18n-aria-label="a11y.play" data-i18n-title="a11y.play"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#s0"/></svg></button>
+    <span class="side"><button class="tab press" id="tabShop" data-i18n="dock.shop"></button><button class="tab press" id="tabFriends" data-i18n="dock.friends"></button></span>
+    <span class="side"><button class="tab press" id="tabSet" data-i18n="dock.settings"></button><button class="tab press" id="tabHist" data-i18n="dock.history"></button></span>
+  </nav>
+  <div class="free" id="freeBox" hidden><button class="pill press" id="btnFree"></button><p class="ctx" id="freeLeft"></p></div>
   <ul class="list">
     <li><span class="lk" data-i18n="home.gold"></span><span class="lv" id="hGold"></span></li>
     <li><span class="lk" data-i18n="home.gems"></span><span class="lv" id="hGems"></span></li>
@@ -167,12 +175,6 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
     <li><span class="lk" data-i18n="home.rank"></span><button class="lv lbtn press" id="hRank" data-i18n-aria-label="a11y.open_rank"><small data-i18n="act.view"></small></button></li>
     <li><span class="lk" data-i18n="home.att"></span><button class="lv lbtn press" id="hAtt" data-i18n-aria-label="a11y.open_att"></button></li>
   </ul>
-  <div class="free" id="freeBox" hidden><button class="pill press" id="btnFree"></button><p class="ctx" id="freeLeft"></p></div>
-  <nav class="dock">
-    <span class="side"><button class="tab press" id="tabShop" data-i18n="dock.shop"></button><button class="tab press" id="tabFriends" data-i18n="dock.friends"></button></span>
-    <button class="dot press" id="dot" data-i18n-aria-label="a11y.play"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#s0"/></svg></button>
-    <span class="side"><button class="tab press" id="tabSet" data-i18n="dock.settings"></button><button class="tab press" id="tabHist" data-i18n="dock.history"></button></span>
-  </nav>
 </main>
 
 <style>
@@ -247,7 +249,16 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #btnSnd.off .wave{display:none}
 .t-say{font:700 24px/30px var(--font);letter-spacing:-.02em;margin:2px 20px 0;min-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast{position:absolute;left:50%;top:46px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 32px);box-sizing:border-box;background:var(--ink);color:var(--surface);font:600 14px/20px var(--font);padding:7px 16px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-[data-mode="land"] .t-say{font-size:30px;line-height:36px;min-height:36px;margin-left:24px}
+[data-mode="land"] .t-say{font-size:30px;line-height:36px;min-height:36px}
+/* PC(가로 화면): 윗줄 · 문장 · 테이블은 가운데의 알맞은 폭(--tw, table.js 가 높이에 맞춰 정한다) 안에 둔다.
+   펠트는 그 폭의 14% 안쪽에서 시작한다: 닫기 · 도구 단추와 문장을 펠트의 양 끝에 맞춘다. 아래 패널은 내 자리 아래 가운데의 작은 판. */
+[data-mode="land"] :is(.t-head,.t-say,#stage){width:100%;max-width:var(--tw);margin-left:auto;margin-right:auto;box-sizing:border-box;align-self:center}
+[data-mode="land"] .t-head{padding-left:calc(var(--tw)*.14 - 11px);padding-right:calc(var(--tw)*.14 - 11px)}
+[data-mode="land"] .t-say{padding:0 calc(var(--tw)*.14)}
+[data-mode="land"] #panel{width:100%;max-width:560px;margin:auto auto 0}
+[data-mode="land"] #stage{max-height:calc(546px*var(--k)*1.25)} /* 아주 높은 창에서 펠트가 세로로 늘어나지 않게 */
+/* 칩을 고르는 동안 · 매칭을 기다리는 동안에는 테이블이 안 보인다: 문장을 가운데 판(488px)의 왼쪽 끝에 맞춘다 */
+[data-mode="land"]:is(.xmode,.mmode) .t-say{padding:0 max(20px,calc((var(--tw) - 488px)/2))}
 #stage{position:relative;flex:1;min-height:0}
 #stage,#Lcards,#Lfx,#Lstage{transition:opacity 180ms var(--out)}
 .xmode #stage,.xmode #Lcards,.xmode #Lfx,.xmode #Lstage{opacity:0}
@@ -775,6 +786,40 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 /* 숫자 글꼴 (--num): 칩·팟·골드처럼 값을 읽는 숫자에만. 문장 속 숫자는 글자 글꼴 그대로 둔다.
    숫자 글꼴에는 숫자와 , . + / : − ½ 만 들어 있어서, 같은 칸의 한글·영문은 글자 글꼴로 나온다. */
 .num,.list .lv,.pill,.t-meta,.m-time,.potl b,.s-amt,.lbl,.floater,.r-total b,.col span,.x-pre button,.seg button,.sk span,.flist .res,.kv li span:last-child,.chip b,.tut-no{font-family:var(--num)}
+/* ───────── PC용 배치 (가로로 넓은 화면) — 2026-12-17 사용자: "PC용 배치 따로" ─────────
+   조건은 테이블의 가로 배치(table.js 의 land)와 같다: 폭 900px 이상 · 가로가 세로의 1.25배 이상.
+   홈: 왼쪽에 문장과 시작(점 · 메뉴), 오른쪽에 내 정보 / 첫 화면: 왼쪽에 이름과 소개, 오른쪽에 입력 / 시트: 가운데 창 */
+@media (min-width:900px) and (min-aspect-ratio:5/4){
+  .rest{max-width:1040px;padding:clamp(48px,15vh,160px) 40px 40px}
+  /* 홈 */
+  #home{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,40%,440px);grid-template-rows:auto auto auto auto 1fr;column-gap:clamp(32px,5vw,72px);align-content:start}
+  #home>*{grid-column:1;order:0}
+  #home .list{grid-column:2;grid-row:1/span 5;align-self:start;order:0}
+  #home .sentence{font-size:clamp(34px,3.2vw,44px);line-height:1.18;margin:12px 0 36px}
+  #home .dock{position:static;order:0;margin:0 0 0 5px;padding:0;justify-content:flex-start;background:none;gap:8px}
+  #home .dock .dot{order:0;margin:0 14px 0 0}
+  #home .dock .side{flex:none;order:0;gap:8px}
+  #home .dock .tab{font-size:16px;padding:0 10px}
+  #home .free{order:0;margin-top:32px}
+  html:lang(en) .dock{margin:0 0 0 5px}html:lang(en) .dock .side{gap:8px}html:lang(en) .tab{font-size:16px;padding:0 10px}html:lang(en) .dot{margin:0 14px 0 0}
+  /* 첫 화면: 이름 · 소개 · 카드 나눠 주는 테이블은 왼쪽에 늘 있고, 오른쪽에서 아이디부터 묻는다 (첫 걸음 「아이디로 시작하기」는 건너뛴다) */
+  #auth{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,40%,400px);grid-template-rows:auto auto auto 1fr;column-gap:clamp(40px,7vw,96px);align-content:start}
+  html[data-boot="auth"] #auth[hidden]{display:grid!important}
+  #auth .intro,#auth:not([data-step="intro"]) .intro{display:block;grid-column:1;grid-row:1/span 4}
+  #auth .steps,#auth #authSay,#auth form{grid-column:2}
+  #auth .steps{margin-top:52px} /* 오른쪽 문장을 왼쪽 이름과 같은 높이에 */
+  #auth form{flex:none}
+  #auth .auth-bar{margin-top:28px;padding:0}
+  .intro .bdot{width:64px;height:64px;margin:0 5px 20px}
+  .intro .bdot svg{width:28px;height:28px}
+  .intro .sentence{font-size:clamp(40px,3.8vw,52px);line-height:1.16;margin:0 0 12px}
+  .intro .lead{font-size:19px;line-height:30px;margin-bottom:36px}
+  .intro .dstage{height:220px;max-width:460px}
+  #authLang{top:16px;right:24px}
+  /* 시트는 가운데 창으로 (아래에서 올라오는 판이 아니라). 나타나고 사라지는 움직임은 app.js 의 openSheet · closeSheet 가 맡는다 */
+  .sheet{top:0;height:fit-content;max-height:min(86%,780px);margin:auto;border-radius:28px;padding-bottom:24px}
+  .sheet .stick{bottom:-24px;padding-bottom:24px;margin-bottom:-24px}
+}
 </style>
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="shGuide" hidden role="dialog" data-i18n-aria-label="guide.title">

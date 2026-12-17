@@ -54,7 +54,7 @@ export default {
   'net.shaky': "Connection's unstable",
   'a11y.snd_off': 'Turn sound off',
   'a11y.snd_on': 'Turn sound on',
-  'home.league_up': (p) => p.name + ' unlocked. The ' + p.name + ' set is yours' + (p.gems ? ', plus ' + p.gems + ' amethyst' : ''),
+  'home.league_up': (p) => p.name + ' unlocked. The\u00a0' + p.name + ' set is yours' + (p.gems ? ', plus ' + p.gems + ' amethyst' : ''), // 「The」가 줄 끝에 혼자 남지 않게 붙여 둔다
   'home.gems_up': 'You got {n} amethyst for moving up',
   'act.change': 'Change',
   'home.set_of': '{name} set',
