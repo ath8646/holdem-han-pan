@@ -106,16 +106,22 @@ html:lang(en) .sk b{white-space:normal;text-align:center;line-height:15px;overfl
 .h-top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px}
 .ctx{font:400 13px/18px var(--font);color:var(--ink-sub);margin:0}
 .plat{display:flex;gap:4px;--claude-color:var(--ink);--claude-background:transparent;--claude-radius:999px;--claude-height:32px;--claude-font-family:var(--font)}
-.sentence{font:700 34px/40px var(--font);letter-spacing:-.025em;margin:8px 0 24px;text-wrap:balance}
+.sentence{font:700 34px/40px var(--font);letter-spacing:-.025em;margin:8px 0 24px;text-wrap:balance;white-space:pre-line}
 .list{background:var(--surface);border-radius:20px;padding:4px 20px;margin:0;list-style:none}
-.list li{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:52px;border-bottom:1px solid var(--line)}
+.list li{position:relative;display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:52px;border-bottom:1px solid var(--line)}
 .list li:last-child{border-bottom:0}
 .list .lk{font:600 15px/20px var(--font);color:var(--ink-sub)}
+.list .lk small{display:block;font:400 12px/16px var(--font)}
+.list .lk small:empty{display:none}
 .list .lv{font:600 17px/24px var(--font);font-variant-numeric:tabular-nums;text-align:right;display:flex;align-items:center;gap:8px}
 .list .lv svg{width:30px;height:30px;border-radius:50%}
 .list .lv small{font:400 13px/18px var(--font);color:var(--ink-sub)}
 .lbtn{border:0;background:none;color:inherit;cursor:pointer;padding:10px 0;margin:-10px 0;border-radius:12px}
-.lbtn small{font:400 13px/18px var(--font);color:var(--ink-sub)}
+.lbtn small{font:400 13px/18px var(--font);color:var(--ink-sub);white-space:nowrap}
+/* 눌리는 줄: 줄 전체가 눌리고, 끝에 화살표가 있고, 누르면 하는 일(바꾸기 · 보기 · 받기)은 값과 달리 또렷한 글자 */
+.list .lbtn small.act{font-weight:600;color:var(--ink)}
+.list .lbtn::before{content:"";order:9;flex:none;width:6px;height:6px;margin:0 2px 0 -2px;border:solid var(--ink-sub);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.list .lbtn::after{content:"";position:absolute;inset:0}
 .sw{display:inline-block;flex:none;width:14px;height:14px;border-radius:50%;margin:0 5px}
 .txt{min-height:44px;padding:0 16px;border:0;background:none;color:inherit;font:600 15px/20px var(--font);cursor:pointer;border-radius:999px;white-space:nowrap}
 .txt:disabled{opacity:.35;cursor:default}
@@ -169,10 +175,10 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <div class="free" id="freeBox" hidden><button class="pill press" id="btnFree"></button><p class="ctx" id="freeLeft"></p></div>
   <ul class="list">
     <li><span class="lk" data-i18n="home.gold"></span><span class="lv" id="hGold"></span></li>
-    <li><span class="lk" data-i18n="home.gems"></span><span class="lv" id="hGems"></span></li>
+    <li><span class="lk"><span data-i18n="home.gems"></span><small id="hGemsHint"></small></span><span class="lv" id="hGems"></span></li>
     <li><span class="lk" data-i18n="home.league"></span><button class="lv lbtn press" id="hLeague" data-i18n-aria-label="a11y.pick_league"></button></li>
     <li><span class="lk" data-i18n="home.skin"></span><button class="lv lbtn press" id="hSkin" data-i18n-aria-label="a11y.open_mine"></button></li>
-    <li><span class="lk" data-i18n="home.rank"></span><button class="lv lbtn press" id="hRank" data-i18n-aria-label="a11y.open_rank"><small data-i18n="act.view"></small></button></li>
+    <li><span class="lk" data-i18n="home.rank"></span><button class="lv lbtn press" id="hRank" data-i18n-aria-label="a11y.open_rank"><small class="act" data-i18n="act.view"></small></button></li>
     <li><span class="lk" data-i18n="home.att"></span><button class="lv lbtn press" id="hAtt" data-i18n-aria-label="a11y.open_att"></button></li>
   </ul>
 </main>
@@ -204,7 +210,9 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #authSub{margin-top:2px}
 #authErr:not(:empty){margin-bottom:0}#authErr:not(:empty)+#authSub{display:none} /* 오류가 있으면 안내 대신 오류를 (같은 말을 두 번 하지 않는다) */
 .auth-bar{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
-@media (max-width:340px){.auth-bar{flex-wrap:wrap-reverse;gap:4px 12px}.auth-bar .pill{flex:1 1 100%;margin-left:0}}
+.auth-bar{flex-wrap:wrap-reverse;gap:4px 12px}
+.auth-bar #authTry:not([hidden])~.pill{flex:1 0 auto;min-width:0}
+.auth-bar:has(#authTry:not([hidden])){justify-content:center}
 .pill{min-width:168px;height:52px;padding:0 28px;border:0;border-radius:999px;background:var(--ink);color:var(--surface);font:600 17px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
 .pill:disabled{background:var(--line);color:var(--ink-sub);cursor:default}
 .pill.neutral{margin-left:auto}
@@ -239,7 +247,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #table{position:absolute;inset:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;z-index:6}
 .t-head{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 0;min-height:44px}
 .t-head>.ibtn,.t-tools{flex:none}
-.t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden}
+.t-meta{margin-right:auto;font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 6px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden}
 .t-meta:disabled{cursor:default;color:var(--ink-sub);opacity:1}
 .t-tools{display:flex}
 /* 연결이 끊긴 동안 떠 있는 한 줄 (알림과 같은 자리 · 같은 모양) */
@@ -580,19 +588,20 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .r-chips{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
 .r-total{position:absolute;right:0;top:0;font:400 13px/18px var(--font);white-space:nowrap;color:var(--ink-sub)}
 .r-total b{font:700 17px/18px var(--font);font-variant-numeric:tabular-nums;margin-left:4px;color:var(--ink)}
+.xmode .r-total{font-size:15px;line-height:24px}.xmode .r-total b{font-size:24px;line-height:24px;margin-left:6px} /* 바이인을 고르는 동안에는 들고 갈 칩이 가장 큰 숫자 */
 .cols{display:flex;gap:calc(3px*var(--k))}
 .col{position:relative;width:max(44px,calc(42px*var(--k)));height:calc(92px*var(--k));border:0;background:none;padding:0;color:inherit;cursor:pointer;border-radius:10px}
-.col .ring{position:absolute;left:50%;bottom:calc(18px*var(--k));width:calc(36px*var(--k));height:calc(36px*var(--k));margin-left:calc(-18px*var(--k));border-radius:50%;border:1.5px dashed var(--ink-sub);opacity:.45;box-sizing:border-box}
+.col .ring{position:absolute;left:50%;bottom:calc(18px + 7px*var(--k));width:calc(36px*var(--k));height:calc(36px*var(--k));margin-left:calc(-18px*var(--k));border-radius:50%;border:1.5px dashed var(--ink-sub);opacity:.45;box-sizing:border-box}
 .col span{position:absolute;left:0;right:0;bottom:0;font:600 11px/14px var(--font);color:var(--ink-sub);text-align:center;font-variant-numeric:tabular-nums}
 .presets{display:flex;gap:8px;padding:8px 16px 0;height:52px;max-width:488px;width:100%;box-sizing:border-box;margin:0 auto}
-.presets button{flex:1;border-radius:999px;border:1.5px solid var(--line);background:none;color:inherit;font:600 14px/1 var(--font);cursor:pointer;padding:0}
+.presets button{flex:1;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--ink) 26%,var(--surface));background:none;color:inherit;font:600 14px/1 var(--font);cursor:pointer;padding:0}
 .presets.off button{visibility:hidden}
 .bar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 12px calc(12px + env(safe-area-inset-bottom));max-width:496px;width:100%;box-sizing:border-box;margin:0 auto}
-.bar .txt{padding:0 14px;min-width:72px;box-shadow:inset 0 0 0 1.5px var(--line)} /* 폴드·레이즈도 버튼 모양으로: 가장 자주, 가장 조심해서 누르는 곳 */
+.bar .txt{padding:0 14px;min-width:72px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 26%,var(--surface))} /* 폴드·레이즈도 버튼 모양으로: 가장 자주, 가장 조심해서 누르는 곳 */
 .bar .txt:disabled{box-shadow:none}.bar .txt:first-child{justify-self:start}.bar .txt:last-of-type{justify-self:end}
 .bar .pill{padding:0 24px}.bar .pill.long{font-size:15px;padding:0 18px;letter-spacing:-.01em}
 .bar.off>*{visibility:hidden}
-#xpanel{position:absolute;left:16px;right:16px;z-index:9;background:var(--surface);box-shadow:0 0 0 1px var(--line);border-radius:28px;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;max-width:488px;margin:0 auto;overflow:auto}
+#xpanel{position:absolute;left:16px;right:16px;z-index:9;background:var(--surface);box-shadow:0 0 0 1px var(--line);border-radius:28px;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;max-width:488px;height:fit-content;margin:auto auto 8px;overflow:auto}
 .x-row{display:flex;justify-content:space-between;align-items:baseline}
 .x-row span{font:600 15px/20px var(--font);color:var(--ink-sub)}
 .x-row b{font:700 24px/30px var(--font);font-variant-numeric:tabular-nums}
@@ -601,7 +610,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rkb .chip{position:relative;left:0;top:0;display:block;margin:6px auto 12px;transform:scale(1.25)}
 .rkb span{position:absolute;left:0;right:0;bottom:0;font:600 13px/18px var(--font);font-variant-numeric:tabular-nums}
 .x-pre{display:flex;gap:8px}
-.x-pre button{flex:1;height:44px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+.x-pre button{flex:1;height:44px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--ink) 26%,var(--surface));background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 8px;white-space:nowrap;flex:1 1 auto}
 .x-fine{font:400 13px/18px var(--font);color:var(--ink-sub);margin:0}
 </style>
 <section id="table" hidden>
@@ -682,6 +691,8 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .sheet .tx2{display:flex;justify-content:center;gap:4px}
 /* 긴 시트에서도 주요 버튼은 늘 아래에 보인다 */
 .sheet .stick{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));padding:8px 0 calc(20px + env(safe-area-inset-bottom));margin:-8px 0 calc(-20px - env(safe-area-inset-bottom));background:var(--surface)}
+.sheet .stick{box-shadow:-24px 0 0 var(--surface),24px 0 0 var(--surface)} /* 양옆 여백까지 덮는다: 목록의 끝자락이 단추 줄 옆으로 비치지 않게 */
+.sheet .stick::before{content:"";position:absolute;left:-24px;right:-24px;bottom:100%;height:18px;background:linear-gradient(to top,var(--surface),transparent);pointer-events:none} /* 아래로 더 있다: 목록이 단추 줄 뒤로 부드럽게 들어간다 */
 .ranks,.flist{list-style:none;margin:0;padding:0}
 .ranks li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line)}
 .ranks li:last-child{border-bottom:0}
@@ -696,7 +707,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .opt .ov{flex:1;min-width:0;text-align:right;font:400 15px/20px var(--font);color:var(--ink-sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .opt .ov:empty{display:none}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
+.seg button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--ink) 26%,var(--surface));background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .shop{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .sk{border:1.5px solid var(--line);background:none;border-radius:20px;padding:10px 2px 8px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
@@ -708,9 +719,11 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .shop.decks .sk b{display:block;max-width:100%;box-sizing:border-box;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px/17px var(--font);letter-spacing:-.02em}
 html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:12px;line-height:15px;letter-spacing:-.03em;padding:0 2px;overflow-wrap:normal}
 @media (max-width:340px){.shop{grid-template-columns:repeat(3,1fr)}}
-.shop .sec{grid-column:1/-1;margin:10px 2px 0;font:700 14px/20px var(--font)}
+.shop .sec{grid-column:1/-1;margin:10px 2px 0;font:700 14px/20px var(--font);display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
 .shop .sec:first-child{margin-top:0}
-.shop .sec small{font:400 12px/16px var(--font);color:var(--ink-sub);margin-left:6px}
+.shop .sec small{font:400 12px/16px var(--font);color:var(--ink-sub)}
+.segrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bal{font:600 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);white-space:nowrap}
 /* 복구 코드: 크게, 한 번에 고를 수 있게 */
 .code{font:700 26px/34px var(--font);font-variant-numeric:tabular-nums;letter-spacing:.06em;text-align:center;padding:16px 8px;border-radius:20px;background:var(--bg);-webkit-user-select:all;user-select:all}
 .dstage{position:relative;display:block;width:100%;height:140px;flex:none;border:0;padding:0;border-radius:20px;overflow:hidden;cursor:pointer;background:var(--felt-tex,none),var(--accent);box-shadow:inset 0 0 0 1.5px var(--rail-hi),inset 0 0 0 5px var(--rail)}
@@ -760,6 +773,10 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
 .flist b{display:block;font:600 15px/20px var(--font);overflow:hidden;text-overflow:ellipsis}
 .flist small{display:block;font:400 12px/16px var(--font);color:var(--ink-sub)}
 .flist .txt{padding:0 10px}
+.flist .txt.yes{position:relative;min-height:36px;padding:0 14px;background:var(--ink);color:var(--surface)}
+.flist .txt.yes::after{content:"";position:absolute;inset:-4px 0}
+.flist .txt.no{font-weight:400;color:var(--ink-sub)}
+.frow input::placeholder{color:var(--ink-sub);opacity:.75;font-weight:400}
 .flist .none{min-height:0;padding:14px 0;font:400 15px/22px var(--font);color:var(--ink-sub)}
 .flist .sw{width:22px;height:22px;margin:0 7px}
 .tier .sw,.flist .tier .sw{width:9px;height:9px;margin:0 7px 0 10px;vertical-align:1px}
@@ -793,7 +810,8 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
    조건은 테이블의 가로 배치(table.js 의 land)와 같다: 폭 900px 이상 · 가로가 세로의 1.25배 이상.
    홈: 왼쪽에 문장과 시작(점 · 메뉴), 오른쪽에 내 정보 / 첫 화면: 왼쪽에 이름과 소개, 오른쪽에 입력 / 시트: 가운데 창 */
 @media (min-width:900px) and (min-aspect-ratio:5/4){
-  .rest{max-width:1040px;padding:clamp(48px,15vh,160px) 40px 40px}
+  /* 내용 덩어리를 화면 가운데(조금 위)에 둔다: 위에 몰려 아래 절반이 비지 않게 (2026-12-17 검토) */
+  .rest{max-width:1040px;height:fit-content;max-height:100%;margin:auto;padding:40px 40px 9vh}
   /* 홈 */
   #home{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,40%,440px);grid-template-rows:auto auto auto auto 1fr;column-gap:clamp(32px,5vw,72px);align-content:start}
   #home>*{grid-column:1;order:0}
@@ -833,7 +851,7 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
 </div>
 <div class="sheet" id="shShop" hidden role="dialog" data-i18n-aria-label="shop.title">
   <h2 id="shopSay" data-i18n="shop.title"></h2>
-  <div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true" data-i18n="shop.tab_skin"></button><button data-v="deck" aria-pressed="false" data-i18n="shop.tab_deck"></button></div>
+  <div class="segrow"><div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true" data-i18n="shop.tab_skin"></button><button data-v="deck" aria-pressed="false" data-i18n="shop.tab_deck"></button></div><span class="bal num" id="shopBal"></span></div>
   <p id="shopSub"></p>
   <button class="dstage" id="deckStage" hidden data-i18n-aria-label="a11y.replay"><span></span><span></span></button>
   <div class="shop" id="shop"></div>
@@ -843,11 +861,11 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 data-i18n="fr.title"></h2>
   <p id="frSub"></p>
   <label class="fl" for="frId" data-i18n="fr.l_id"></label>
-  <form class="frow" id="frAdd"><input id="frId" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="fr.request"></button></form>
+  <form class="frow" id="frAdd"><input id="frId" autocapitalize="none" spellcheck="false" maxlength="16" data-i18n-placeholder="fr.ph_id"><button class="txt press" data-i18n="fr.request"></button></form>
   <p class="err" id="frErr" role="alert"></p>
   <ul class="flist" id="frList"></ul>
   <label class="fl" for="frCode" data-i18n="fr.l_code"></label>
-  <form class="frow" id="frJoin"><input id="frCode" autocapitalize="characters" spellcheck="false" maxlength="6"><button class="txt press" data-i18n="fr.enter"></button></form>
+  <form class="frow" id="frJoin"><input id="frCode" autocapitalize="characters" spellcheck="false" maxlength="6" data-i18n-placeholder="fr.ph_code"><button class="txt press" data-i18n="fr.enter"></button></form>
   <div class="row2 stick"><button class="pill press" id="frRoom" data-i18n="room.make"></button><button class="txt press" data-close data-i18n="act.close"></button></div>
 </div>
 <div class="sheet" id="shRoom" hidden role="dialog" data-i18n-aria-label="room.make">

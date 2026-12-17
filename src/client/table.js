@@ -24,13 +24,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const LAY = {
   // 세로 화면 (2026-12-16 친구 의견 "테이블을 더 밑으로, 더 크게"): 펠트를 아래 패널 바로 위까지 내리고, 바닥 카드·남의 카드·캐릭터를 키웠다
   port: { felt: [12, 5.5, 12, 2.5], cls: ['me', 'l', 'l', 'h', 'r', 'r'], seat: [[50, 94], [12.5, 74.5], [12.5, 25], [50, 6.5], [87.5, 25], [87.5, 74.5]], deck: [50, 33], board: [50, 49.5], potl: [50, 61], pot: [50, 71.5], cw: 52, dk: 0.84, hw: 30, sc: 46, od: 8, hero: 62, bo: 80, chip: { bet: 20, pot: 22, me: 36 }, rows: { pot: 7, me: 5 } },
-  land: { felt: [14, 12, 14, 12], cls: ['me', 'l', 'h', 'h', 'h', 'r'], seat: [[50, 88], [14, 50], [30, 12], [50, 12], [70, 12], [86, 50]], deck: [35, 50], board: [50, 50], potl: [69, 57.5], pot: [69, 50], cw: 54, dk: 0.84, hw: 32, sc: 46, od: 14, hero: 66, bo: 104, chip: { bet: 21, pot: 23, me: 36 }, rows: { pot: 10, me: 6 } },
+  land: { felt: [14, 12, 14, 12], cls: ['me', 'l', 'h', 'h', 'h', 'r'], seat: [[50, 88], [14, 50], [30, 12], [50, 12], [70, 12], [86, 50]], deck: [35, 50], board: [50, 50], potl: [69, 50], pot: [69, 62], cw: 54, dk: 0.84, hw: 32, sc: 46, od: 14, hero: 66, bo: 104, chip: { bet: 21, pot: 23, me: 36 }, rows: { pot: 10, me: 6 } },
 };
 
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
   handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', skin: 'potato', deck: 'classic', timed: false,
-  ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, onGem: null, bonus: 0,
+  potSeen: 0, ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, onGem: null, bonus: 0,
   gemDue: 0, gemShown: -1, // 판에서 칩을 따 받은 자수정: 내 팟을 받을 때 띄울 몫 · 띄운 판 번호
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
   // 판이 끝나 팟을 하나씩 나눠 줄 때 가운데 팟 글자에 보일 것, 사이드 팟이 생겼다고 알린 팟 수
@@ -236,7 +236,7 @@ function fitLbls() { for (let v = 0; v < T.n; v++) fitOne(seatEl[v].lbl, roomOf(
 function fitPot() {
   // 보통 글자는 숫자가 굴러가는 중일 수 있어 다 굴러간 금액으로 잰다. 이름이 붙은 글자(메인·사이드·무승부)는 그대로 잰다.
   const b = el.potL.dataset.k ? null : $('b', el.potL), now = b && b.textContent;
-  if (b) b.textContent = fmt(T.potAmt || 0);
+  if (b) b.textContent = fmt(T.potSeen || 0);
   fitOne(el.potL, (T.room || [])[6], 6);
   if (b) b.textContent = now;
 }
@@ -279,8 +279,10 @@ export function layout() {
   }
   place(el.aDeck, l.deck); place(el.slots, l.board); place(el.potL, l.potl); place(el.aPot, l.pot);
   studs($('#studs'), el.felt.offsetWidth, el.felt.offsetHeight, T.k, land);
+  // 바이인 카드는 테이블 자리의 아래 끝, 내 칩 판 바로 위에 붙는다 (CSS 의 margin:auto auto 8px 가 아래로 민다)
   el.xpanel.style.top = el.stage.offsetTop + 6 + 'px';
-  el.xpanel.style.maxHeight = el.stage.offsetHeight - 6 + 'px';
+  el.xpanel.style.bottom = Math.max(0, (el.table.clientHeight || 0) - el.stage.offsetTop - el.stage.offsetHeight) + 'px';
+  el.xpanel.style.maxHeight = el.stage.offsetHeight - 14 + 'px';
   fitLbls();
   meta(); // 화면 폭이 바뀌면 윗줄 글자도 다시 맞춘다
   epoch++;
@@ -457,11 +459,13 @@ export function say(text, force) {
   node.textContent = list[0] || '';
   if (!node.clientWidth || node.scrollWidth <= node.clientWidth) return;
   const base = parseFloat(getComputedStyle(node).fontSize) || 24;
-  for (let i = 0; i < list.length; i++) {
-    node.textContent = list[i];
-    for (const f of [1, 0.9, 0.82, 0.75]) {
-      node.style.fontSize = f === 1 ? '' : (base * f).toFixed(1) + 'px';
-      if (node.scrollWidth <= node.clientWidth || (i === list.length - 1 && f === 0.75)) return;
+  // 제 크기로 들어가는 짧은 문장이 있으면 그것을 쓴다. 글자를 줄이는 것은 가장 짧은 문장도 안 들어갈 때만
+  // (2026-12-17 검토: 문장마다 글자 크기가 달라 보인다).
+  for (const f of [1, 0.9, 0.82, 0.75]) {
+    node.style.fontSize = f === 1 ? '' : (base * f).toFixed(1) + 'px';
+    for (let i = f === 1 ? 0 : list.length - 1; i < list.length; i++) {
+      node.textContent = list[i];
+      if (node.scrollWidth <= node.clientWidth) return;
     }
   }
 }
@@ -544,8 +548,13 @@ export function potText(ms) {
       pl.append(ln);
     }
   }
+  T.potSeen = inPlay;
   fitPot();
-  if (!lines) count($('b', pl), inPlay, ms);
+  if (!lines) {
+    const b = $('b', pl);
+    if (inPlay > 0 || !ms) count(b, inPlay, ms);
+    else counts.set(b, 0); // 팟을 다 나눠 줬다: 「팟 0」으로 굴리지 않고 마지막 숫자인 채로 사라진다
+  }
   pl.style.opacity = inPlay > 0 ? 1 : 0;
 }
 function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
@@ -588,10 +597,12 @@ function floater(seat, amount, tag, tie) {
   const f = document.createElement('div');
   f.className = 'floater' + (tie ? ' tie' : ''); f.textContent = (tag ? tag + ' ' : '') + '+' + fmt(amount);
   el.Lrail.appendChild(f);
-  const v = vi(seat), a = v ? pt(seatEl[v].av) : pt(el.myTotal);
-  const down = v && L().cls[v] === 'h'; // 위쪽 자리는 문장을 가리지 않게 아래로 띄운다
-  const w = f.offsetWidth, W0 = el.table.clientWidth || innerWidth;
-  A.set(f, { x: clamp(a.x - w / 2, 4, Math.max(4, W0 - w - 4)), y: a.y + (down ? 16 : -14), o: 0, s: 0.92 });
+  const v = vi(seat), a = v ? pt(seatEl[v].av) : pt(el.myTotal), cls = v ? L().cls[v] : 'me';
+  const down = cls === 'h'; // 위쪽 자리는 문장을 가리지 않게 아래로 띄운다
+  const w = f.offsetWidth, W0 = el.table.clientWidth || innerWidth, r = v ? seatEl[v].av.offsetWidth / 2 : 0;
+  // 옆자리는 펼친 패가 캐릭터의 안쪽 옆에 놓인다: 글자가 패의 숫자를 덮지 않게 캐릭터의 안쪽 끝에 맞춰 바깥쪽으로 둔다 (2026-12-17 검토)
+  const x0 = cls === 'l' ? a.x + r - w : cls === 'r' ? a.x - r : a.x - w / 2;
+  A.set(f, { x: clamp(x0, 4, Math.max(4, W0 - w - 4)), y: a.y + (down ? 16 : -14), o: 0, s: 0.92 });
   A.fade(f, 1, 140); A.to(f, { y: a.y + (down ? 40 : -46), s: 1 }, A.BOUNCY);
   A.wait(1300).then(() => A.fade(f, 0, 220)).then(() => { A.drop(f); f.remove(); });
 }
@@ -923,7 +934,7 @@ const H = {
     } else {
       s.stack = e.stack; s.bet = e.bet; s.allIn = e.allIn;
       label(seat, tr(e.allIn ? 'lbl.allin_n' : e.kind === 'call' ? 'lbl.call_n' : e.kind === 'bet' ? 'lbl.bet_n' : 'lbl.raise_n', { n: fmt(e.bet) }), e.allIn);
-      chipsToBet(seat, e.bet, e.allIn && !echo);
+      chipsToBet(seat, e.bet, e.allIn && !echo); potText(200); // 팟 숫자에는 앞에 낸 칩도 들어간다: 콜·레이즈 때마다 고친다 (2026-12-17 검토: 앞에 260이 나와 있는데 「팟 30」)
       stackText(seat, 220);
       if (!echo) actFx(seat, e.kind, e.allIn);
     }

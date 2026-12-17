@@ -105,12 +105,13 @@ function renderHome(msg) {
   if (S.screen !== 'table') TB.setLeague(S.league);
   $('#hGold').textContent = fmtFull(me.gold + back);
   // 자수정: 오늘 첫 승리로 받을 수 있으면 작게 알려 준다 (자수정을 얻는 방법이 홈에서 보이게)
-  $('#hGems').innerHTML = (me.firstWin !== false ? '<small>' + tr('home.first_win', { n: FIRST_WIN_GEMS }) + '</small>' : '') + fmtFull(me.gems || 0);
-  $('#hLeague').innerHTML = swatch(S.league) + lgName(S.league) + ' <small>' + tr('act.change') + '</small>';
+  $('#hGemsHint').textContent = me.firstWin !== false ? tr('home.first_win', { n: FIRST_WIN_GEMS }) : ''; // 이름 아래에 (숫자 옆에 두면 「+20 340」으로 읽힌다)
+  $('#hGems').textContent = fmtFull(me.gems || 0);
+  $('#hLeague').innerHTML = swatch(S.league) + lgName(S.league) + ' <small class="act">' + tr('act.change') + '</small>';
   $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinName(me.skin) + ' <small>' + tr('home.set_of', { name: deckName(me.deck) }) + '</small></span>';
-  $('#hRank').innerHTML = (me.role === 'admin' ? tr('home.admin') + ' ' : me.rank ? (me.rank === 1 ? crownIcon() : '') + tr('rank.nth', { n: fmt(me.rank) }) + ' ' : '') + '<small>' + tr('act.view') + '</small>';
+  $('#hRank').innerHTML = (me.role === 'admin' ? tr('home.admin') + ' ' : me.rank ? (me.rank === 1 ? crownIcon() : '') + tr('rank.nth', { n: fmt(me.rank) }) + ' ' : '') + '<small class="act">' + tr('act.view') + '</small>';
   // 출석: 오늘 받을 칸이 있으면 「3일차 받기」, 받았으면 「오늘 받음 보기」
-  { const v = attView(); $('#hAtt').innerHTML = (v.today ? tr('att.row_done') : tr('att.day', { n: v.slot + 1 })) + ' <small>' + tr(v.today ? 'act.view' : 'act.claim') + '</small>'; }
+  { const v = attView(); $('#hAtt').innerHTML = (v.today ? tr('att.row_done') : tr('att.day', { n: v.slot + 1 })) + ' <small class="act">' + tr(v.today ? 'act.view' : 'act.claim') + '</small>'; }
   if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = tr('home.champ'); } // 1등이 되면 한 번 알려 준다
   if (!me.champ) S.champSeen = false;
   // 무료 골드: 골드가 다 떨어졌을 때 하루 3번까지 (남은 번을 함께 적는다)
@@ -247,8 +248,9 @@ function openX(first, text, quiet) {
   const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, half = Math.round(hi / 2 / step) * step, mid = half > lo && half < hi ? half : Math.round((lo + hi) / 2 / step) * step; // 가운데 값은 최대의 절반 (50BB): 딱 떨어지는 값
   $('#xCur').textContent = tr('x.gold_left');
   const ante = LEAGUES[T.league].ante ? '<br>' + tr('x.fine_ante', { n: C.chipLabel(LEAGUES[T.league].ante) }) : '';
-  $('#xFine').innerHTML = tr('x.range', { min: fmt(xMin()), max: fmt(xMax()) }) + ' ' + tr('x.fine') + '<br>' + tr('x.fine_ai') + ante;
-  [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = fmt(v); });
+  // 바이인 범위와 바로 담기 단추는 칩에 적힌 대로 줄여 쓴다 (500 · 1천 · 2천 / 4만 · 12.5만 · 25만): 한 카드 안에서 표기가 섞이지 않게
+  $('#xFine').innerHTML = tr('x.range', { min: C.chipLabel(xMin()), max: C.chipLabel(xMax()) }) + ' ' + tr('x.fine') + '<br>' + tr('x.fine_ai') + ante;
+  [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = i === 0 ? tr('x.pick_min', { n: C.chipLabel(v) }) : i === 2 ? tr('x.pick_max', { n: C.chipLabel(v) }) : C.chipLabel(v); }); // 양 끝은 최소·최대라고 적는다
   if (el.xpanel.animate && !A.reduced && !quiet) el.xpanel.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
   el.bar.classList.remove('off'); el.presets.classList.add('off');
   TB.layout();
@@ -634,24 +636,26 @@ function holdSubHeight() {
 // 고른 세트·캐릭터의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
 const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : tr('shop.deck_price', { n: fmt(s.price) }) + ' ');
 const deckNote = (s) => deckPrice(s) + deckDesc(s.id) + ' ' + tr('shop.seen');
-const skinNote = (s) => tr('shop.skin_note', { name: skinName(s.id), price: s.price ? fmt(s.price) : '' });
-const shopNote = (s) => { const me = conn.me, deck = SH.tab === 'deck'; return (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : ' ' + (deck ? tr('shop.my_gems', { n: fmtFull(me.gems || 0) }) : tr('shop.my_gold', { n: fmtFull(me.gold) }))); };
+// 캐릭터 값은 칩에 적는 대로 줄여 쓴다 (2천 · 3만 · 150만): 한 목록에 30,000 과 10만 이 섞이지 않게
+const skinNote = (s) => tr('shop.skin_note', { name: skinName(s.id), price: s.price ? C.chipLabel(s.price) : '' });
+const shopNote = (s) => (SH.tab === 'deck' ? deckNote(s) : skinNote(s)); // 내 돈은 설명 문장에 붙이지 않고 탭 줄 오른쪽에 따로 (#shopBal)
 function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
   holdSubHeight();
   const sub = msg || shopNote(s);
   if ($('#shopSub').textContent !== sub) $('#shopSub').textContent = sub;
+  $('#shopBal').textContent = SH.mine ? '' : deck ? tr('shop.bal_gems', { n: fmtFull(me.gems || 0) }) : tr('shop.bal_gold', { n: fmtFull(me.gold) });
   // 바뀐 칸만 고친다 (전부 다시 쓰면 휴대폰에서 목록 전체가 다시 그려지며 깜빡인다)
   for (const b of $('#shop').querySelectorAll('.sk')) {
     const k = shopItems().find((x) => x.id === b.dataset.id), on = String(k.id === s.id);
     if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
-    const label = using === k.id ? tr('shop.using') : owned.includes(k.id) ? (SH.mine ? '' : tr('shop.owned')) : k.top ? tr('shop.champ_only') : k.league != null ? tr('shop.league_reward') : deck ? tr('shop.gems_n', { n: fmt(k.price) }) : fmt(k.price);
+    const label = using === k.id ? tr('shop.using') : owned.includes(k.id) ? (SH.mine ? '' : tr('shop.owned')) : k.top ? tr('shop.champ_only') : k.league != null ? tr('shop.league_reward') : deck ? tr('shop.gems_n', { n: fmt(k.price) }) : tr('shop.gold_n', { n: C.chipLabel(k.price) });
     if (b.lastChild.textContent !== label) b.lastChild.textContent = label;
   }
   const money = deck ? me.gems || 0 : me.gold; // 세트는 자수정, 캐릭터는 골드
   go.textContent = using === s.id ? tr('shop.in_use') : own ? (deck ? tr('shop.use_deck', { name: deckName(s.id) }) : tr('shop.use_skin', { name: skinName(s.id) })) : s.top ? tr('shop.champ_how') : s.league != null ? tr('shop.league_how', { league: lgName(s.league) })
-    : money < s.price ? (deck ? tr('shop.short_gems', { n: fmt(s.price - money) }) : tr('shop.short_gold', { n: fmt(s.price - money) })) : deck ? tr('shop.buy_gems', { n: fmt(s.price) }) : tr('shop.buy_gold', { n: fmt(s.price) });
+    : money < s.price ? (deck ? tr('shop.short_gems', { n: fmt(s.price - money) }) : tr('shop.short_gold', { n: fmt(s.price - money) })) : deck ? tr('shop.buy_gems', { n: fmt(s.price) }) : tr('shop.buy_gold', { n: C.chipLabel(s.price) });
   go.disabled = SH.busy || using === s.id || (!own && (s.top || s.league != null || money < s.price));
 }
 function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); fitNames(); playDeck(); }
@@ -681,10 +685,10 @@ const nameOf = (id) => { const f = friendOf(id); return f ? f.name : id; };
 const tier = (i) => '<em class="tier">' + swatch(i || 0) + lgName(i) + '</em>';
 function friendRow(f) {
   const n = esc(f.name), id = esc(f.id || f.name);
-  const st = f.state === 'in' ? tr('fr.st_in') : f.state === 'out' ? tr('fr.st_out') : f.room ? tr('fr.st_room') : tr('fr.st_friend');
-  const btn = (act, text) => '<button class="txt press" data-act="' + act + '" data-name="' + id + '">' + text + '</button>';
-  const who = avatar(f.skin) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b><small>' + st + '</small></span>';
-  if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', tr('act.accept')) + btn('remove', tr('act.decline')) : btn('remove', tr('act.cancel'))) + '</li>';
+  const st = f.state === 'in' ? tr('fr.st_in') : f.state === 'out' ? tr('fr.st_out') : f.room ? tr('fr.st_room') : ''; // 그냥 친구는 아랫줄이 없다 (친구 목록에서 「친구」라고 다시 적지 않는다)
+  const btn = (act, text, cls) => '<button class="txt press' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-name="' + id + '">' + text + '</button>';
+  const who = avatar(f.skin) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b>' + (st ? '<small>' + st + '</small>' : '') + '</span>';
+  if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', tr('act.accept'), 'yes') + btn('remove', tr('act.decline'), 'no') : btn('remove', tr('act.cancel'), 'no')) + '</li>'; // 수락은 채운 단추, 거절·취소는 조용한 글자
   return '<li><button class="fbtn press" data-act="profile" data-name="' + id + '" aria-label="' + tr('a11y.profile', { name: n }) + '">' + who + '</button>' + (f.room ? btn('join', tr('fr.join')) : '') + '</li>';
 }
 function renderFriends() {
@@ -751,7 +755,7 @@ function renderProfile(err) {
   const st = f.stats || {};
   $('#fpAv').innerHTML = avatar(f.skin);
   $('#fpName').textContent = f.name;
-  $('#fpTier').innerHTML = tr('fr.best_league') + tier(f.league) + (f.room ? ' · ' + tr('fr.st_room') : '');
+  $('#fpTier').innerHTML = tr('fr.best_league') + tier(f.league) + (f.room ? '<br>' + tr('fr.st_room') : ''); // 지금 상태는 제 줄에
   $('#fpStats').innerHTML = statRows(st, f.id || f.name) + '<li class="go"><span>' + tr('fr.recent') + '</span><button class="lbtn" id="fpHist">' + tr('act.view') + '</button></li>';
   $('#fpErr').textContent = err || '';
   show($('#fpJoin'), !!f.room);
