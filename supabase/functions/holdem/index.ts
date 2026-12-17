@@ -17,7 +17,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_
 const CLAUDE_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
 const CLAUDE_MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-haiku-5-5';
 const MAIL_DOMAIN = 'id.holdem.invalid'; // 로그인용 내부 주소를 Supabase Auth 가 받는 이메일 모양으로 만들 때만 쓴다. 실제로는 없는 주소라 메일은 가지 않는다.
-const GRACE = 5000; //               화면의 제한 시간이 끝난 뒤 서버가 더 기다려 주는 시간
+const GRACE = 8000; //               화면의 제한 시간이 끝난 뒤 서버가 더 기다려 주는 시간 (2026-12-17 5초 → 8초: 한 번의 시간 초과로 자리에서 일어나게 되어, 화면이 조금 늦은 사람이 억울하게 일어나지 않게)
 const RENAME_MS = 7 * 86400000; //  아이디·닉네임은 7일에 한 번
 const ADMIN_MAX = 1e12; //          개발자 도구로 정할 수 있는 골드의 위
 const GEM_MAX = 1e9; //             개발자 도구로 정할 수 있는 자수정의 위
@@ -734,10 +734,14 @@ async function handle(op: string, user: any, b: any) {
     case 'sync': {
       const row = await load(roomId);
       if (!row) throw new Fail('no_room', 404);
-      const room = row.state, seat = R.seatOf(room, user.id), view: any = seat < 0 ? null : R.view(room, seat);
+      const room = row.state, seat = R.seatOf(room, user.id);
+      // out: 한 턴을 흘려보내 자리에서 일어난 것으로 친 사람 (남은 판은 자동으로 두고, 판이 끝나면 자리가 빈다)
+      // gone: 자리도 없고 줄도 서 있지 않다 — 자리를 비운 사이 내보내졌다. 화면은 이 표시를 보고 홈으로 돌아간다 (옛 화면은 queued 만 본다)
+      const out = seat >= 0 && !!room.seats[seat].leaving, inLine = seat < 0 && (room.queue || []).some((x: any) => x.uid === user.id);
+      const view: any = seat < 0 || out ? null : R.view(room, seat);
       // 다시 맞출 때는 제한 시간을 처음부터 세지 않고 남은 만큼만 알려 준다
       if (view && view.hand && view.hand.toAct >= 0 && R.autoSeat(room) < 0) view.turnMs = Math.max(1000, Math.min(room.turnMs, (room.deadline || 0) - Date.now() - GRACE));
-      return { seq: row.version, queued: seat < 0, view };
+      return { seq: row.version, queued: seat < 0 || out, gone: out || (seat < 0 && !inLine), view };
     }
     case 'mine': {
       const row = await load(roomId);

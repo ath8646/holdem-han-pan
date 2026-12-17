@@ -356,6 +356,60 @@ console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바�
   console.log('  ok 판 도중에 일어나기: AI 만 남으면 바로 · 사람이 있으면 pending 으로 알림 · 끝나면 골드로');
 }
 
+// ───── 한 턴을 흘려보내면 일어난다 (2026-12-17 사용자): 화면을 꺼 둔 사람은 제한 시간이 지나면 서버가 넘기고, 자리에서 일어난 것으로 친다 ─────
+{
+  const [q1, q2] = [await mk('idle1'), await mk('idle2')];
+  const m = await call(q1.tok, 'match', { buyIn: 1000, mode: 'create' }), rid = m.roomId;
+  assert.equal((await call(q2.tok, 'match', { buyIn: 1000, mode: 'code', code: m.code })).roomId, rid);
+  const st = () => db.rooms.find((x) => x.id === rid).state;
+  const seat1 = () => st().seats.findIndex((x) => x && x.uid === q1.id);
+  // q1 이 체크할 수 있는 차례가 올 때까지 둘 다 따라간다
+  let ready = false;
+  for (let i = 0; i < 600 && !ready; i++) {
+    const s = st(), h = s.hand && !s.hand.done ? s.hand : null, t = h && h.toAct >= 0 ? s.seats[h.toAct] : null;
+    if (t && t.uid) {
+      const me = h.players[h.toAct], owe = Math.max(0, h.currentBet - me.bet);
+      if (t.uid === q1.id && owe === 0) { ready = true; break; }
+      await call(t.uid === q1.id ? q1.tok : q2.tok, 'act', { roomId: rid, action: { type: 'call' } });
+      continue;
+    }
+    s.deadline = 0; if (s.driver) s.driver.at = 0; await call(q2.tok, 'tick', { roomId: rid });
+  }
+  assert.ok(ready, 'q1 이 체크할 수 있는 차례를 만들어야 한다');
+  const gold0 = prof(q1).gold;
+  const early = await call(q2.tok, 'tick', { roomId: rid });
+  assert.ok(early.wait > 25000 && early.wait <= 25000 + 8000 + 60000 && !st().seats[seat1()].leaving, '제한 시간(25초 + 여유 8초 + 화면이 보여 주는 시간) 안에는 그대로: ' + early.wait);
+  const last = Math.max(0, ...db.room_events.filter((e) => e.room_id === rid).map((e) => e.seq));
+  st().deadline = 0; // 제한 시간이 지났다: 다른 사람(q2)의 화면이 서버에 확인을 부탁한다
+  await call(q2.tok, 'tick', { roomId: rid });
+  const rows = db.room_events.filter((e) => e.room_id === rid && e.seq > last);
+  assert.ok(rows.filter((e) => e.user_id === q1.id).flatMap((e) => e.events).some((e) => e.t === 'kick' && e.idle), '그 사람에게만 가는 줄로 알린다');
+  assert.ok(!rows.filter((e) => e.user_id !== q1.id).some((e) => JSON.stringify(e.events).includes('"kick"')), '다른 사람에게는 가지 않는다');
+  assert.ok(rows.filter((e) => !e.user_id).flatMap((e) => e.events).some((e) => e.t === 'act' && e.kind === 'check' && e.auto), '체크로 넘겼다');
+  const i1 = seat1();
+  assert.ok(i1 < 0 || st().seats[i1].leaving, '일어난 것으로 친다');
+  const sy = await call(q1.tok, 'sync', { roomId: rid });
+  assert.ok(sy.gone === true && sy.queued === true && !sy.view, '다시 맞추면 자리가 없다고 알려 준다: ' + JSON.stringify(sy).slice(0, 80));
+  const sy2 = await call(q2.tok, 'sync', { roomId: rid });
+  assert.ok(!sy2.gone && !sy2.queued && sy2.view, '남은 사람은 그대로');
+  // 남은 판: q1 의 차례는 기다리지 않고 지나간다. q2 만 두면 판이 끝나고 q1 의 자리가 빈다
+  for (let i = 0; i < 400 && db.room_members.some((x) => x.user_id === q1.id); i++) {
+    const s = st(), h = s.hand && !s.hand.done ? s.hand : null;
+    assert.ok(!(h && h.toAct >= 0 && s.seats[h.toAct] && s.seats[h.toAct].uid === q1.id), '일어난 사람의 차례에서 멈춰 기다리지 않는다');
+    if (h && h.toAct >= 0 && s.seats[h.toAct] && s.seats[h.toAct].uid === q2.id) await call(q2.tok, 'act', { roomId: rid, action: { type: 'call' } });
+    else { s.deadline = 0; if (s.driver) s.driver.at = 0; await call(q2.tok, 'tick', { roomId: rid }); }
+  }
+  assert.ok(!db.room_members.some((x) => x.user_id === q1.id) && seat1() < 0, '판이 끝나면 자리가 빈다');
+  const me1 = await call(q1.tok, 'me', {});
+  assert.ok(!me1.room && me1.pending === 0 && me1.profile.gold > gold0, '남은 칩이 골드로 돌아왔다: ' + gold0 + ' → ' + me1.profile.gold);
+  assert.equal((await call(q1.tok, 'sync', { roomId: rid })).gone, true, '자리가 빈 뒤에도 같다');
+  assert.equal((await call(q1.tok, 'act', { roomId: rid, action: { type: 'call' } })).error, 'not_seated');
+  await call(q2.tok, 'leave', { roomId: rid });
+  for (let i = 0; i < 40 && db.rooms.length; i++) for (const rm of [...db.rooms]) { rm.state.deadline = 0; if (rm.state.driver) rm.state.driver.at = 0; await call(q2.tok, 'tick', { roomId: rm.id }); }
+  assert.equal((await call(q1.tok, 'sync', { roomId: rid })).error, 'no_room', '방이 닫혔으면 그렇게 알려 준다 (화면은 이것도 홈으로 돌아가는 신호로 본다)');
+  console.log('  ok 한 턴을 흘려보내면 일어난다: 제한 시간 뒤 서버가 넘김 · 그 사람에게만 알림 · 다시 맞추면 자리 없음 · 판이 끝나면 칩이 골드로');
+}
+
 // ───── 친구 · 선물 ─────
 const [ann, ben, cho, dan] = [await mk('ann'), await mk('ben'), await mk('cho'), await mk('dan')];
 assert.equal((await call(ann.tok, 'friend_add', { username: 'nobody' })).error, 'no_user');

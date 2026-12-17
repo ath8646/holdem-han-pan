@@ -26,8 +26,8 @@ globalThis.window = { localStorage: { getItem: () => null, setItem() {}, removeI
 const calls = [];
 globalThis.fetch = async (url, init) => {
   const b = JSON.parse(init.body); calls.push(b.op);
-  const j = b.op === 'match' ? { roomId: 'R1', queued: false, seq: 0, view: { you: 2, hand: null }, gold: 1 } : b.op === 'mine' ? { handNo: 1, cards: [7, 8] } : b.op === 'tick' ? { ok: true } : b.op === 'sync' ? { seq: 0, view: { you: 2 } } : {};
-  return new Response(JSON.stringify(j), { status: 200 });
+  const j = b.op === 'match' ? { roomId: 'R1', queued: false, seq: 0, view: { you: 2, hand: null }, gold: 1 } : b.op === 'mine' ? { handNo: 1, cards: [7, 8] } : b.op === 'tick' ? { ok: true } : b.op === 'sync' ? (globalThis.__sync || { seq: 0, view: { you: 2 } }) : {};
+  return new Response(JSON.stringify(j), { status: j.error ? 404 : 200 });
 };
 const { createOnline } = await import(root + 'test/.net.bundle.mjs');
 const world = globalThis.__net;
@@ -107,5 +107,33 @@ await wait(40);
 assert.ok(!world.channels.at(-1).gone && world.channels.at(-1).name === 'room-R1', '다시 들어오면 새 채널');
 await conn.leave();
 console.log('  ok 끊기면 다시 듣기 · 나가면 닫기 · 같은 방에 다시 들어와도 새 채널');
+
+// 자리를 비운 사이 내보내졌으면 (한 턴을 흘려보냈거나 방이 닫혔다): 다시 맞출 때 화면에 알려 홈으로 돌아가게 한다 (2026-12-17)
+{
+  const seen = [], flushed = [];
+  const c2 = createOnline({ url: 'http://x', key: 'k' }, { flush() { flushed.push(1); } });
+  c2.on((ev) => seen.push(...ev));
+  await c2.match(1000, { league: 0 });
+  await wait(80);
+  seen.length = 0; // 앞 시험이 남긴 줄은 읽고 지나간다
+  await c2.resync();
+  assert.deepEqual(seen.map((e) => e.t), ['sync'], '자리가 그대로면 지금 테이블로 맞춘다');
+  seen.length = 0; flushed.length = 0;
+  globalThis.__sync = { seq: 9, queued: true, gone: true, view: null };
+  await c2.resync();
+  assert.deepEqual(seen, [{ t: 'kick', gone: true }], '자리가 없으면 그렇게 알린다 (줄을 선 것으로 착각해 멈춰 있지 않는다)');
+  assert.equal(flushed.length, 1, '밀려 있던 장면은 치운다');
+  seen.length = 0;
+  globalThis.__sync = { error: 'no_room' };
+  await c2.resync();
+  assert.deepEqual(seen, [{ t: 'kick', gone: true }], '방이 닫혔어도 같다');
+  seen.length = 0;
+  globalThis.__sync = { seq: 9, queued: true, view: null }; // 줄을 서 있다: 알리지 않고 기다린다
+  await c2.resync();
+  assert.deepEqual(seen, []);
+  globalThis.__sync = null;
+  await c2.leave();
+  console.log('  ok 다시 맞출 때 자리가 없거나 방이 닫혔으면 알린다 · 줄을 서 있으면 기다린다');
+}
 console.log('net tests passed');
 process.exit(0);

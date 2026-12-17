@@ -74,7 +74,10 @@ export function createOnline(cfg, opt) {
 
   async function resync() {
     if (!roomId) return;
-    const r = await call('sync', { roomId }, 8000);
+    let r;
+    try { r = await call('sync', { roomId }, 8000); } catch (e) { if (e.code !== 'no_room') throw e; r = { gone: true }; }
+    // 자리가 없다: 자리를 비운 사이 제한 시간이 지나 일어난 것으로 쳤거나(room.js timeout), 방이 닫혔다. 화면에 알려 홈으로 돌아가게 한다
+    if (r.gone) { opt.flush(); emit([{ t: 'kick', gone: true }]); return; }
     seq = r.seq;
     for (const k of [...buf.keys()]) if (k <= seq) buf.delete(k);
     if (r.queued) { queued = true; return; }
@@ -186,6 +189,12 @@ export function createOnline(cfg, opt) {
     if (timer) { clearTimeout(timer); timer = 0; }
   }
   const profiled = async (op, body) => { const r = await call(op, body); if (r.profile) fresh(r.profile); return r; };
+  // 로그인 기록은 같은 사이트의 모든 탭이 같이 쓴다. 다른 탭에서 로그아웃하거나 다른 계정으로 로그인하면 이 탭의 화면(내 정보 · 앉은 자리)은 예전 계정의 것인데,
+  // 서버에는 새 계정으로 말하게 된다. 그 순간 화면에 알려 새로 열게 한다 (이 탭에서 한 로그인 · 로그아웃은 이 소식이 오지 않는다).
+  if (typeof window !== 'undefined' && store && opt && opt.stale) window.addEventListener('storage', (e) => {
+    if (e.storageArea !== store || (e.key !== AUTH_KEY && e.key !== null)) return;
+    if (storedUid() !== uid) opt.stale();
+  });
 
   return {
     mode: 'online', me,

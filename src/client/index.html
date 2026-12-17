@@ -161,6 +161,8 @@ html:lang(en) .sk b{white-space:normal;text-align:center;line-height:15px;overfl
 #home .h-top,#home .list,#home .dock .side{transition:opacity 180ms var(--out),visibility 0s}
 html[data-boot] #home .h-top,html[data-boot] #home .list,html[data-boot] #home #freeBox,html[data-boot] #home .dock .side{opacity:0;visibility:hidden}
 html[data-boot]:not([data-paint]) #home .dot{background:var(--line);color:transparent;box-shadow:none}
+/* 뒤로가기로 되살아난 예전 화면은 새로 열릴 때까지 가려 둔다 (app.js guardHistory) */
+html[data-stale] body{visibility:hidden}
 html[data-boot="auth"] #home{display:none}
 html[data-boot="auth"] #auth[hidden]{display:flex!important}
 </style>
@@ -227,7 +229,8 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   </div>
   <div class="steps" id="authSteps" aria-hidden="true"></div>
   <h1 class="sentence" id="authSay"></h1>
-  <form id="authForm" autocomplete="on" novalidate>
+  <!-- onsubmit="return false": 큰 스크립트가 다 받아지기 전에 단추를 눌러도 브라우저가 폼을 주소(?username=…&password=…)로 보내지 않게 한다. 모든 폼에 붙인다 (2026-12-17) -->
+  <form onsubmit="return false" id="authForm" autocomplete="on" novalidate>
     <div class="fld" id="fId"><label for="authId" data-i18n="set.id"></label><input id="authId" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" aria-describedby="authSub"></div>
     <div class="fld" id="fNick" hidden><label for="authNick" data-i18n="set.nick"></label><input id="authNick" name="nickname" autocomplete="nickname" spellcheck="false" maxlength="8" aria-describedby="authSub"></div>
     <div class="fld" id="fCode" hidden><label for="authCode" data-i18n="set.code"></label><input id="authCode" name="recovery" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-describedby="authSub"></div>
@@ -618,6 +621,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     <button class="ibtn press" id="btnLeave" data-i18n-aria-label="a11y.leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <button class="t-meta" id="tMeta" disabled></button>
     <span class="t-tools">
+      <button class="ibtn press" id="btnShare" data-i18n-aria-label="a11y.share_room" hidden><svg viewBox="0 0 24 24"><path d="M12 14.500V3.500M8.200 7.200L12 3.500l3.800 3.700M5.500 11.500v6.500a2.500 2.500 0 002.500 2.500h8a2.500 2.500 0 002.500-2.500v-6.500"/></svg></button>
       <button class="ibtn press" id="btnGuide" data-i18n-aria-label="a11y.guide"><svg viewBox="0 0 24 24"><rect x="5" y="3.500" width="14" height="17" rx="2.500"/><path d="M9 8.500h6M9 12h6M9 15.500h3.500"/></svg></button>
       <button class="ibtn press" id="btnX" data-i18n-aria-label="a11y.addchips" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="10" cy="11" rx="6.500" ry="2.600"/><path d="M3.500 11v7.500c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600V11M3.500 14.800c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600M19.500 2.500v6M16.500 5.500h6"/></svg></button>
       <button class="ibtn press" id="btnSnd" data-i18n-aria-label="a11y.snd_off"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.200 4.200 0 010 6M18 6.500a7.800 7.800 0 010 11"/></svg></button>
@@ -861,11 +865,11 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 data-i18n="fr.title"></h2>
   <p id="frSub"></p>
   <label class="fl" for="frId" data-i18n="fr.l_id"></label>
-  <form class="frow" id="frAdd"><input id="frId" autocapitalize="none" spellcheck="false" maxlength="16" data-i18n-placeholder="fr.ph_id"><button class="txt press" data-i18n="fr.request"></button></form>
+  <form onsubmit="return false" class="frow" id="frAdd"><input id="frId" autocapitalize="none" spellcheck="false" maxlength="16" data-i18n-placeholder="fr.ph_id"><button class="txt press" data-i18n="fr.request"></button></form>
   <p class="err" id="frErr" role="alert"></p>
   <ul class="flist" id="frList"></ul>
   <label class="fl" for="frCode" data-i18n="fr.l_code"></label>
-  <form class="frow" id="frJoin"><input id="frCode" autocapitalize="characters" spellcheck="false" maxlength="6" data-i18n-placeholder="fr.ph_code"><button class="txt press" data-i18n="fr.enter"></button></form>
+  <form onsubmit="return false" class="frow" id="frJoin"><input id="frCode" autocapitalize="characters" spellcheck="false" maxlength="6" data-i18n-placeholder="fr.ph_code"><button class="txt press" data-i18n="fr.enter"></button></form>
   <div class="row2 stick"><button class="pill press" id="frRoom" data-i18n="room.make"></button><button class="txt press" data-close data-i18n="act.close"></button></div>
 </div>
 <div class="sheet" id="shRoom" hidden role="dialog" data-i18n-aria-label="room.make">
@@ -942,7 +946,7 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 data-i18n="idn.title"></h2>
   <p id="nameSub"></p>
   <label class="fl" for="nameIn" data-i18n="idn.l_new"></label>
-  <form class="frow" id="nameForm"><input id="nameIn" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="act.change"></button></form>
+  <form onsubmit="return false" class="frow" id="nameForm"><input id="nameIn" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="act.change"></button></form>
   <p class="err" id="nameErr" role="alert"></p>
   <button class="txt press" id="nameBack" data-i18n="act.back"></button>
 </div>
@@ -950,7 +954,7 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 data-i18n="del.ask"></h2>
   <p data-i18n="del.sub"></p>
   <label class="fl" for="delIn" data-i18n="auth.l_pw"></label>
-  <form class="frow" id="delForm"><input id="delIn" name="password" type="password" autocomplete="current-password" maxlength="64"></form>
+  <form onsubmit="return false" class="frow" id="delForm"><input id="delIn" name="password" type="password" autocomplete="current-password" maxlength="64"></form>
   <p class="err" id="delErr" role="alert"></p>
   <div class="row2"><button class="pill press danger" id="delGo" data-i18n="del.go"></button><button class="txt press" id="delBack" data-i18n="act.back"></button></div>
 </div>
@@ -958,7 +962,7 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 data-i18n="nick.title"></h2>
   <p id="nickSub"></p>
   <label class="fl" for="nickIn" data-i18n="nick.l_new"></label>
-  <form class="frow" id="nickForm"><input id="nickIn" spellcheck="false" maxlength="8"><button class="txt press" data-i18n="act.change"></button></form>
+  <form onsubmit="return false" class="frow" id="nickForm"><input id="nickIn" spellcheck="false" maxlength="8"><button class="txt press" data-i18n="act.change"></button></form>
   <p class="err" id="nickErr" role="alert"></p>
   <button class="txt press" id="nickBack" data-i18n="act.back"></button>
 </div>
@@ -979,11 +983,11 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <h2 id="admSay" data-i18n="adm.gold"></h2>
   <div class="seg" id="admCur"><button data-v="gold" aria-pressed="true" data-i18n="home.gold"></button><button data-v="gem" aria-pressed="false" data-i18n="home.gems"></button></div>
   <label class="fl" for="admId" data-i18n="adm.l_id"></label>
-  <form class="frow" id="admFind"><input id="admId" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="adm.find"></button></form>
+  <form onsubmit="return false" class="frow" id="admFind"><input id="admId" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="adm.find"></button></form>
   <p id="admWho" data-i18n="adm.hint"></p>
   <div class="seg" id="admMode"><button data-v="add" aria-pressed="true" data-i18n="adm.add"></button><button data-v="sub" aria-pressed="false" data-i18n="adm.sub"></button><button data-v="set" aria-pressed="false" data-i18n="adm.set"></button></div>
   <label class="fl" for="admAmt" id="admAmtL"></label>
-  <form class="frow" id="admForm"><input id="admAmt" inputmode="numeric" maxlength="15"><button class="txt press" data-i18n="adm.apply"></button></form>
+  <form onsubmit="return false" class="frow" id="admForm"><input id="admAmt" inputmode="numeric" maxlength="15"><button class="txt press" data-i18n="adm.apply"></button></form>
   <p class="err" id="admErr" role="alert"></p>
   <p class="fine2" data-i18n="adm.fine"></p>
   <button class="txt press" id="admBack" data-i18n="act.back"></button>

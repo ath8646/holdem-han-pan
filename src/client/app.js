@@ -366,7 +366,9 @@ function timeUp(id) {
   if (K.staged) stage(0);
   T.echo = false;
   kDone({ type: L.canCheck ? 'check' : 'fold' });
-  if (K.miss >= 2) leave(tr('tbl.timeout_out'));
+  // 진짜 테이블: 한 턴을 그냥 흘려보내면 바로 자리에서 일어나 홈으로 간다 (2026-12-17 사용자). 화면을 꺼 둔 사람은 서버가 같은 규칙으로 일으킨다 (room.js timeout)
+  // 혼자 하는 연습 · 가입 없이 해 보기는 기다리는 사람이 없으니 두 번까지 봐준다
+  if (K.miss >= (online() ? 1 : 2)) leave(tr(online() ? 'tbl.timeout_out' : 'tbl.timeout_out2'));
 }
 function tickK(id) {
   if (!K.on || K.seq !== id) return;
@@ -798,6 +800,41 @@ async function giftGo() {
   } catch (e) { F.busy = false; Snd.nope(); renderGift(errText(e)); }
 }
 
+// 초대 링크: 받은 사람이 열면 로그인(가입) 뒤에 이 방의 바이인 화면으로 바로 간다 (takeInvite · useInvite). 주소에는 방 코드만 싣는다
+const roomLink = (code) => new URL((lang() === 'ko' ? '/' : '/' + lang() + '/') + '?room=' + code, location.origin).href;
+// 공유 단추 (2026-12-17 사용자: "게임 방 들어올 수 있는 링크 만들 수 있도록(게임방에서 공유 버튼 추가하고 클릭해서)")
+//  휴대폰: 기기의 공유 창(카카오톡 · 메시지 …). PC 나 공유 창이 없는 브라우저: 링크를 복사하고 알린다
+async function shareRoom() {
+  if (!T.code || !online()) return;
+  Snd.tap();
+  const code = T.code, url = roomLink(code);
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  if (touch && navigator.share) {
+    try { await navigator.share({ title: tr('meta.title'), text: tr('room.share_text', { code }), url }); return; } catch (e) { if (e && e.name === 'AbortError') return; /* 공유 창을 못 열었다: 복사해 둔다 */ }
+  }
+  try { await navigator.clipboard.writeText(url); TB.toast(tr('room.link_copied')); } catch (e) { TB.toast(tr('room.link_fail', { code })); }
+}
+// 초대 링크(?room=방 코드)로 왔다: 코드를 챙겨 두고 주소에서는 지운다 (새로 고치거나 뒤로가기로 돌아왔을 때 또 들어가려 하지 않게).
+// 예전 화면에서 스크립트가 다 받아지기 전에 단추를 눌러 주소에 붙었던 폼 값(?username=…&password=…)도 같이 지운다 (이제는 붙지 않는다: 폼의 onsubmit)
+function takeInvite() {
+  try {
+    const u = new URL(location.href), junk = ['room', 'username', 'nickname', 'recovery', 'password'].filter((k) => u.searchParams.has(k));
+    if (!junk.length) return;
+    const code = normCode(u.searchParams.get('room'));
+    for (const k of junk) u.searchParams.delete(k);
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    if (code && online()) S.invite = code;
+  } catch (e) { /* 주소를 읽지 못하면 초대 없이 연다 */ }
+}
+// 홈이 한가해지면(로그인 · 가입이 끝나고 시트가 닫혔을 때) 초대받은 방으로: 방이 있는지 보고 바이인 화면을 연다. 없으면 홈에 알린다
+async function useInvite() {
+  const code = S.invite;
+  if (!code || sheet || S.busy || S.booting || S.screen !== 'home' || !online()) return false;
+  S.invite = '';
+  try { const r = await conn.peek({ code }); if (S.screen === 'home' && !sheet && !S.busy) enter({ code, league: r.league }); } catch (e) { Snd.nope(); if (S.screen === 'home') renderHome(e.code === 'no_room' ? tr('room.invite_gone') : errText(e)); }
+  return true;
+}
+
 async function copyCode() {
   if (!T.code) return;
   Snd.tap();
@@ -1052,6 +1089,7 @@ async function toHome(msg) {
 // 가입하고 처음(서버의 tut 이 null)이면 홈에서 한 번 묻는다. 설정의 「홀덤 배우기」로 언제든 다시 할 수 있다 (보상은 처음 한 번).
 const TU = { run: null, asked: false, got: 0 };
 function askTut() {
+  if (S.invite) { useInvite(); return; } // 초대 링크로 왔으면 방이 먼저다 (홀덤 배우기는 다음에 묻는다)
   if (TU.asked || TU.run || sheet || S.busy || S.booting || S.trial || S.screen !== 'home' || !online() || conn.me.tut !== null) return;
   TU.asked = true;
   openSheet('shTut');
@@ -1119,7 +1157,8 @@ async function trialDone(now) {
   if (K.on) kDone(null);
   try { await conn.leave(); } catch (e) { /* 연습 테이블은 이 기기 안에만 있다 */ }
   if (!now) { TB.say(tr('trial.done')); await A.wait(1800); }
-  location.href = new URL('../#trial', location.href).href;
+  // 연습 페이지를 방문 기록에 남기지 않는다: 가입하고 나서 뒤로가기를 눌렀을 때 연습 테이블로 돌아가지 않게
+  location.replace(new URL('../#trial', location.href).href);
 }
 
 /* ───────── 매칭 대기 ───────── */
@@ -1370,7 +1409,7 @@ function renderAuth(goText) {
   show($('#fId'), st === 'id'); show($('#fNick'), st === 'nick'); show($('#fCode'), st === 'code'); show($('#fPw'), st === 'pw' || st === 'code');
   $('#authPwL').textContent = st === 'code' ? tr('auth.l_pw_new') : tr('auth.l_pw');
   pw.autocomplete = AU.exists && st === 'pw' ? 'current-password' : 'new-password';
-  $('#authSub').textContent = st === 'id' ? (AU.trial ? tr('auth.sub_trial') : tr('auth.sub_id'))
+  $('#authSub').textContent = st === 'id' ? (S.invite ? tr('auth.sub_invite') : AU.trial ? tr('auth.sub_trial') : tr('auth.sub_id'))
     : st === 'nick' ? tr('auth.sub_nick')
       : st === 'code' ? tr('auth.sub_recover', { id: AU.id })
         : AU.exists ? '' : tr('auth.sub_pw_new');
@@ -1545,6 +1584,7 @@ function bind() {
   tap('#giftGo', giftGo);
   tap('#giftBack', () => { renderProfile(); openSheet('shFriend'); });
   tap('#tMeta', copyCode);
+  tap('#btnShare', shareRoom);
   // 테이블
   tap('#btnLeave', () => {
     Snd.tap();
@@ -1616,21 +1656,35 @@ async function connect() {
   }
 }
 
+// 뒤로가기 · 앞으로가기: 브라우저는 떠났던 페이지를 얼려 두었다가 그대로 꺼내 보여 준다 — 그때 로그인했던 계정과 앉아 있던 테이블까지.
+// 그래서 그 사이 다른 계정으로 로그인했어도 예전 계정의 화면이 나오고, 이미 일어난 테이블이 게임 중인 것처럼 보였다 (2026-12-17 사용자).
+// 얼렸다 꺼낸 화면은 쓰지 않는다: 얼릴 때 가려 두고(되살아나는 순간 예전 화면이 비치지 않게), 꺼내지면 새로 연다 — 지금 이 기기에 남은 로그인으로 홈부터 시작한다.
+function guardHistory() {
+  if (typeof window === 'undefined') return;
+  const d = document.documentElement;
+  window.addEventListener('pagehide', (e) => { if (e.persisted) d.setAttribute('data-stale', ''); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { d.setAttribute('data-stale', ''); location.reload(); } });
+}
+
 // o.practice: 사이트 안의 연습 페이지 · o.trial: 「가입 없이 한 판 해 보기」 (한 판 뒤 로그인 화면으로)
 export async function start(make, o) {
   S.practice = !!(o && o.practice);
   S.trial = !!(o && o.trial);
+  guardHistory();
   const hot = window.claude && window.claude.hot;
   initLang(); // 구워 둔 언어와 고른 언어가 다르면 화면을 보이기 전에 바꿔 입힌다
   const boot = async (snap) => {
-    conn = make({ idle: TB.idle, net: (up) => TB.net(up), flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
+    // stale: 다른 탭에서 로그아웃했거나 다른 계정으로 로그인했다 — 이 탭에 남은 화면은 예전 계정의 것이니 새로 연다
+    conn = make({ idle: TB.idle, net: (up) => TB.net(up), flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap,
+      stale: () => { document.documentElement.setAttribute('data-stale', ''); location.reload(); } });
     // 온라인: 로그인 기록과 이 기기에 남겨 둔 내 정보를 바로 읽고, 서버에 묻기 시작한 뒤에 화면을 만든다
     const pre = online() ? conn.boot() : null;
     S.ready = online() ? connect() : null;
     TB.build();
     buildGuide();
     conn.on((ev) => TB.push(ev));
-    T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
+    T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true; T.share = online();
+    takeInvite();
     T.onKick = () => leave(M.on ? tr('match.no_seat') : tr('tbl.idle_out')); // 매칭 중이면 줄을 섰다가 끝내 자리가 안 났다
     T.onSync = () => { if (M.on && M.queued) matchOff(M.done); }; // 줄을 섰다가 자리에 앉았다: 테이블을 보인다
     // 하루 첫 승리의 자수정 (연습 모드는 이미 더해 뒀다)

@@ -29,7 +29,7 @@ const LAY = {
 
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
-  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', skin: 'potato', deck: 'classic', timed: false,
+  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', share: false, skin: 'potato', deck: 'classic', timed: false,
   potSeen: 0, ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, onGem: null, bonus: 0,
   gemDue: 0, gemShown: -1, // 판에서 칩을 따 받은 자수정: 내 팟을 받을 때 띄울 몫 · 띄운 판 번호
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
@@ -496,6 +496,9 @@ function meta() {
   const list = room ? [room + ' · ' + stakes, room + ' · ' + lg + ' ' + bl, room + ' · ' + bl, room, T.code]
     : [stakes + (T.handNo ? ' · ' + tr('tbl.hand_no', { n: fmt(T.handNo) }) : ''), stakes, lg + ' ' + bl, bl];
   const m = el.tMeta;
+  // 사람이 만든 방에는 초대 링크를 보내는 단추가 붙는다 (T.share: 진짜 서버의 방일 때만 — 연습 방은 다른 사람이 들어올 수 없다). 글 자리를 재기 전에 정한다
+  const sh = document.getElementById('btnShare');
+  if (sh) sh.hidden = !(T.code && T.share);
   for (const t of list) { m.textContent = t; if (!m.clientWidth || m.scrollWidth <= m.clientWidth + 1) break; }
   el.tMeta.disabled = !T.code;
   el.tMeta.setAttribute('aria-label', T.code ? tr('a11y.copy_code', { code: T.code }) : tr('a11y.meta'));

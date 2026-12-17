@@ -210,9 +210,9 @@ export function maintain(room, ctx) {
   let left = 0;
   room.seats.forEach((s, i) => {
     if (!s || s.bot) return;
-    if (s.leaving || s.away >= 2 || s.idle > 4) {
+    if (s.leaving || s.away >= 1 || s.idle > 4) {
       left++;
-      credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
+      credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving && !s.away ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
       room.seats[i] = null;
       vacate(room, i, (ctx && ctx.rng) || Math.random);
       ev.push({ t: 'leave', seat: i }, { t: 'kick', only: s.uid, amount: s.stack });
@@ -387,13 +387,17 @@ export function thinkMs(room, a, rng) {
   return Math.round(Math.min(14, Math.max(0.45, t)) * 1000);
 }
 
-// 시간 초과: 체크할 수 있으면 체크, 아니면 폴드. 두 번 연속이면 다음 판 사이에 자리에서 내보낸다.
+// 시간 초과: 체크할 수 있으면 체크, 아니면 폴드.
+// 한 턴을 그냥 흘려보낸 사람은 자리에서 일어난 것으로 친다 (2026-12-17 사용자: "한턴동안 아무 행동 하지 않으면(웹사이트 끄거나 나가더라도) 메인 화면으로"):
+//   남은 판은 나가려는 사람처럼 바로 자동으로 두고(autoSeat), 판이 끝나면 칩을 돌려주고 자리를 비운다(maintain).
+//   그 사람의 화면에는 받는 사람에게만 가는 줄(kick, idle)로 바로 알린다 — 화면이 켜져 있으면 그때 홈으로 돌아간다.
 export function timeout(room) {
   const i = toAct(room);
   if (i < 0) return null;
   const s = room.seats[i];
-  if (s && !s.bot) s.away++;
-  return action(room, i, { type: 'fold' }, { auto: true });
+  const ev = action(room, i, { type: 'fold' }, { auto: true });
+  if (ev && s && !s.bot) { s.away++; s.leaving = true; ev.push({ t: 'kick', only: s.uid, idle: true }); }
+  return ev;
 }
 
 // 자리에서 일어난다. 판에 걸려 있으면 차례가 올 때 자동으로 접고, 판이 끝난 뒤 칩을 돌려준다.

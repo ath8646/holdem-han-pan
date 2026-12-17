@@ -910,4 +910,48 @@ const deckFor = (pops) => C(pops).reverse();
   }
   ok('판에서 딴 칩에 비례하는 자수정: 리그마다 비율 · 남은 몫 넘김 · 한 판 상한 · 딴 사람에게만 · 팟보다 먼저 · 비공개 방은 없음');
 }
+{
+  // 2026-12-17 사용자: "게임 도중에 한턴동안 아무 행동 하지 않으면(웹사이트 끄거나 나가더라도) 메인 화면으로 복귀"
+  const rng = E.rng32(1217), room = R.createRoom('idle', { league: 0, code: 'IDLEAA', kind: 'private' });
+  for (const u of ['a', 'b', 'c']) R.join(room, { uid: u, name: u, stack: 2000 });
+  R.begin(room, rng);
+  const h = room.hand, bbSeat = h.players.find((p) => p.bet === room.bb).seat, bbUid = room.seats[bbSeat].uid;
+  // 빅 블라인드 차례까지 모두 따라간다 → 빅 블라인드가 시간을 넘긴다 (체크가 공짜라 판에는 남는다)
+  while (R.toAct(room) !== bbSeat) { const t = R.toAct(room); assert.ok(R.action(room, t, { type: 'call' })); assert.ok(!room.seats[t].leaving, '제때 움직인 사람은 그대로 앉아 있다'); }
+  const ev = R.timeout(room), s = room.seats[bbSeat];
+  assert.ok(ev[0].auto && ev[0].kind === 'check', '공짜면 체크로 넘긴다');
+  assert.ok(s.leaving && s.away === 1, '한 번의 시간 초과로 일어난 것으로 친다');
+  const kick = ev.filter((e) => e.t === 'kick');
+  assert.deepEqual(kick, [{ t: 'kick', only: bbUid, idle: true }], '그 사람에게만 가는 줄로 알린다');
+  assert.ok(R.mask(ev, bbSeat, bbUid).some((e) => e.t === 'kick') && !R.mask(ev, (bbSeat + 1) % 3, 'x').some((e) => e.t === 'kick') && !R.mask(ev, -1, null).some((e) => e.t === 'kick'), '다른 사람 화면에는 가지 않는다');
+  // 남은 판: 그 자리는 기다리지 않고 자동으로 둔다 (나가려는 사람과 같다)
+  let autos = 0;
+  for (let k = 0; R.active(room); k++) {
+    assert.ok(k < 60);
+    const t = R.toAct(room);
+    if (t === bbSeat) { assert.equal(R.autoSeat(room), bbSeat, '시간을 넘긴 자리는 자동으로 둔다'); autos++; R.action(room, t, R.botAction(room, t, rng)); } else { assert.equal(R.autoSeat(room), -1); R.action(room, t, { type: 'check' }) || R.action(room, t, { type: 'call' }); }
+  }
+  assert.ok(autos >= 1, '판이 끝날 때까지 그 자리의 차례가 왔다');
+  const left = room.seats[bbSeat].stack, m = R.maintain(room, { rng, name: () => 'ai' });
+  assert.equal(room.seats[bbSeat], null, '판이 끝나면 자리가 빈다');
+  assert.deepEqual(m.credits.map((c) => [c.uid, c.amount, c.reason]), [[bbUid, left, 'away']], '남은 칩은 그대로 돌려준다');
+  assert.ok(m.events.some((e) => e.t === 'leave' && e.seat === bbSeat) && m.events.some((e) => e.t === 'kick' && e.only === bbUid && e.amount === left));
+  assert.equal(room.seats.filter((x) => x && !x.bot).length, 2, '다른 두 사람은 그대로');
+  // 접어야 하는 자리에서 시간을 넘기면: 접고, 바로 자리를 비울 수 있다 (일어나기와 같다)
+  const room2 = R.createRoom('idle2', { league: 0, code: 'IDLEBB', kind: 'private' });
+  for (const u of ['a', 'b', 'c']) R.join(room2, { uid: u, name: u, stack: 2000 });
+  R.begin(room2, rng);
+  const t2 = R.toAct(room2), u2 = room2.seats[t2].uid, ev2 = R.timeout(room2);
+  assert.ok(ev2[0].auto && ev2[0].kind === 'fold' && room2.seats[t2].leaving && ev2.some((e) => e.t === 'kick' && e.only === u2 && e.idle));
+  const out = R.leave(room2, u2);
+  assert.ok(out.done && out.credit === 2000 && room2.seats[t2] === null, '접은 사람은 판이 끝나기 전에도 칩을 돌려받고 일어난다');
+  // AI 의 차례에는 시간 초과가 없다 (자리 표시가 바뀌지 않는다)
+  const room3 = R.createRoom('idle3', { league: 0 });
+  R.join(room3, { uid: 'a', name: 'a', stack: 2000 });
+  R.maintain(room3, { rng, name: () => 'ai', fill: true });
+  R.begin(room3, rng);
+  for (let k = 0; k < 12 && R.active(room3) && R.autoSeat(room3) < 0; k++) R.action(room3, R.toAct(room3), { type: 'call' });
+  if (R.active(room3) && R.autoSeat(room3) >= 0) { const b = R.toAct(room3), e3 = R.timeout(room3); assert.ok(!e3.some((e) => e.t === 'kick') && !room3.seats[b].leaving && !room3.seats[b].away); }
+  ok('한 턴을 흘려보내면 일어난다: 체크·폴드로 넘기고 · 그 사람에게만 알리고 · 남은 판은 자동 · 판이 끝나면 칩을 돌려주고 자리를 비움');
+}
 console.log(n + ' groups passed');
