@@ -1,5 +1,6 @@
 // 화면 흐름: 홈(점) → 칩 교환 → 매칭(또는 친구 방) → 테이블, 내 차례의 조작(내 칩을 눌러 건다),
 // 리그·상점(캐릭터·카드)·친구(프로필·선물·친구 방)·기록·설정(닉네임·아이디·복구 코드·개발자 도구). 로그인 전에는 첫 화면 → 아이디 → 닉네임 → 비밀번호.
+import { tr, lang, setLang, onLang, initLang, applyStatic, LANG_LIST, lgName, skinName, deckName, deckDesc, handT, dateShort, isMeDefault } from './i18n.js';
 import * as A from './anim.js';
 import * as C from './chips.js';
 import { Snd } from './sound.js';
@@ -29,8 +30,6 @@ const online = () => conn.mode === 'online';
 // 칩은 골드로 바꾼다 (자수정은 세트를 살 때만 쓴다)
 const purse = () => conn.me.gold; //                 칩으로 바꾸는 돈
 const backOf = () => conn.me.pending || 0; //        판 도중에 일어나 돌아올 칩
-// 받침에 따라 조사를 고른다: pp('자수정', '이', '가') → 자수정이, pp('골드', '으로', '로') → 골드로 (ㄹ 받침은 '로')
-const pp = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00, j = c >= 0 && c < 11172 ? c % 28 : 0; return w + (j && !(a === '으로' && j === 8) ? a : b); };
 
 function nope(text) {
   Snd.nope(); Snd.buzz([10, 40, 10]);
@@ -40,24 +39,24 @@ function shake(node) {
   if (node.animate && !A.reduced) node.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 260, easing: 'ease-out' });
 }
 const ERR = {
-  gold: '골드가 모자라요', gems: '자수정이 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '지금은 바꿀 수 없어요. 이 판이 끝나면 다시 해 주세요', busy: '테이블이 바빠요. 한 번 더 눌러 주세요',
-  league_locked: '아직 열리지 않은 리그예요', in_room: '테이블에서 일어난 뒤에 할 수 있어요',
-  bad_pw: '비밀번호가 맞지 않아요', too_many: '비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요', auth_busy: '지금은 비밀번호를 확인할 수 없어요. 잠시 뒤에 다시 해 주세요',
-  pending: '앞 판에 걸린 칩이 아직 돌아오는 중이에요. 잠깐 뒤에 다시 눌러 주세요',
-  free_limit: '오늘 받을 수 있는 무료 골드를 다 받았어요. 내일 다시 받을 수 있어요', not_broke: '골드가 다 떨어졌을 때만 받을 수 있어요', seated: '테이블에서 일어난 뒤에 받을 수 있어요',
-  no_room: '그 방을 찾지 못했어요. 코드를 다시 확인해 주세요', room_full: '방이 꽉 찼어요. 자리가 나면 다시 해 주세요', not_friend: '친구가 된 뒤에 할 수 있어요',
-  no_user: '그 아이디를 찾지 못했어요. 다시 확인해 주세요', self: '내 아이디예요. 다른 아이디를 적어 주세요', already: '이미 친구이거나 요청을 보낸 아이디예요', friends_full: '친구는 50명까지 둘 수 있어요', no_request: '받은 요청이 없어요',
-  cap_send: '오늘 보낼 수 있는 선물을 다 보냈어요. 내일 다시 보내 주세요', cap_recv: '친구가 오늘 받을 수 있는 선물을 다 받았어요', keep: '선물하고 나서도 골드 ' + fmt(GIFT.keep) + '은 남아야 해요', bad_amount: '쓸 수 없는 금액이에요',
-  demo_code: '연습 모드에서는 코드로 들어갈 수 없어요. 방 만들기를 눌러 보세요', owned: '이미 가지고 있어요', not_owned: '아직 사지 않았어요',
-  taken: '이미 누가 쓰는 아이디예요. 다른 아이디로 해 주세요', bad_username: '아이디는 영문 소문자·숫자·밑줄로 3~16자예요', same: '지금 쓰는 아이디예요',
-  rename_wait: '아이디는 7일에 한 번 바꿀 수 있어요. 며칠 뒤에 다시 해 주세요', not_admin: '개발자 계정만 할 수 있어요',
-  bad_nick: '닉네임은 한글·영문·숫자 2~8자예요', nick_taken: '이미 누가 쓰는 이름이에요. 다른 닉네임으로 해 주세요', same_nick: '지금 쓰는 닉네임이에요',
-  nick_wait: '닉네임은 7일에 한 번 바꿀 수 있어요. 며칠 뒤에 다시 해 주세요', bad_code: '아이디나 복구 코드가 맞지 않아요', bad_password: '비밀번호는 6자 이상이에요',
+  gold: 'err.gold', gems: 'err.gems', bad_buyin: 'err.chips', bad_exchange: 'err.midhand', busy: 'err.busy',
+  league_locked: 'err.locked', in_room: 'err.seated',
+  bad_pw: 'err.pw', too_many: 'err.pw_lock', auth_busy: 'err.pw_wait',
+  pending: 'err.settling',
+  free_limit: 'err.free_done', not_broke: 'err.free_broke', seated: 'err.free_seated',
+  no_room: 'err.room_missing', room_full: 'err.room_full', not_friend: 'err.not_friend',
+  no_user: 'err.id_missing', self: 'err.id_self', already: 'err.fr_dup', friends_full: 'err.fr_max', no_request: 'err.fr_none',
+  cap_send: 'err.gift_sent', cap_recv: 'err.gift_recv', keep: 'err.gift_keep', bad_amount: 'err.amount',
+  demo_code: 'err.practice_code', owned: 'err.owned', not_owned: 'err.not_owned',
+  taken: 'err.id_taken', bad_username: 'err.id_format', same: 'err.id_same',
+  rename_wait: 'err.id_cool', not_admin: 'err.admin',
+  bad_nick: 'err.nick_format', nick_taken: 'err.nick_taken', same_nick: 'err.nick_same',
+  nick_wait: 'err.nick_cool', bad_code: 'err.recover', bad_password: 'err.pw_short',
 };
-const errText = (e) => ERR[e && e.code] || '연결이 고르지 않아요. 한 번 더 눌러 주세요';
+const errText = (e) => tr(ERR[e && e.code] || 'net.retry', { keep: fmt(GIFT.keep) });
 // 테이블 위의 한 줄은 폭이 좁아서, 긴 안내에는 짧은 말을 같이 준다 (TB.say 가 들어가는 쪽을 고른다)
-const SHORT = { gold: '골드가 모자라요', bad_buyin: '칩 수를 다시 맞춰 주세요', bad_exchange: '이 판이 끝나면 바꿀 수 있어요', busy: '한 번 더 눌러 주세요', pending: '칩이 돌아오는 중이에요', league_locked: '아직 열리지 않은 리그예요' };
-const errSay = (e) => [errText(e), SHORT[e && e.code] || '연결이 고르지 않아요'];
+const SHORT = { gold: 'err.gold', bad_buyin: 'err.chips', bad_exchange: 'err.midhand.s', busy: 'err.busy.s', pending: 'err.settling.s', league_locked: 'err.locked.s' };
+const errSay = (e) => [errText(e), tr(SHORT[e && e.code] || 'net.shaky')];
 
 /* ───────── 설정 · 홈 · 리그 ───────── */
 
@@ -66,7 +65,7 @@ function applySettings() {
   Snd.on = !!s.sound; Snd.haptic = !!s.haptic;
   A.setRate(1); // 재생 속도는 늘 보통 (사람과 같은 테이블에서는 빠르게 볼 수 없다. 예전 설정값 speed 는 무시한다)
   $('#btnSnd').classList.toggle('off', !s.sound);
-  $('#btnSnd').setAttribute('aria-label', s.sound ? '소리를 꺼요' : '소리를 켜요');
+  $('#btnSnd').setAttribute('aria-label', s.sound ? tr('a11y.snd_off') : tr('a11y.snd_on'));
   for (const seg of document.querySelectorAll('.seg[data-set]')) for (const b of seg.children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === Number(s[seg.dataset.set])));
   TB.setDeck(conn.me.deck);
 }
@@ -90,11 +89,11 @@ function renderHome(msg) {
   const got = me.gemGot || 0; // 리그에 올라 막 받은 자수정 (한 번 알리고 지운다)
   if (me.league > S.rank) { // 새 리그가 열렸다: 그 리그로 옮겨 앉는다
     S.rank = me.league; me.settings.league = me.league; conn.saveSettings();
-    const n = LEAGUES[me.league].name;
-    if (msg === undefined || !msg) S.msg = n + ' 리그가 열렸어요. ' + n + ' 세트' + (got > 0 ? '와 자수정 ' + fmt(got) + '개' : '') + '를 받았어요';
+    const n = lgName(me.league);
+    if (msg === undefined || !msg) S.msg = tr('home.league_up', { name: n, gems: got > 0 ? fmt(got) : '' });
     me.gemGot = 0;
   } else if (got > 0) { // 이미 오른 리그의 몫을 처음 받았다 (자수정이 생긴 뒤 처음 열었을 때)
-    if (msg === undefined || !msg) S.msg = '오른 리그만큼 자수정 ' + fmt(got) + '개를 받았어요';
+    if (msg === undefined || !msg) S.msg = tr('home.gems_up', { n: fmt(got) });
     me.gemGot = 0;
   }
   S.league = pickLeague();
@@ -102,23 +101,24 @@ function renderHome(msg) {
   if (S.screen !== 'table') TB.setLeague(S.league);
   $('#hGold').textContent = fmtFull(me.gold + back);
   // 자수정: 오늘 첫 승리로 받을 수 있으면 작게 알려 준다 (자수정을 얻는 방법이 홈에서 보이게)
-  $('#hGems').innerHTML = (me.firstWin !== false ? '<small>오늘 첫 승리 +' + FIRST_WIN_GEMS + '</small>' : '') + fmtFull(me.gems || 0);
-  $('#hLeague').innerHTML = swatch(S.league) + lg.name + ' <small>바꾸기</small>';
-  $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinOf(me.skin).name + ' <small>· ' + deckOf(me.deck).name + ' 세트</small></span>';
-  $('#hRank').innerHTML = (me.role === 'admin' ? '관리자 ' : me.rank ? (me.rank === 1 ? CROWN_ICON : '') + fmt(me.rank) + '위 ' : '') + '<small>보기</small>';
-  if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = '랭킹 1등이에요. 왕관 세트를 받았어요'; } // 1등이 되면 한 번 알려 준다
+  $('#hGems').innerHTML = (me.firstWin !== false ? '<small>' + tr('home.first_win', { n: FIRST_WIN_GEMS }) + '</small>' : '') + fmtFull(me.gems || 0);
+  $('#hLeague').innerHTML = swatch(S.league) + lgName(S.league) + ' <small>' + tr('act.change') + '</small>';
+  $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinName(me.skin) + ' <small>' + tr('home.set_of', { name: deckName(me.deck) }) + '</small></span>';
+  $('#hRank').innerHTML = (me.role === 'admin' ? tr('home.admin') + ' ' : me.rank ? (me.rank === 1 ? crownIcon() : '') + tr('rank.nth', { n: fmt(me.rank) }) + ' ' : '') + '<small>' + tr('act.view') + '</small>';
+  if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = tr('home.champ'); } // 1등이 되면 한 번 알려 준다
   if (!me.champ) S.champSeen = false;
   // 무료 골드: 골드가 다 떨어졌을 때 하루 3번까지 (남은 번을 함께 적는다)
   const left = Number.isFinite(me.free) ? me.free : RULES.freeMax;
-  show($('#btnFree'), broke);
+  show($('#freeBox'), broke);
   $('#btnFree').disabled = left <= 0;
-  $('#btnFree').textContent = left > 0 ? '무료 골드 ' + fmt(RULES.freeGold) + ' 받기 · 오늘 ' + left + '번 남음' : '무료 골드는 내일 다시 받을 수 있어요';
-  $('#homeSay').textContent = S.msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : broke ? (left > 0 ? '골드가 다 떨어졌어요' : '오늘 받을 무료 골드를 다 받았어요') : lg.name + ' 리그에서 한 판 할까요?');
-  $('#homeCtx').textContent = (online() ? me.name + ' 님' : '혼자 하는 연습') + ' · 블라인드 ' + TB.blinds(lg.sb, lg.bb, lg.ante);
+  $('#btnFree').textContent = tr('home.free', { n: fmt(RULES.freeGold) });
+  $('#freeLeft').textContent = left > 0 ? tr('home.free_left', { left }) : tr('home.free_tomorrow');
+  $('#homeSay').textContent = S.msg || (back > 0 ? tr('home.chips_back', { n: fmt(back) }) : broke ? (left > 0 ? tr('home.broke') : tr('home.free_done')) : tr('home.ask', { league: lgName(S.league) }));
+  $('#homeCtx').textContent = tr('home.ctx', { who: online() ? tr('who.nim', { name: me.name }) : tr('home.practice'), blinds: TB.blinds(lg.sb, lg.bb, lg.ante) });
   // 설정: 닉네임은 늘, 아이디·복구 코드·로그아웃은 계정이 있을 때, 「가입하고 기록 남기기」는 사이트의 연습 모드에서
-  $('#nickNow').textContent = '닉네임 ' + me.name;
-  $('#nameNow').textContent = '아이디 ' + (me.id || '');
-  $('#codeNow').textContent = me.recovery ? '복구 코드' : '복구 코드 · 아직 없어요';
+  $('#nickNow').textContent = me.name;
+  $('#nameNow').textContent = me.id || '';
+  $('#codeNow').textContent = me.recovery ? '' : tr('set.code_none');
   show($('#optId'), online()); show($('#optCode'), online()); show($('#optAcct'), online()); show($('#optDel'), online()); show($('#optJoin'), S.practice && !online());
   show($('#optAdmin'), me.role === 'admin');
   if (conn.keep && S.screen === 'home' && (!S.booting || S.warm)) conn.keep(paintOf(S.league)); // 다음에 열 때 이 화면 그대로 먼저 그린다
@@ -128,10 +128,10 @@ function renderLeagues() {
   const me = conn.me;
   const row = (l, i) => {
     const open = i <= me.league, now = i === S.league;
-    const info = '블라인드 ' + TB.blinds(l.sb, l.bb, l.ante) + ' · 칩 ' + fmt(l.minBuy) + ' ~ ' + fmt(l.maxBuy) + '<br>칩 ' + fmt(l.gemPer) + '을 딸 때마다 자수정 1개';
-    const state = !open ? '골드 ' + fmt(l.entry) + '부터 열려요' : !canPlay(i) ? '앉으려면 골드 ' + fmt(l.minBuy) + '이 필요해요' : info;
-    return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + l.name + '</b><small>' + state + '</small></span>'
-      + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">여기서 하기</button>') + '</li>';
+    const info = tr('lg.info', { blinds: TB.blinds(l.sb, l.bb, l.ante), min: fmt(l.minBuy), max: fmt(l.maxBuy) }) + '<br>' + tr('lg.gem_per', { n: fmt(l.gemPer) });
+    const state = !open ? tr('lg.opens_at', { n: fmt(l.entry) }) : !canPlay(i) ? tr('lg.need', { n: fmt(l.minBuy) }) : info;
+    return '<li class="' + (now ? 'now' : '') + '">' + swatch(i) + '<span class="fn"><b>' + lgName(i) + (now ? '<i>' + tr('lg.now') + '</i>' : '') + '</b><small>' + state + '</small></span>'
+      + (now || !canPlay(i) ? '' : '<button class="txt press" data-lg="' + i + '">' + tr('lg.play_here') + '</button>') + '</li>';
   };
   $('#lgList').innerHTML = LEAGUES.map(row).join('');
 }
@@ -224,12 +224,12 @@ function renderX() {
   $('#xGold').textContent = fmtFull(xGold());
   TB.myTotal(t);
   $('#aRight').style.visibility = 'hidden';
-  left.textContent = '홈으로'; left.style.visibility = X.first && !X.wait ? '' : 'hidden';
+  left.textContent = tr('x.back'); left.style.visibility = X.first && !X.wait ? '' : 'hidden';
   let label, ok = !X.wait;
-  if (X.wait) label = X.waitText || '자리를 찾고 있어요';
-  else if (t === 0) { label = X.first ? '칩을 담아 주세요' : '일어나기'; ok = !X.first; }
-  else if (t !== X.base && t < xMin()) { label = '최소 ' + fmt(xMin()) + ' 칩'; ok = false; }
-  else label = X.first ? fmt(t) + ' 칩으로 앉기' : t === X.base ? '그대로 계속하기' : fmt(t) + ' 칩으로 계속';
+  if (X.wait) label = X.waitText || tr('x.finding');
+  else if (t === 0) { label = X.first ? tr('x.empty') : tr('act.leave'); ok = !X.first; }
+  else if (t !== X.base && t < xMin()) { label = tr('x.min', { n: fmt(xMin()) }); ok = false; }
+  else label = X.first ? tr('x.sit', { n: fmt(t) }) : t === X.base ? tr('x.keep') : tr('x.cont', { n: fmt(t) });
   pill(label, ok);
 }
 
@@ -238,15 +238,15 @@ function openX(first, text, quiet) {
   el.table.classList.add('xmode');
   show(el.xpanel, true);
   // 바로 담기 버튼: 최소 · 중간 · 최대
-  const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, mid = Math.round((lo + hi) / 2 / step) * step;
-  $('#xCur').textContent = '남는 골드';
-  const ante = LEAGUES[T.league].ante ? '<br>이 리그는 판마다 모두가 앤티 ' + C.chipLabel(LEAGUES[T.league].ante) + '을 먼저 내요.' : '';
-  $('#xFine').innerHTML = '칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.' + ante;
+  const lo = xMin(), hi = T.rules.maxBuy, step = unit() * 10, half = Math.round(hi / 2 / step) * step, mid = half > lo && half < hi ? half : Math.round((lo + hi) / 2 / step) * step; // 가운데 값은 최대의 절반 (50BB): 딱 떨어지는 값
+  $('#xCur').textContent = tr('x.gold_left');
+  const ante = LEAGUES[T.league].ante ? '<br>' + tr('x.fine_ante', { n: C.chipLabel(LEAGUES[T.league].ante) }) : '';
+  $('#xFine').innerHTML = tr('x.fine') + '<br>' + tr('x.fine_ai') + ante;
   [lo, mid, hi].forEach((v, i) => { const b = $('#xPre').children[i]; b.dataset.a = v; b.textContent = fmt(v); });
   if (el.xpanel.animate && !A.reduced && !quiet) el.xpanel.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
   el.bar.classList.remove('off'); el.presets.classList.add('off');
   TB.layout();
-  TB.say(text || (first ? '칩을 얼마나 바꿀까요?' : X.base <= 0 ? '칩이 다 떨어졌어요. 더 바꿀까요?' : '칩을 더 바꿀까요?'));
+  TB.say(text || (first ? tr('x.ask') : X.base <= 0 ? tr('x.ask_rebuy') : tr('x.ask_add')));
   renderX();
   return new Promise((res) => { X.res = res; });
 }
@@ -267,8 +267,8 @@ function dropX() {
 }
 function xAdd(v) {
   if (X.wait) return;
-  if (xGold() < v) return nope('골드가 모자라요');
-  if (xTotal() + v > xMax()) return nope('한 번에 ' + fmt(xMax()) + ' 칩까지 가져갈 수 있어요');
+  if (xGold() < v) return nope(tr('err.gold'));
+  if (xTotal() + v > xMax()) return nope(tr('x.max', { n: fmt(xMax()) }));
   C.give(P.stack[0], [C.spawn(el.Lrail, v, { ...rackPos(v), o: 1 }, T.deck)], { lift: 0.24, vel: 0.9 });
   Snd.buzz(8);
   renderX();
@@ -322,19 +322,19 @@ const secLeft = () => (K.end ? Math.ceil(Math.min((K.end - A.time()) / A.getRate
 function renderK() {
   const L = K.L, to = L.bet + K.staged, left = $('#aLeft'), right = $('#aRight');
   let label, ok = true;
-  if (!K.staged) label = L.canCheck ? '체크' : (L.toCall >= L.stack ? '올인 ' : '콜 ') + fmt(L.toCall);
-  else if (to === L.maxTo) label = '올인 ' + fmt(to);
-  else if (K.staged === L.toCall && L.toCall > 0) label = '콜 ' + fmt(L.toCall);
-  else if (K.staged < L.toCall) { label = fmt(L.toCall - K.staged) + ' 더 올려 주세요'; ok = false; }
-  else if (to < L.minTo) { label = '최소 ' + fmt(L.minTo); ok = false; }
-  else label = (L.currentBet > 0 ? '레이즈 ' : '베팅 ') + fmt(to);
+  if (!K.staged) label = L.canCheck ? tr('act.check') : (L.toCall >= L.stack ? tr('act.allin_n', { n: fmt(L.toCall) }) : tr('act.call_n', { n: fmt(L.toCall) }));
+  else if (to === L.maxTo) label = tr('act.allin_n', { n: fmt(to) });
+  else if (K.staged === L.toCall && L.toCall > 0) label = tr('act.call_n', { n: fmt(L.toCall) });
+  else if (K.staged < L.toCall) { label = tr('k.more', { n: fmt(L.toCall - K.staged) }); ok = false; }
+  else if (to < L.minTo) { label = tr('k.min', { n: fmt(L.minTo) }); ok = false; }
+  else label = (L.currentBet > 0 ? tr('act.raise_n', { n: fmt(to) }) : tr('act.bet_n', { n: fmt(to) }));
   const sec = secLeft();
-  if (sec <= 10) label += ' · ' + Math.max(0, sec) + '초'; // 마지막 10초는 남은 시간을 같이 보여 준다
+  if (sec <= 10) label += ' · ' + tr('k.sec', { n: Math.max(0, sec) }); // 마지막 10초는 남은 시간을 같이 보여 준다
   pill(label, ok);
   // 폴드는 늘 보인다. 체크가 공짜일 때는 실수로 접지 않게 두 번 눌러야 접힌다 (카드를 던지면 바로 접힌다)
-  left.textContent = K.staged ? '취소' : K.armed ? '정말 폴드' : '폴드';
+  left.textContent = K.staged ? tr('act.cancel') : K.armed ? tr('act.fold_sure') : tr('act.fold');
   left.style.visibility = '';
-  right.textContent = L.currentBet > 0 ? '레이즈' : '베팅';
+  right.textContent = L.currentBet > 0 ? tr('act.raise') : tr('act.bet');
   right.style.visibility = !K.staged && L.canRaise ? '' : 'hidden';
 }
 
@@ -358,7 +358,7 @@ function timeUp(id) {
   if (K.staged) stage(0);
   T.echo = false;
   kDone({ type: L.canCheck ? 'check' : 'fold' });
-  if (K.miss >= 2) leave('두 번 연속으로 시간이 지나서 자리에서 일어났어요');
+  if (K.miss >= 2) leave(tr('tbl.timeout_out'));
 }
 function tickK(id) {
   if (!K.on || K.seq !== id) return;
@@ -374,7 +374,7 @@ function ask(L, ms) {
   K.wall = ms && !window.__manualClock ? Date.now() + ms + 1500 : 0;
   el.bar.classList.remove('off');
   el.presets.classList.toggle('off', !L.canRaise);
-  TB.say(L.canCheck ? (L.canRaise ? '체크할까요, 걸까요?' : '체크할 차례예요') : L.toCall >= L.stack ? '남은 칩을 모두 걸까요?' : fmt(L.toCall) + ' 칩, 콜할까요?');
+  TB.say(L.canCheck ? (L.canRaise ? tr('k.ask_open') : tr('k.ask_check')) : L.toCall >= L.stack ? tr('k.ask_allin') : tr('k.ask_call', { n: fmt(L.toCall) }));
   renderK();
   if (ms) { A.wait(ms * A.getRate()).then(() => timeUp(id)); tickK(id); }
   return new Promise((res) => { K.res = res; });
@@ -417,7 +417,7 @@ function kFold() {
   if (K.staged) return stage(0);
   if (K.L.canCheck && !K.armed) { // 공짜로 체크할 수 있다: 한 번 더 눌러야 접는다
     K.armed = true; Snd.tap();
-    TB.say(['체크는 공짜예요. 그래도 접으려면 한 번 더 눌러 주세요', '한 번 더 누르면 접어요']);
+    TB.say([tr('k.fold_free'), tr('k.fold_again')]);
     return renderK();
   }
   T.echo = true; K.miss = 0;
@@ -489,7 +489,7 @@ function fill(ul, html) {
   if (was && was.includes('class="skel"') && !html.includes('class="skel"') && ul.animate && !A.reduced) ul.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 }
 function buildGuide() {
-  const rows = [['로열 플러시', 'As Ks Qs Js Ts', 5], ['스트레이트 플러시', '9h 8h 7h 6h 5h', 5], ['포카드', 'Qs Qh Qd Qc 4s', 4], ['풀하우스', 'Js Jh Jd 8c 8s', 5], ['플러시', 'Ad Jd 8d 6d 3d', 5], ['스트레이트', 'Ts 9h 8d 7c 6s', 5], ['트리플', '7s 7h 7d Kc 2s', 3], ['투페어', 'As Ah 9d 9c 5s', 4], ['원페어', 'Ks Kh Jd 8c 3s', 2], ['하이카드', 'As Jh 9d 6c 3s', 1]];
+  const rows = [[tr('hand.9'), 'As Ks Qs Js Ts', 5], [tr('hand.8'), '9h 8h 7h 6h 5h', 5], [tr('hand.7'), 'Qs Qh Qd Qc 4s', 4], [tr('hand.6'), 'Js Jh Jd 8c 8s', 5], [tr('hand.5'), 'Ad Jd 8d 6d 3d', 5], [tr('hand.4'), 'Ts 9h 8d 7c 6s', 5], [tr('hand.3'), '7s 7h 7d Kc 2s', 3], [tr('hand.2'), 'As Ah 9d 9c 5s', 4], [tr('hand.1'), 'Ks Kh Jd 8c 3s', 2], [tr('hand.0'), 'As Jh 9d 6c 3s', 1]];
   $('#ranks').innerHTML = rows.map(([name, cards, n]) => '<li><span class="nm">' + name + '</span><span class="mini">' + cards.split(' ').map((c, i) => {
     const s = 'shdc'.indexOf(c[1]);
     return '<span class="' + (s === 1 || s === 2 ? 'red' : '') + (i >= n ? ' dim' : '') + '">' + (c[0] === 'T' ? '10' : c[0]) + '<svg viewBox="0 0 24 24"><use href="#s' + s + '"/></svg></span>';
@@ -498,17 +498,16 @@ function buildGuide() {
 
 /* ───────── 랭킹 (관리자 제외, 골드 순 · 1등은 왕관 세트) ───────── */
 
-const CROWN_ICON = '<svg class="crn" viewBox="22 34 56 54" aria-label="1등">' + D.CROWN_G + '</svg>';
+const crownIcon = () => '<svg class="crn" viewBox="22 34 56 54" role="img" aria-label="' + tr('rank.first') + '">' + D.CROWN_G + '</svg>';
 const RK = { data: null, err: null, busy: false };
 const rankOpen = () => !!sheet && sheet.id === 'shRank';
-const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? CROWN_ICON : fmt(x.rank)) + '</span>' + avatar(x.skin)
-  + '<span class="fn"><b>' + esc(x.name) + (x.me && x.name !== '나' ? '<small class="tag">나</small>' : '') + '</b><small class="tier">' + swatch(x.league) + LEAGUES[x.league || 0].name + '</small></span><b class="res">' + fmt(x.gold) + '</b></li>';
+const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? crownIcon() : fmt(x.rank)) + '</span>' + avatar(x.skin)
+  + '<span class="fn"><b>' + esc(x.name) + (x.me && !isMeDefault(x.name) ? '<small class="tag">' + tr('me.tag') + '</small>' : '') + '</b><small class="tier">' + swatch(x.league) + lgName(x.league) + '</small></span><b class="res">' + fmt(x.gold) + '</b></li>';
 function renderRank() {
   const d = RK.data, me = conn.me;
-  $('#rankSub').textContent = RK.err ? errText(RK.err) : (d && d.demo ? '연습 모드의 랭킹은 예시예요. ' : '') + '골드가 많은 순서예요. 테이블에 가져간 칩도 골드로 쳐요. 1등은 왕관 세트를 받고, 1등이 바뀌면 넘어가요.'
-    + (me.role === 'admin' ? ' 관리자는 랭킹에 없어요.' : d && d.me ? ' 내 순위는 ' + fmt(d.me.rank) + '위예요.' : '');
+  $('#rankSub').textContent = RK.err ? errText(RK.err) : tr('rank.sub', { demo: !!(d && d.demo), admin: me.role === 'admin', rank: d && d.me ? fmt(d.me.rank) : '' });
   const out = d && d.me && !d.top.some((x) => x.me) ? '<li class="gap">⋯</li>' + rankRow({ rank: d.me.rank, gold: d.me.gold, name: me.name, skin: me.skin, league: me.league, me: true }) : '';
-  fill($('#rankList'), d ? (d.top.length ? d.top.map(rankRow).join('') + out : '<li class="none">아직 랭킹에 오른 사람이 없어요</li>') : RK.err ? '' : skel(6, true));
+  fill($('#rankList'), d ? (d.top.length ? d.top.map(rankRow).join('') + out : '<li class="none">' + tr('rank.none') + '</li>') : RK.err ? '' : skel(6, true));
 }
 async function loadRank() {
   if (RK.busy) return;
@@ -573,20 +572,20 @@ function playDeck() {
 }
 // 세트 목록은 묶음으로 나눈다: 기본·리그 세트 / 자수정으로 사는 세트 / 1등 전용. 칸마다 이름을 적는다 (값만 있으면 눌러 봐야 무엇인지 안다)
 const deckGroup = (d) => (d.top ? 2 : d.league != null || !d.price ? 0 : 1);
-const GROUP = ['기본·리그 세트 <small>리그에 처음 오르면 받아요</small>', '자수정 세트 <small>자수정으로 사요</small>', '1등 전용 <small>랭킹 1등만 껴요</small>'];
+const groupTitle = (k) => tr('shop.g' + k) + ' <small>' + tr('shop.g' + k + '.sub') + '</small>';
 function buildShop() {
   const g = $('#shop'), deck = SH.tab === 'deck', items = shopItems();
   if (!items.some((x) => x.id === SH.sel[SH.tab])) SH.sel[SH.tab] = shopUsing();
-  const title = SH.mine ? '내 캐릭터와 세트' : '상점';
+  const title = SH.mine ? tr('shop.mine') : tr('shop.title');
   $('#shShop').setAttribute('aria-label', title);
   $('#shopSay').textContent = title;
   show($('#shopMore'), SH.mine);
   g.classList.toggle('decks', deck);
   let last = -1;
   g.innerHTML = items.map((s) => {
-    const k = deck && !SH.mine ? deckGroup(s) : -1, head = k >= 0 && k !== last ? '<p class="sec">' + GROUP[k] + '</p>' : '';
+    const k = deck && !SH.mine ? deckGroup(s) : -1, head = k >= 0 && k !== last ? '<p class="sec">' + groupTitle(k) + '</p>' : '';
     last = k;
-    return head + '<button class="sk press" data-id="' + s.id + '" aria-label="' + s.name + '">' + (deck ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : avatar(s.id)) + '<b>' + s.name + '</b><span></span></button>';
+    return head + '<button class="sk press" data-id="' + s.id + '" aria-label="' + (deck ? deckName(s.id) : skinName(s.id)) + '">' + (deck ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : avatar(s.id)) + '<b>' + (deck ? deckName(s.id) : skinName(s.id)) + '</b><span></span></button>';
   }).join('');
   for (const b of $('#shopTab').children) b.setAttribute('aria-pressed', String(b.dataset.v === SH.tab));
   show($('#deckStage'), deck);
@@ -619,10 +618,10 @@ function holdSubHeight() {
 }
 // 세트를 설명하는 한 줄: 어떤 그림인지와 대표 효과. 캐릭터와 세트는 모습만 바꾸고 카드에는 아무 영향이 없다.
 // 고른 세트·캐릭터의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
-const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : '자수정 ' + fmt(s.price) + '개짜리 세트예요. ');
-const deckNote = (s) => deckPrice(s) + s.desc + ' 다른 사람에게도 이 세트로 보여요.';
-const skinNote = (s) => pp(s.name, '은', '는') + ' ' + (s.price ? fmt(s.price) + ' 골드짜리 캐릭터예요.' : '처음부터 가진 캐릭터예요.');
-const shopNote = (s) => { const me = conn.me, deck = SH.tab === 'deck'; return (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : deck ? ' 내 자수정 ' + fmtFull(me.gems || 0) + '개' : ' 내 골드 ' + fmtFull(me.gold)); };
+const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : tr('shop.deck_price', { n: fmt(s.price) }) + ' ');
+const deckNote = (s) => deckPrice(s) + deckDesc(s.id) + ' ' + tr('shop.seen');
+const skinNote = (s) => tr('shop.skin_note', { name: skinName(s.id), price: s.price ? fmt(s.price) : '' });
+const shopNote = (s) => { const me = conn.me, deck = SH.tab === 'deck'; return (deck ? deckNote(s) : skinNote(s)) + (SH.mine ? '' : ' ' + (deck ? tr('shop.my_gems', { n: fmtFull(me.gems || 0) }) : tr('shop.my_gold', { n: fmtFull(me.gold) }))); };
 function renderShop(msg) {
   const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
   const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
@@ -633,12 +632,12 @@ function renderShop(msg) {
   for (const b of $('#shop').querySelectorAll('.sk')) {
     const k = shopItems().find((x) => x.id === b.dataset.id), on = String(k.id === s.id);
     if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
-    const label = using === k.id ? '사용 중' : owned.includes(k.id) ? (SH.mine ? '' : '보유') : k.top ? '1등 전용' : k.league != null ? '리그 보상' : deck ? '자수정 ' + fmt(k.price) : fmt(k.price);
+    const label = using === k.id ? tr('shop.using') : owned.includes(k.id) ? (SH.mine ? '' : tr('shop.owned')) : k.top ? tr('shop.champ_only') : k.league != null ? tr('shop.league_reward') : deck ? tr('shop.gems_n', { n: fmt(k.price) }) : fmt(k.price);
     if (b.lastChild.textContent !== label) b.lastChild.textContent = label;
   }
   const money = deck ? me.gems || 0 : me.gold; // 세트는 자수정, 캐릭터는 골드
-  go.textContent = using === s.id ? '지금 쓰고 있어요' : own ? (deck ? s.name + ' 세트로 바꾸기' : pp(s.name, '으로', '로') + ' 바꾸기') : s.top ? '랭킹 1등이 되면 받아요' : s.league != null ? LEAGUES[s.league].name + ' 리그에 오르면 받아요'
-    : money < s.price ? (deck ? '자수정이 ' + fmt(s.price - money) + '개 모자라요' : '골드가 ' + fmt(s.price - money) + ' 모자라요') : deck ? '자수정 ' + fmt(s.price) + '개로 사기' : fmt(s.price) + ' 골드로 사기';
+  go.textContent = using === s.id ? tr('shop.in_use') : own ? (deck ? tr('shop.use_deck', { name: deckName(s.id) }) : tr('shop.use_skin', { name: skinName(s.id) })) : s.top ? tr('shop.champ_how') : s.league != null ? tr('shop.league_how', { league: lgName(s.league) })
+    : money < s.price ? (deck ? tr('shop.short_gems', { n: fmt(s.price - money) }) : tr('shop.short_gold', { n: fmt(s.price - money) })) : deck ? tr('shop.buy_gems', { n: fmt(s.price) }) : tr('shop.buy_gold', { n: fmt(s.price) });
   go.disabled = SH.busy || using === s.id || (!own && (s.top || s.league != null || money < s.price));
 }
 function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); fitNames(); playDeck(); }
@@ -650,8 +649,8 @@ async function shopGo() {
   SH.busy = true; renderShop();
   let msg = '';
   try {
-    if (shopOwned().includes(s.id)) { await conn.wear(kind, s.id); Snd.tap(); msg = kind === 'skin' ? pp(s.name, '으로', '로') + ' 바꿨어요.' : s.name + ' 세트로 바꿨어요.'; }
-    else { await conn.buy(kind, s.id); Snd.win(); Snd.buzz([15, 30, 15]); msg = kind === 'skin' ? s.name + ' 캐릭터를 샀어요. 내 골드 ' + fmtFull(me.gold) : s.name + ' 세트를 샀어요. 남은 자수정 ' + fmtFull(me.gems || 0) + '개'; }
+    if (shopOwned().includes(s.id)) { await conn.wear(kind, s.id); Snd.tap(); msg = kind === 'skin' ? tr('shop.switched_skin', { name: skinName(s.id) }) : tr('shop.switched_deck', { name: deckName(s.id) }); }
+    else { await conn.buy(kind, s.id); Snd.win(); Snd.buzz([15, 30, 15]); msg = kind === 'skin' ? tr('shop.bought_skin', { name: skinName(s.id), gold: fmtFull(me.gold) }) : tr('shop.bought_deck', { name: deckName(s.id), gems: fmtFull(me.gems || 0) }); }
   } catch (e) { msg = errText(e); Snd.nope(); }
   SH.busy = false;
   T.skin = me.skin; TB.setDeck(me.deck);
@@ -665,19 +664,19 @@ const F = { data: null, busy: false, to: '', amt: 0, note: '', cut: false, faile
 // 친구 목록의 한 줄: id = 아이디(친구 동작에 쓴다), name = 닉네임(화면에 보인다)
 const friendOf = (id) => (F.data ? F.data.list.find((f) => (f.id || f.name) === id) : null);
 const nameOf = (id) => { const f = friendOf(id); return f ? f.name : id; };
-const tier = (i) => '<em class="tier">' + swatch(i || 0) + LEAGUES[i || 0].name + '</em>';
+const tier = (i) => '<em class="tier">' + swatch(i || 0) + lgName(i) + '</em>';
 function friendRow(f) {
   const n = esc(f.name), id = esc(f.id || f.name);
-  const st = f.state === 'in' ? '친구 요청이 왔어요' : f.state === 'out' ? '수락을 기다려요' : f.room ? '방에서 기다리고 있어요' : '친구';
+  const st = f.state === 'in' ? tr('fr.st_in') : f.state === 'out' ? tr('fr.st_out') : f.room ? tr('fr.st_room') : tr('fr.st_friend');
   const btn = (act, text) => '<button class="txt press" data-act="' + act + '" data-name="' + id + '">' + text + '</button>';
   const who = avatar(f.skin) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b><small>' + st + '</small></span>';
-  if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', '수락') + btn('remove', '거절') : btn('remove', '취소')) + '</li>';
-  return '<li><button class="fbtn press" data-act="profile" data-name="' + id + '" aria-label="' + n + ' 님의 프로필을 봐요">' + who + '</button>' + (f.room ? btn('join', '같이 하기') : '') + '</li>';
+  if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', tr('act.accept')) + btn('remove', tr('act.decline')) : btn('remove', tr('act.cancel'))) + '</li>';
+  return '<li><button class="fbtn press" data-act="profile" data-name="' + id + '" aria-label="' + tr('a11y.profile', { name: n }) + '">' + who + '</button>' + (f.room ? btn('join', tr('fr.join')) : '') + '</li>';
 }
 function renderFriends() {
   const d = F.data;
-  $('#frSub').textContent = F.note || (!d ? (F.failed ? '' : '친구 목록을 불러오고 있어요.') : d.demo ? '연습 모드라 예시 친구가 보여요. 실제 사이트에서는 아이디로 친구를 맺어요.' : '친구를 누르면 프로필이 나와요. 선물은 오늘 골드 ' + fmt(d.gift.left) + '까지 더 보낼 수 있어요.');
-  fill($('#frList'), !d ? (F.failed ? '' : skel(2, true)) : d.list.length ? d.list.map(friendRow).join('') : '<li class="none">아직 친구가 없어요. 위에 친구 아이디를 적어 요청을 보내 보세요.</li>');
+  $('#frSub').textContent = F.note || (!d ? (F.failed ? '' : tr('fr.loading')) : d.demo ? tr('fr.demo') : tr('fr.sub', { n: fmt(d.gift.left) }));
+  fill($('#frList'), !d ? (F.failed ? '' : skel(2, true)) : d.list.length ? d.list.map(friendRow).join('') : '<li class="none">' + tr('fr.none') + '</li>');
 }
 async function loadFriends() {
   try { F.data = await conn.friends(); F.failed = false; } catch (e) { F.failed = true; $('#frErr').textContent = errText(e); }
@@ -702,19 +701,19 @@ async function friendDo(fn, note, errAt) {
 // 방 만들기 (2026-12-16 사용자: "방 만들 때 비공개 방, 공개 방 구분해서"): 고른 종류는 다음에 열 때도 그대로
 const RM = { kind: 'open' };
 const ROOM_SUB = {
-  open: '누구나 들어올 수 있어요. 게임 시작을 누른 사람도 이 방에 먼저 와요. 처음엔 혼자고, 사람이 하나둘 들어와요.',
-  private: '방 코드를 아는 사람만 들어와요. 게임 시작으로는 아무도 오지 않고, 친구가 들어와야 판이 시작돼요. 비공개 방에서는 자수정을 받지 않아요.',
+  open: 'room.sub_open',
+  private: 'room.sub_private',
 };
 function renderRoom() {
   for (const b of $('#roomKind').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === RM.kind));
   $('#roomSub').textContent = ROOM_SUB[RM.kind];
-  $('#roomGo').textContent = RM.kind === 'open' ? '공개 방 만들기' : '비공개 방 만들기';
+  $('#roomGo').textContent = RM.kind === 'open' ? tr('room.make_open') : tr('room.make_private');
 }
 function openRoom() { renderRoom(); openSheet('shRoom'); }
 const joinFriend = (name, errAt) => friendDo(async () => { const r = await conn.peek({ friend: name }); closeSheet(true); enter({ friend: name, league: r.league }); }, '', errAt);
 function friendAct(act, name) {
   Snd.tap();
-  if (act === 'accept') return friendDo(() => conn.friendAccept(name), nameOf(name) + ' 님과 친구가 됐어요.');
+  if (act === 'accept') return friendDo(() => conn.friendAccept(name), tr('fr.now_friends', { name: nameOf(name) }));
   if (act === 'remove') return friendDo(() => conn.friendRemove(name));
   if (act === 'profile') return openProfile(name);
   if (act === 'join') return joinFriend(name);
@@ -722,12 +721,12 @@ function friendAct(act, name) {
 function friendAdd() {
   const inp = $('#frId'), u = inp.value.trim().toLowerCase();
   if (!u) return;
-  if (online() && !/^[a-z0-9_]{3,16}$/.test(u)) { $('#frErr').textContent = ERR.bad_username; return; }
-  friendDo(async () => { await conn.friendAdd(u); inp.value = ''; }, '아이디 ' + u + '에게 친구 요청을 보냈어요.');
+  if (online() && !/^[a-z0-9_]{3,16}$/.test(u)) { $('#frErr').textContent = tr(ERR.bad_username); return; }
+  friendDo(async () => { await conn.friendAdd(u); inp.value = ''; }, tr('fr.sent', { id: u }));
 }
 function joinByCode() {
   const code = normCode($('#frCode').value);
-  if (!code) { $('#frErr').textContent = '방 코드는 6자리예요. 다시 확인해 주세요.'; return; }
+  if (!code) { $('#frErr').textContent = tr('fr.code_len'); return; }
   friendDo(async () => { const r = await conn.peek({ code }); $('#frCode').value = ''; closeSheet(true); enter({ code, league: r.league }); });
 }
 
@@ -738,28 +737,27 @@ function renderProfile(err) {
   const st = f.stats || {};
   $('#fpAv').innerHTML = avatar(f.skin);
   $('#fpName').textContent = f.name;
-  $('#fpTier').innerHTML = '최고 리그' + tier(f.league) + (f.room ? ' · 방에서 기다리고 있어요' : '');
-  $('#fpStats').innerHTML = [['아이디', f.id || f.name], ['지금까지', st.hands ? fmt(st.hands) + '판 · ' + fmt(st.wins || 0) + '번 땄어요' : '아직 첫 판 전이에요'], ['가장 큰 팟', st.big ? fmt(st.big) + ' 칩' : '없어요'], ['최고 족보', st.bestName || '없어요']]
-    .map(([k, v]) => '<li><span>' + k + '</span><span>' + esc(v) + '</span></li>').join('');
+  $('#fpTier').innerHTML = tr('fr.best_league') + tier(f.league) + (f.room ? ' · ' + tr('fr.st_room') : '');
+  $('#fpStats').innerHTML = statRows(st, f.id || f.name);
   $('#fpErr').textContent = err || '';
   show($('#fpJoin'), !!f.room);
-  $('#fpCut').textContent = F.cut ? '한 번 더 누르면 친구를 끊어요' : '친구 끊기';
+  $('#fpCut').textContent = F.cut ? tr('fr.cut_again') : tr('fr.cut');
 }
 function openProfile(name) { F.to = name; F.cut = false; F.busy = false; renderProfile(); openSheet('shFriend'); }
 async function profileCut() {
   if (!F.cut) { F.cut = true; return renderProfile(); }
   const id = F.to, name = nameOf(id);
-  try { await conn.friendRemove(id); openFriends(name + ' 님과 친구를 끊었어요.'); } catch (e) { F.cut = false; renderProfile(errText(e)); }
+  try { await conn.friendRemove(id); openFriends(tr('fr.cut_done', { name })); } catch (e) { F.cut = false; renderProfile(errText(e)); }
 }
 
 function renderGift(err) {
   const d = F.data, left = d ? d.gift.left : GIFT.send;
-  $('#giftSay').textContent = nameOf(F.to) + ' 님에게 선물';
-  $('#giftSub').textContent = d && d.demo ? '연습 모드에서는 보내는 흉내만 내요. 골드는 줄지 않아요.' : '오늘 더 보낼 수 있는 골드 ' + fmt(left) + ' · 내 골드 ' + fmtFull(conn.me.gold) + ' · 받는 사람도 하루에 ' + fmt(GIFT.recv) + '까지만 받아요.';
+  $('#giftSay').textContent = tr('gift.to', { name: nameOf(F.to) });
+  $('#giftSub').textContent = d && d.demo ? tr('gift.demo') : tr('gift.sub', { left: fmt(left), gold: fmtFull(conn.me.gold), recv: fmt(GIFT.recv) });
   $('#giftErr').textContent = err || '';
   $('#giftAmt').innerHTML = GIFT.options.map((v) => '<button data-v="' + v + '" aria-pressed="' + (v === F.amt) + '"' + (v > left ? ' disabled' : '') + '>' + fmt(v) + '</button>').join('');
   const go = $('#giftGo');
-  go.textContent = left < GIFT.options[0] ? '오늘은 다 보냈어요' : '골드 ' + fmt(F.amt) + ' 보내기';
+  go.textContent = left < GIFT.options[0] ? tr('gift.done_today') : tr('gift.send_n', { n: fmt(F.amt) });
   go.disabled = F.busy || F.amt > left;
 }
 function openGift() {
@@ -778,14 +776,14 @@ async function giftGo() {
     Snd.win(); Snd.buzz([15, 30, 15]);
     F.busy = false;
     renderHome();
-    openFriends(nameOf(F.to) + ' 님에게 골드 ' + fmt(F.amt) + '을 보냈어요. 오늘 ' + fmt(r.left) + ' 더 보낼 수 있어요.');
+    openFriends(tr('gift.sent', { name: nameOf(F.to), n: fmt(F.amt), left: fmt(r.left) }));
   } catch (e) { F.busy = false; Snd.nope(); renderGift(errText(e)); }
 }
 
 async function copyCode() {
   if (!T.code) return;
   Snd.tap();
-  try { await navigator.clipboard.writeText(T.code); if (!K.on && !X.on) TB.say('방 코드 ' + T.code + '를 복사했어요'); } catch (e) { if (!K.on && !X.on) TB.say('방 코드는 ' + T.code + '예요'); }
+  try { await navigator.clipboard.writeText(T.code); if (!K.on && !X.on) TB.say(tr('room.copied', { code: T.code })); } catch (e) { if (!K.on && !X.on) TB.say(tr('room.code_is', { code: T.code })); }
 }
 
 /* ───────── 기록 (내가 한 경기) ───────── */
@@ -793,14 +791,18 @@ async function copyCode() {
 // 이 기기에 남겨 둔 기록을 먼저 보여 주고, 서버에서 새로 받으면 달라진 경우에만 다시 그린다.
 // 남겨 둔 기록이 없으면 회색 줄로 자리를 잡아 둔다. 테이블에서 일어나면 새 경기가 생기니 미리 받아 둔다.
 const H = { list: null, err: null, dirty: false, busy: false };
-const when = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+// 지금까지의 전적 줄: 아이디(친구 프로필에서만) · 친 판 · 이긴 판 · 가장 큰 팟 · 최고 족보
+const statRows = (st, id) => (id ? [[tr('set.id'), id]] : []).concat([[tr('stat.hands'), st.hands ? tr('stat.n_hands', { n: fmt(st.hands) }) : tr('stat.none')], [tr('stat.wins'), st.hands ? tr('stat.n_hands', { n: fmt(st.wins || 0) }) : tr('stat.none')],
+  [tr('stat.big'), st.big ? tr('stat.chips', { n: fmt(st.big) }) : tr('stat.none')], [tr('stat.best'), st.bestName ? handT(st.bestName) : tr('stat.none')]])
+  .map(([k, v]) => '<li><span>' + k + '</span><span>' + esc(v) + '</span></li>').join('');
 const oldGem = (i) => !LEAGUES[i || 0]; // 예전 자수정 리그(8~10)의 기록: 결과가 자수정이다
-const histRow = (g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + when(g.at) + '</b><small>' + (oldGem(g.league) ? '자수정 리그' : LEAGUES[g.league || 0].name) + (g.friends ? ' · 친구 방' : '') + ' · ' + fmt(g.hands) + '판' + (g.best ? ' · ' + esc(g.best) : '') + '</small></span>'
-  + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (oldGem(g.league) ? '자수정 ' : '') + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>';
+const histRow = (g) => '<li>' + swatch(g.league) + '<span class="fn"><b>' + dateShort(g.at) + '</b><small>' + esc(tr('hist.row', { league: oldGem(g.league) ? tr('hist.old_gem') : lgName(g.league), friends: !!g.friends, hands: g.hands, best: g.best ? handT(g.best) : '' })) + '</small></span>'
+  + '<b class="res' + (g.net < 0 ? ' down' : '') + '">' + (oldGem(g.league) ? tr('home.gems') + ' ' : '') + (g.net > 0 ? '+' : g.net < 0 ? '−' : '') + fmt(Math.abs(g.net)) + '</b></li>';
 const histOpen = () => !!sheet && sheet.id === 'shHist';
 function renderHist() {
   const st = conn.me.stats;
-  $('#histSub').textContent = H.err ? errText(H.err) : st.hands ? '지금까지 ' + fmt(st.hands) + '판 · 딴 판 ' + fmt(st.wins) + '번 · 가장 큰 팟 ' + (st.big ? fmt(st.big) + ' 칩' : '없음') + ' · 최고 족보 ' + (st.bestName || '없음') : '아직 기록이 없어요. 첫 경기를 마치고 자리에서 일어나면 여기에 남아요.';
+  $('#histSub').textContent = H.err ? errText(H.err) : st.hands ? '' : tr('hist.none');
+  fill($('#histStats'), st.hands ? statRows(st) : '');
   // 목록을 아직 모르면: 한 판이라도 했으면 회색 줄, 아니면 빈 목록
   fill($('#histList'), H.list ? H.list.map(histRow).join('') : st.hands && !H.err ? skel(3) : '');
 }
@@ -825,10 +827,10 @@ function prefetchHist() { if (online() && conn.me.stats.hands) loadHist(); }
 
 /* ───────── 설정: 닉네임 · 아이디 · 복구 코드 · 개발자 도구 ───────── */
 
-function openSettings() { codeArmed = false; $('#btnCode').textContent = '새로 만들기'; openSheet('shSet'); }
+function openSettings() { codeArmed = false; $('#btnCode').textContent = tr('code.new'); openSheet('shSet'); }
 function openName() {
   $('#nameIn').value = ''; $('#nameErr').textContent = '';
-  $('#nameSub').textContent = '지금 아이디는 ' + conn.me.id + '예요. 로그인하고 친구를 찾을 때 써요. 영문 소문자·숫자·밑줄 3~16자로, 아직 아무도 쓰지 않는 아이디만 돼요. 7일에 한 번 바꿀 수 있어요.';
+  $('#nameSub').textContent = tr('idn.sub', { id: conn.me.id });
   openSheet('shName');
   $('#nameIn').focus();
 }
@@ -845,22 +847,22 @@ async function delGo() {
   if (delBusy) return;
   Snd.unlock();
   err.textContent = '';
-  if (!pw) { err.textContent = '비밀번호를 입력해 주세요'; Snd.nope(); $('#delIn').focus(); return; }
-  delBusy = true; go.disabled = true; go.textContent = '확인하고 있어요';
+  if (!pw) { err.textContent = tr('del.need_pw'); Snd.nope(); $('#delIn').focus(); return; }
+  delBusy = true; go.disabled = true; go.textContent = tr('st.checking');
   try {
     await conn.deleteAccount(pw);
     $('#delIn').value = '';
     closeSheet(true); TU.asked = false; $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false;
-    showAuth('계정을 삭제했어요. 그동안 함께해 줘서 고마워요.');
+    showAuth(tr('del.done'));
   } catch (e) { err.textContent = errText(e); Snd.nope(); $('#delIn').select(); }
-  delBusy = false; go.disabled = false; go.textContent = '계정 삭제하기';
+  delBusy = false; go.disabled = false; go.textContent = tr('del.go');
 }
 let nameBusy = false;
 async function nameGo() {
   const u = $('#nameIn').value.trim().toLowerCase(), err = $('#nameErr');
   if (nameBusy) return;
   err.textContent = '';
-  if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = ERR.bad_username; return; }
+  if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = tr(ERR.bad_username); return; }
   nameBusy = true;
   try { await conn.rename(u); Snd.tap(); renderHome(); openSettings(); } catch (e) { err.textContent = errText(e); Snd.nope(); }
   nameBusy = false;
@@ -869,7 +871,7 @@ async function nameGo() {
 function openNick() {
   const n = conn.me.name;
   $('#nickIn').value = ''; $('#nickErr').textContent = '';
-  $('#nickSub').textContent = '지금 닉네임은 ' + pp(n, '이에요', '예요') + '. 테이블과 랭킹에 보이는 이름이에요. 한글·영문·숫자 2~8자로, 다른 사람이 쓰지 않는 이름만 돼요.' + (online() ? ' 7일에 한 번 바꿀 수 있어요.' : ' 연습 모드에서는 이 기기에만 저장돼요.');
+  $('#nickSub').textContent = tr('nick.sub', { name: n, online: online() });
   openSheet('shNick');
   $('#nickIn').focus();
 }
@@ -878,7 +880,7 @@ async function nickGo() {
   const n = normNick($('#nickIn').value), err = $('#nickErr');
   if (nickBusy) return;
   err.textContent = '';
-  if (!n) { err.textContent = ERR.bad_nick; return; }
+  if (!n) { err.textContent = tr(ERR.bad_nick); return; }
   nickBusy = true;
   try { await conn.nickname(n); Snd.tap(); renderHome(); openSettings(); } catch (e) { err.textContent = errText(e); Snd.nope(); }
   nickBusy = false;
@@ -887,29 +889,29 @@ async function nickGo() {
 let codeArmed = false;
 function openCode(code, note) {
   $('#codeVal').textContent = code;
-  $('#codeSub').textContent = note || '비밀번호를 잊었을 때 이 코드로 새 비밀번호를 정해요. 다시 보여 드리지 않으니 캡처하거나 적어 두세요.';
+  $('#codeSub').textContent = note || tr('code.sub');
   $('#codeErr').textContent = '';
-  $('#codeCopy').textContent = '복사하기';
+  $('#codeCopy').textContent = tr('act.copy');
   openSheet('shCode');
 }
 async function codeNew() {
-  if (!codeArmed && conn.me.recovery) { codeArmed = true; $('#btnCode').textContent = '한 번 더 누르면 바뀌어요'; Snd.tap(); return; } // 전 코드를 못 쓰게 되니 한 번 더 묻는다
-  codeArmed = false; $('#btnCode').textContent = '새로 만들기';
-  try { const c = await conn.recoveryNew(); renderHome(); openCode(c, '새 복구 코드예요. 전에 받은 코드는 이제 못 써요. 캡처하거나 적어 두세요.'); } catch (e) { Snd.nope(); $('#codeNow').textContent = errText(e); }
+  if (!codeArmed && conn.me.recovery) { codeArmed = true; $('#btnCode').textContent = tr('code.again'); Snd.tap(); return; } // 전 코드를 못 쓰게 되니 한 번 더 묻는다
+  codeArmed = false; $('#btnCode').textContent = tr('code.new');
+  try { const c = await conn.recoveryNew(); renderHome(); openCode(c, tr('code.fresh')); } catch (e) { Snd.nope(); $('#codeNow').textContent = errText(e); }
 }
 async function copyRecovery() {
-  try { await navigator.clipboard.writeText($('#codeVal').textContent); $('#codeCopy').textContent = '복사했어요'; Snd.tap(); } catch (e) { $('#codeErr').textContent = '복사하지 못했어요. 코드를 길게 눌러 골라 주세요.'; }
+  try { await navigator.clipboard.writeText($('#codeVal').textContent); $('#codeCopy').textContent = tr('act.copied'); Snd.tap(); } catch (e) { $('#codeErr').textContent = tr('code.copy_fail'); }
 }
 
 // cur: 바꿀 돈 (gold 골드 · gem 자수정)
 const AD = { who: null, mode: 'add', cur: 'gold', busy: false };
 function renderAdmin(err) {
   const w = AD.who;
-  $('#admWho').textContent = w ? (w.nick && w.nick !== w.name ? w.nick + '(' + w.name + ')' : w.name) + ' 님 · 골드 ' + fmtFull(w.gold) + ' · 자수정 ' + fmtFull(w.gems || 0) + ' · ' + LEAGUES[w.league || 0].name + ' · ' + fmt((w.stats && w.stats.hands) || 0) + '판' : '아이디를 적고 찾기를 눌러 주세요.';
+  $('#admWho').textContent = w ? tr('adm.who', { name: w.nick && w.nick !== w.name ? w.nick + '(' + w.name + ')' : w.name, gold: fmtFull(w.gold), gems: fmtFull(w.gems || 0), league: lgName(w.league), hands: (w.stats && w.stats.hands) || 0 }) : tr('adm.hint');
   for (const b of $('#admMode').children) b.setAttribute('aria-pressed', String(b.dataset.v === AD.mode));
   for (const b of $('#admCur').children) b.setAttribute('aria-pressed', String(b.dataset.v === AD.cur));
-  $('#admSay').textContent = AD.cur === 'gem' ? '자수정 조절' : '골드 조절';
-  $('#admAmt').placeholder = AD.cur === 'gem' ? '자수정 수량' : '골드 수량';
+  $('#admSay').textContent = AD.cur === 'gem' ? tr('adm.gems') : tr('adm.gold');
+  $('#admAmtL').textContent = AD.cur === 'gem' ? tr('adm.amt_gems') : tr('adm.amt_gold');
   $('#admErr').textContent = err || '';
 }
 function openAdmin() { AD.who = null; AD.mode = 'add'; AD.cur = 'gold'; AD.busy = false; $('#admId').value = ''; $('#admAmt').value = ''; renderAdmin(); openSheet('shAdmin'); }
@@ -923,8 +925,8 @@ async function adminFind() {
 async function adminApply() {
   const amount = Number($('#admAmt').value.replace(/[^0-9]/g, ''));
   if (AD.busy) return;
-  if (!AD.who) return renderAdmin('먼저 플레이어를 찾아 주세요');
-  if (!Number.isFinite(amount) || (AD.mode !== 'set' && amount <= 0)) return renderAdmin(ERR.bad_amount);
+  if (!AD.who) return renderAdmin(tr('adm.find_first'));
+  if (!Number.isFinite(amount) || (AD.mode !== 'set' && amount <= 0)) return renderAdmin(tr(ERR.bad_amount));
   AD.busy = true;
   try {
     const r = await conn.adminGold(AD.who.name, AD.mode, amount, AD.cur);
@@ -965,7 +967,7 @@ function askTut() {
 async function tutSkip() {
   closeSheet();
   try { await conn.tutorial(false); } catch (e) { /* 다음에 다시 묻는다 */ TU.asked = false; }
-  renderHome('설정의 「홀덤 배우기」에서 언제든 연습할 수 있어요');
+  renderHome(tr('tut.skip_note'));
 }
 async function tutStart() {
   closeSheet(true);
@@ -994,7 +996,7 @@ async function tutStart() {
   el.table.classList.remove('tut'); el.table.dataset.tut = '';
   closeSheet(true);
   S.busy = true;
-  await toHome(end !== 'done' ? '설정의 「홀덤 배우기」에서 언제든 처음부터 다시 할 수 있어요' : TU.got ? '자수정 ' + TU.got + '개를 받았어요. 게임 시작을 눌러 볼까요?' : '게임 시작을 눌러 진짜 테이블에 앉아 봐요');
+  await toHome(end !== 'done' ? tr('tut.again_note') : TU.got ? tr('tut.got', { n: TU.got }) : tr('tut.go_real'));
 }
 
 // target: 없으면 내 리그의 아무나 만나는 테이블, { create } 친구 방 만들기, { code } 코드로 들어가기, { friend } 친구가 있는 방으로.
@@ -1010,7 +1012,7 @@ async function trialEnter() {
   TB.reset(); TB.setLeague(lg); T.me = 0;
   await bloom(true, () => TB.layout()); // 테이블이 보이자마자 자리를 잡는다
   S.screen = 'table';
-  TB.say('브론즈 리그에서 한 판 해 봐요');
+  TB.say(tr('trial.say'));
   try {
     const r = await conn.match(L.maxBuy, { league: lg });
     if (r.view) TB.push([{ t: 'sync', view: r.view }]);
@@ -1024,7 +1026,7 @@ async function trialDone(now) {
   S.trialEnd = true;
   if (K.on) kDone(null);
   try { await conn.leave(); } catch (e) { /* 연습 테이블은 이 기기 안에만 있다 */ }
-  if (!now) { TB.say('한 판 끝났어요. 가입하면 이어서 할 수 있어요'); await A.wait(1800); }
+  if (!now) { TB.say(tr('trial.done')); await A.wait(1800); }
   location.href = new URL('../#trial', location.href).href;
 }
 
@@ -1043,7 +1045,7 @@ function matchOn(title, stopText, done, bye) {
   const m = $('#match');
   if (M.anims.length) { M.seq++; for (const a of M.anims.splice(0)) a.cancel(); } // 테이블로 걷던 중이면 그만두고 매칭 화면을 그대로 쓴다
   if (!M.on) { M.t0 = Date.now(); M.stop = false; }
-  M.on = true; M.queued = false; M.done = done; M.bye = bye || '매칭을 취소했어요';
+  M.on = true; M.queued = false; M.done = done; M.bye = bye || tr('match.canceled');
   $('#mStop').textContent = stopText; $('#mStop').disabled = false;
   m.style.top = el.stage.offsetTop + 'px';
   el.table.classList.add('mmode');
@@ -1121,7 +1123,7 @@ function matchEnd() {
 function matchStop() {
   if (!M.on || M.stop) return;
   Snd.tap();
-  if (M.ask) { M.stop = true; $('#mStop').disabled = true; $('#mStop').textContent = '취소하고 있어요'; return; }
+  if (M.ask) { M.stop = true; $('#mStop').disabled = true; $('#mStop').textContent = tr('match.canceling'); return; }
   leave(M.bye);
 }
 
@@ -1132,10 +1134,10 @@ async function enter(target) {
   if (S.busy || S.screen !== 'home') return;
   const lg = target && target.league != null ? clamp(Number(target.league) || 0, 0, LEAGUES.length - 1) : S.league;
   const have = purse();
-  if (have < LEAGUES[lg].minBuy && backOf() > 0) { renderHome(ERR.pending); waitBack(1500); return; } // 앞 판의 칩이 돌아오면 앉을 수 있다
+  if (have < LEAGUES[lg].minBuy && backOf() > 0) { renderHome(tr(ERR.pending)); waitBack(1500); return; } // 앞 판의 칩이 돌아오면 앉을 수 있다
   if (have < LEAGUES[lg].minBuy) {
     shake($('#dot')); Snd.nope();
-    renderHome(conn.me.gold < LEAGUES[0].minBuy ? '골드가 모자라요. 아래에서 무료 골드를 받아 주세요' : LEAGUES[lg].name + ' 리그에 앉으려면 골드 ' + fmt(LEAGUES[lg].minBuy) + '이 필요해요');
+    renderHome(conn.me.gold < LEAGUES[0].minBuy ? tr('home.need_free') : tr('home.need_gold', { league: lgName(lg), n: fmt(LEAGUES[lg].minBuy) }));
     return;
   }
   S.busy = true; S.wantX = false; S.startGold = have; S.lg = lg; K.miss = 0;
@@ -1144,39 +1146,39 @@ async function enter(target) {
   TB.reset();
   TB.setLeague(lg);
   T.me = 0;
-  X.waitText = !target ? '자리를 찾고 있어요' : target.create ? (target.open ? '공개 방을 만들고 있어요' : '비공개 방을 만들고 있어요') : '방에 들어가고 있어요';
+  X.waitText = !target ? tr('x.finding') : target.create ? (target.open ? tr('room.making_open') : tr('room.making_private')) : tr('room.entering');
   // 테이블이 보이자마자(점이 아직 덮고 있을 때) 교환 화면으로 바꿔 둔다: 테이블이 잠깐 보였다 바뀌지 않게
   el.table.classList.add('xmode');
   let pick = null;
-  await bloom(true, () => { pick = openX(true, !target ? '' : target.create ? (target.open ? '공개 방에 가져갈 칩을 골라요' : '비공개 방에 가져갈 칩을 골라요') : target.code ? '방에 가져갈 칩을 골라요' : '친구 방에 가져갈 칩을 골라요', true); });
+  await bloom(true, () => { pick = openX(true, !target ? '' : target.create ? (target.open ? tr('x.ask_open') : tr('x.ask_private')) : target.code ? tr('x.ask_room') : tr('x.ask_friend'), true); });
   S.screen = 'table';
   const matching = !target; // 게임 시작: 칩을 고르면 자리가 잡힐 때까지 매칭 대기 화면
   let amount = await pick;
   for (;;) {
     if (amount == null) { if (S.screen === 'table' && !S.leaving) await toHome(); return; }
     X.wait = true; renderX();
-    if (matching) matchOn('매칭 대기 중이에요', '매칭 취소하기', '매칭됐어요', '매칭을 취소했어요'); else TB.say(X.waitText);
+    if (matching) matchOn(tr('match.waiting'), tr('match.cancel'), tr('match.found'), tr('match.canceled')); else TB.say(X.waitText);
     M.ask = M.on;
     try {
       const r = await conn.match(amount, { ...(target || {}), league: lg });
       M.ask = false;
       hideX();
-      if (M.stop) { leave('매칭을 취소했어요'); return; } // 기다리는 동안 취소를 눌렀다: 잡힌 자리(줄)에서 바로 일어난다
+      if (M.stop) { leave(tr('match.canceled')); return; } // 기다리는 동안 취소를 눌렀다: 잡힌 자리(줄)에서 바로 일어난다
       if (r.view) {
         TB.push([{ t: 'sync', view: r.view }]);
         // 판 도중에 앉았으면(이번 판에 패가 없다) 이번 판은 지켜보고 다음 판부터 한다
         const watch = r.view.hand && !r.view.hand.mine;
-        const said = target && target.create && r.code ? (target.open ? ['공개 방을 만들었어요. 사람이 하나둘 들어와요', '공개 방을 만들었어요'] : ['방 코드는 ' + r.code + '예요. 친구에게 알려 주세요', '방 코드 ' + r.code]) : watch ? ['이번 판은 지켜보고 다음 판부터 함께해요', '다음 판부터 함께해요'] : matching ? '매칭됐어요' : '자리에 앉았어요';
+        const said = target && target.create && r.code ? (target.open ? [tr('room.made_open_long'), tr('room.made_open')] : [tr('room.code_tell', { code: r.code }), tr('room.code_is', { code: r.code })]) : watch ? [tr('tbl.join_next_long'), tr('tbl.join_next')] : matching ? tr('match.found') : tr('tbl.seated');
         if (M.on) matchOff(said); else TB.say(said);
       } else if (M.on) M.queued = true; // 판 도중이고 빈자리가 없어 줄을 섰다: 판이 끝나 자리에 앉을 때까지 매칭 화면이 이어진다
-      else { matchOn('자리가 나길 기다리고 있어요', '그만 기다리기', '자리에 앉았어요', '기다리지 않고 돌아왔어요'); M.queued = true; } // 코드 · 친구로 들어간 방이 꽉 찼다
+      else { matchOn(tr('match.queue'), tr('match.stop'), tr('tbl.seated'), tr('match.gave_up')); M.queued = true; } // 코드 · 친구로 들어간 방이 꽉 찼다
       conn.ready();
       break;
     } catch (e) {
       M.ask = false;
       const stop = M.stop;
       matchEnd();
-      if (stop) { await toHome('매칭을 취소했어요'); return; }
+      if (stop) { await toHome(tr('match.canceled')); return; }
       if (['no_room', 'room_full', 'not_friend', 'demo_code', 'league_locked'].includes(e.code)) { await toHome(errText(e)); return; }
       amount = await rearmX(errSay(e));
     }
@@ -1202,13 +1204,13 @@ async function leave(msg) {
   const gone = conn.leave().catch(() => { /* 연결이 끊겨도 화면은 홈으로 돌아간다 */ }).finally(() => { done = true; });
   await engulf(from);
   TB.reset(); show($('#table'), false); matchEnd(); // 덮인 아래에서 테이블(매칭 화면이었으면 그것도)을 치운다
-  if (!done) A.wait(150).then(() => { if (!done && S.leaving) waiting(true, matching ? '매칭을 취소하고 있어요' : '자리에서 일어나는 중이에요'); });
+  if (!done) A.wait(150).then(() => { if (!done && S.leaving) waiting(true, matching ? tr('leave.canceling') : tr('leave.leaving')); });
   await Promise.race([gone, new Promise((r) => setTimeout(r, 10000))]);
   await waiting(false);
   S.wantX = false;
   const back = backOf(), d = purse() + back - S.startGold; // 아직 판에 걸려 돌아오는 칩도 내 것으로 센다
   // 홈을 덮인 아래에서 먼저 그려 두고 점으로 접는다 (테이블 화면인 채로 그려서 리그 색은 접힌 뒤에 바뀐다)
-  renderHome(msg || (back > 0 ? '이 판이 끝나면 칩 ' + fmt(back) + '이 골드로 돌아와요' : d > 0 ? fmt(d) + ' 칩을 땄어요. 한 판 더 할까요?' : d < 0 ? fmt(-d) + ' 칩을 잃었어요. 한 판 더 할까요?' : '본전이에요. 한 판 더 할까요?'));
+  renderHome(msg || (back > 0 ? tr('home.chips_back', { n: fmt(back) }) : d > 0 ? tr('home.up', { n: fmt(d) }) : d < 0 ? tr('home.down', { n: fmt(-d) }) : tr('home.even')));
   await bloom(false, null, true);
   S.screen = 'home'; S.leaving = false; S.busy = false;
   renderHome();
@@ -1223,7 +1225,7 @@ function waitBack(ms, tries = 0) {
   if (!conn.refresh) return;
   backTimer = setTimeout(() => conn.refresh().then(() => {
     const done = !(conn.me.pending > 0);
-    if (S.screen === 'home') renderHome(done && tries ? '칩이 골드로 돌아왔어요. 한 판 할까요?' : undefined);
+    if (S.screen === 'home') renderHome(done && tries ? tr('home.back_ok') : undefined);
     if (histOpen()) renderHist();
     prefetchHist();
     if (!done && tries < 30) waitBack(3000, tries + 1);
@@ -1237,13 +1239,13 @@ async function onEnd() {
   if (!s || S.leaving) return;
   if (s.stack > 0 && !S.wantX) return;
   if (s.stack <= 0 && purse() < xMin()) {
-    TB.say('칩과 골드가 다 떨어졌어요'); await A.wait(1200);
-    leave(conn.me.gold < LEAGUES[0].minBuy ? (conn.me.free > 0 ? '골드가 다 떨어졌어요. 무료 골드를 받아 주세요' : '골드가 다 떨어졌어요. 무료 골드는 내일 다시 받을 수 있어요') : '이 리그에 다시 앉기에는 골드가 모자라요');
+    TB.say(tr('home.all_gone')); await A.wait(1200);
+    leave(conn.me.gold < LEAGUES[0].minBuy ? (conn.me.free > 0 ? tr('home.broke_free') : tr('home.broke_tomorrow')) : tr('home.short_league'));
     return;
   }
   S.wantX = false;
   $('#btnX').setAttribute('aria-pressed', 'false');
-  X.waitText = '칩을 바꾸고 있어요';
+  X.waitText = tr('x.changing');
   let t = await openX(false);
   for (;;) {
     if (S.leaving) return;
@@ -1254,7 +1256,7 @@ async function onEnd() {
       break;
     } catch (e) { t = await rearmX(errSay(e)); }
   }
-  TB.say('다음 판을 기다려요');
+  TB.say(tr('tbl.wait_next'));
   if (conn.resync && TB.backlog() > 0) conn.resync().catch(() => {}); // 그동안 지나간 판은 건너뛴다
 }
 
@@ -1267,26 +1269,25 @@ function renderAuth(goText) {
   $('#auth').dataset.step = st;
   const path = AU.exists ? ['id', 'pw'] : ['id', 'nick', 'pw'];
   $('#authSteps').innerHTML = st === 'code' ? '' : path.map((x) => '<i' + (x === st ? ' class="on"' : '') + '></i>').join('');
-  $('#authSay').textContent = st === 'id' ? '아이디를 입력해 주세요' : st === 'nick' ? '닉네임을 정해 주세요' : st === 'code' ? '비밀번호 다시 정하기' : AU.exists ? '비밀번호를 입력해 주세요' : '비밀번호를 정해 주세요';
-  show($('#authId'), st === 'id'); show($('#authNick'), st === 'nick'); show($('#authCode'), st === 'code'); show(pw, st === 'pw' || st === 'code');
+  $('#authSay').textContent = st === 'id' ? tr('auth.ask_id') : st === 'nick' ? tr('auth.ask_nick') : st === 'code' ? tr('auth.ask_recover') : AU.exists ? tr('auth.ask_pw') : tr('auth.ask_pw_new');
+  show($('#fId'), st === 'id'); show($('#fNick'), st === 'nick'); show($('#fCode'), st === 'code'); show($('#fPw'), st === 'pw' || st === 'code');
+  $('#authPwL').textContent = st === 'code' ? tr('auth.l_pw_new') : tr('auth.l_pw');
   pw.autocomplete = AU.exists && st === 'pw' ? 'current-password' : 'new-password';
-  pw.placeholder = st === 'code' ? '새 비밀번호 6자 이상' : '6자 이상';
-  $('#authSub').textContent = st === 'id' ? (AU.trial ? '한 판 어땠어요? 가입하면 골드 1만으로 시작해요. 처음이면 쓰고 싶은 아이디를, 이미 있으면 내 아이디를 적어 주세요.' : '처음이면 쓰고 싶은 아이디를 적어 주세요. 로그인하고 친구를 찾을 때 써요. 이메일은 필요 없어요.')
-    : st === 'nick' ? '테이블과 랭킹에 보이는 이름이에요. 한글·영문·숫자 2~8자이고, 나중에 바꿀 수 있어요.'
-      : st === 'code' ? AU.id + ' 계정을 만들 때 받은 복구 코드와 새 비밀번호를 적어 주세요.'
-        : AU.exists ? '' : '6자 이상이면 돼요. 가입하면 비밀번호를 잊었을 때 쓸 복구 코드를 드려요.';
+  $('#authSub').textContent = st === 'id' ? (AU.trial ? tr('auth.sub_trial') : tr('auth.sub_id'))
+    : st === 'nick' ? tr('auth.sub_nick')
+      : st === 'code' ? tr('auth.sub_recover', { id: AU.id })
+        : AU.exists ? '' : tr('auth.sub_pw_new');
   show($('#authForgot'), st === 'pw' && AU.exists);
   show($('#authBack'), st !== 'intro');
   show($('#authTry'), st === 'intro');
-  go.textContent = goText || (st === 'intro' ? '시작하기' : st === 'pw' ? (AU.exists ? '들어가기' : '가입하고 시작하기') : st === 'code' ? '바꾸고 들어가기' : '다음');
+  show($('#authLang'), st === 'intro'); $('#authLang').textContent = LANG_LIST.find(([l]) => l !== lang())[1]; // 첫 화면에서만: 다른 언어의 이름을 제 글자로
+  go.textContent = goText || (st === 'intro' ? tr('auth.start') : st === 'pw' ? (AU.exists ? tr('auth.signin') : tr('auth.signup')) : st === 'code' ? tr('auth.reset_go') : tr('act.next'));
   go.disabled = AU.busy;
 }
 function showAuth(note) {
   show($('#home'), false); show($('#auth'), true);
   // 계정을 지우고 왔으면 첫 화면 설명 대신 알림 한 줄 (다음에 올 때는 원래 설명)
-  const lead = $('#authIntro .lead');
-  if (lead.dataset.base == null) lead.dataset.base = lead.innerHTML;
-  if (note) lead.textContent = note; else lead.innerHTML = lead.dataset.base;
+  $('#authIntro .lead').textContent = note || tr('auth.lead');
   // 「가입 없이 한 판 해 보기」를 마치고 왔으면 첫 화면을 건너뛰고 바로 아이디를 묻는다
   const trial = AU.trial || location.hash === '#trial';
   if (location.hash === '#trial') { AU.trial = true; history.replaceState(null, '', location.pathname + location.search); }
@@ -1305,13 +1306,13 @@ function authStep(st) {
 function authBack() { authStep(AU.step === 'id' ? 'intro' : AU.step === 'nick' ? 'id' : AU.step === 'pw' ? (AU.exists ? 'id' : 'nick') : 'pw'); }
 async function authGo() {
   if (AU.busy) return;
-  const err = $('#authErr'), net = '연결이 고르지 않아요. 잠시 뒤에 다시 눌러 주세요.', st = AU.step;
+  const err = $('#authErr'), net = tr('net.later'), st = AU.step;
   err.textContent = '';
   if (st === 'intro') return authStep('id');
   if (st === 'id') {
     const u = $('#authId').value.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = ERR.bad_username; return; }
-    AU.busy = true; renderAuth('확인하는 중');
+    if (!/^[a-z0-9_]{3,16}$/.test(u)) { err.textContent = tr(ERR.bad_username); return; }
+    AU.busy = true; renderAuth(tr('st.checking_s'));
     let next = '';
     try { AU.exists = await conn.check(u); AU.id = u; next = AU.exists ? 'pw' : 'nick'; } catch (e) { err.textContent = net; }
     AU.busy = false;
@@ -1321,14 +1322,14 @@ async function authGo() {
   }
   if (st === 'nick') {
     const n = normNick($('#authNick').value);
-    if (!n) { err.textContent = ERR.bad_nick; return; }
+    if (!n) { err.textContent = tr(ERR.bad_nick); return; }
     AU.nick = n;
     return authStep('pw');
   }
   const pw = $('#authPw').value, code = normRecovery($('#authCode').value);
-  if (pw.length < 6) { err.textContent = '비밀번호는 6자 이상이에요.'; return; }
-  if (st === 'code' && !code) { err.textContent = '복구 코드는 12자리예요. 다시 확인해 주세요.'; return; }
-  AU.busy = true; renderAuth(st === 'code' ? '바꾸는 중' : AU.exists ? '들어가는 중' : '만드는 중');
+  if (pw.length < 6) { err.textContent = tr('auth.e_pw_short'); return; }
+  if (st === 'code' && !code) { err.textContent = tr('auth.e_code_len'); return; }
+  AU.busy = true; renderAuth(st === 'code' ? tr('st.changing') : AU.exists ? tr('st.entering') : tr('st.making'));
   try {
     const got = st === 'code' ? await conn.recover(AU.id, code, pw) : AU.exists ? (await conn.login(AU.id, pw), '') : await conn.signup(AU.id, pw, AU.nick);
     $('#authPw').value = ''; $('#authCode').value = '';
@@ -1337,14 +1338,14 @@ async function authGo() {
     S.screen = 'home';
     T.skin = conn.me.skin; S.rank = conn.me.league;
     applySettings();
-    renderHome(st === 'code' ? '비밀번호를 바꿨어요' : AU.exists ? '' : '가입했어요. 시작 골드 ' + fmt(conn.me.gold) + '을 받았어요');
-    if (got) openCode(got, st === 'code' ? '쓴 복구 코드는 이제 못 써요. 새 코드를 캡처하거나 적어 두세요.' : ''); // 가입하면 받는 복구 코드는 이때 한 번만 보인다
+    renderHome(st === 'code' ? tr('auth.pw_changed') : AU.exists ? '' : tr('auth.joined', { n: fmt(conn.me.gold) }));
+    if (got) openCode(got, st === 'code' ? tr('code.used') : ''); // 가입하면 받는 복구 코드는 이때 한 번만 보인다
     else setTimeout(askTut, 500);
     return;
   } catch (e) {
     AU.busy = false;
     if (e.code === 'nick_taken' || e.code === 'bad_nick') { authStep('nick'); $('#authErr').textContent = errText(e); return; }
-    err.textContent = e.code === 'wrong' ? '비밀번호가 맞지 않아요. 다시 적어 주세요.' : e.code === 'taken' ? '방금 다른 사람이 쓴 아이디예요. 처음으로 돌아가 다른 아이디로 해 주세요.' : e.code === 'bad_code' ? '복구 코드가 맞지 않아요. 다시 확인해 주세요.' : net;
+    err.textContent = e.code === 'wrong' ? tr('auth.e_pw') : e.code === 'taken' ? tr('auth.e_id_taken') : e.code === 'bad_code' ? tr('auth.e_code') : net;
   }
   renderAuth();
 }
@@ -1358,6 +1359,16 @@ function bind() {
   open('#tabShop', () => openShop());
   open('#tabFriends', () => openFriends());
   open('#tabSet', openSettings);
+  // 언어: 첫 화면의 글자 버튼(다른 언어로) · 설정의 두 버튼. 바꾸면 그 자리에서 다시 그린다 (새로 읽지 않는다)
+  const langSeg = () => { for (const b of $('#optLang').children) b.setAttribute('aria-pressed', String(b.dataset.v === lang())); };
+  $('#optLang').innerHTML = LANG_LIST.map(([l, name]) => '<button data-v="' + l + '" lang="' + l + '">' + name + '</button>').join(''); langSeg();
+  $('#optLang').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== lang()) { Snd.tap(); setLang(b.dataset.v); } });
+  tap('#authLang', () => { Snd.unlock(); Snd.tap(); setLang(lang() === 'ko' ? 'en' : 'ko'); });
+  onLang(() => {
+    langSeg(); buildGuide(); applySettings();
+    if (S.screen === 'auth') { $('#authErr').textContent = ''; renderAuth(); $('#authIntro .lead').textContent = tr('auth.lead'); }
+    else if (S.screen === 'home') { S.msg = ''; renderHome(''); }
+  });
   open('#tabHist', openHist);
   open('#hLeague', () => { renderLeagues(); openSheet('shLeague'); });
   open('#hRank', openRank);
@@ -1371,7 +1382,7 @@ function bind() {
   tap('#tutSkip', () => { Snd.tap(); tutSkip(); });
   tap('#scrim', () => closeSheet());
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => closeSheet());
-  tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome('골드 ' + fmt(RULES.freeGold) + '을 받았어요. 한 판 할까요?'); } catch (e) { renderHome(ERR[e.code] || '연결이 고르지 않아요. 한 번 더 눌러 주세요'); } });
+  tap('#btnFree', async () => { Snd.unlock(); try { await conn.free(); Snd.win(); renderHome(tr('home.free_got', { n: fmt(RULES.freeGold) })); } catch (e) { renderHome(errText(e)); } });
   for (const seg of document.querySelectorAll('.seg[data-set]')) seg.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1437,7 +1448,7 @@ function bind() {
     if (M.on) { matchStop(); return; } // 매칭 대기 중: 매칭 취소
     if (X.on && X.first) { if (X.res && !X.wait) { const r = X.res; X.res = null; r(null); } return; }
     const s = T.seats[T.me];
-    if (T.live && s && s.inHand && !s.folded) { $('#leaveSay').textContent = '지금 일어나면 이 판은 접게 돼요'; openSheet('shLeave'); } else leave();
+    if (T.live && s && s.inHand && !s.folded) { $('#leaveSay').textContent = tr('leave.ask'); openSheet('shLeave'); } else leave();
   });
   tap('#btnLeaveGo', () => leave());
   tap('#mStop', matchStop);
@@ -1487,14 +1498,14 @@ function bind() {
 // 처음 보이는 화면은 <head> 의 작은 스크립트가 정해 둔다 (data-boot: 로그인 화면, 또는 점만 있는 홈).
 // 여기서는 서버에 내 정보를 묻는 일을 화면을 만드는 일보다 먼저 시작하고, 준비되는 대로 홈을 보인다.
 
-const NOTE = '연결이 고르지 않아요. 다시 연결하고 있어요';
+const NOTE = 'net.reconnecting';
 function goHome(msg) { T.skin = conn.me.skin; S.rank = conn.me.league; applySettings(); renderHome(msg); }
 function reveal() { const d = document.documentElement; d.removeAttribute('data-boot'); d.removeAttribute('data-paint'); }
 // 서버에 내 정보를 묻는다. 연결 문제면 홈에 알리고 잠시 뒤에 다시 묻는다 (로그아웃으로 착각하지 않는다).
 async function connect() {
   for (let i = 0; ; i++) {
     try { return await conn.init(); } catch (e) { /* 연결 문제: 잠시 뒤에 다시 묻는다 */ }
-    if (S.screen === 'home') { if (S.warm) renderHome(NOTE); else $('#homeSay').textContent = NOTE; }
+    if (S.screen === 'home') { if (S.warm) renderHome(tr(NOTE)); else $('#homeSay').textContent = tr(NOTE); }
     await new Promise((r) => setTimeout(r, Math.min(8000, 1500 * (i + 1))));
   }
 }
@@ -1504,6 +1515,7 @@ export async function start(make, o) {
   S.practice = !!(o && o.practice);
   S.trial = !!(o && o.trial);
   const hot = window.claude && window.claude.hot;
+  initLang(); // 구워 둔 언어와 고른 언어가 다르면 화면을 보이기 전에 바꿔 입힌다
   const boot = async (snap) => {
     conn = make({ idle: TB.idle, flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
     // 온라인: 로그인 기록과 이 기기에 남겨 둔 내 정보를 바로 읽고, 서버에 묻기 시작한 뒤에 화면을 만든다
@@ -1513,10 +1525,10 @@ export async function start(make, o) {
     buildGuide();
     conn.on((ev) => TB.push(ev));
     T.ask = ask; T.send = (a) => conn.act(a); T.onEnd = onEnd; T.timed = true;
-    T.onKick = () => leave(M.on ? '자리가 나지 않았어요. 다시 시작해 볼까요?' : '자리를 오래 비워서 테이블에서 나왔어요'); // 매칭 중이면 줄을 섰다가 끝내 자리가 안 났다
+    T.onKick = () => leave(M.on ? tr('match.no_seat') : tr('tbl.idle_out')); // 매칭 중이면 줄을 섰다가 끝내 자리가 안 났다
     T.onSync = () => { if (M.on && M.queued) matchOff(M.done); }; // 줄을 섰다가 자리에 앉았다: 테이블을 보인다
     // 하루 첫 승리의 자수정 (연습 모드는 이미 더해 뒀다)
-    T.onBonus = (n) => { if (online()) { conn.me.gems = (conn.me.gems || 0) + n; conn.me.firstWin = false; } TB.toast('오늘 첫 승리 · 자수정 ' + n + '개를 받았어요'); Snd.chip(0.6); };
+    T.onBonus = (n) => { if (online()) { conn.me.gems = (conn.me.gems || 0) + n; conn.me.firstWin = false; } TB.toast(tr('tbl.first_win', { n })); Snd.chip(0.6); };
     // 판에서 칩을 따 받은 자수정 (서버가 저장할 때 더한다. 화면의 수만 맞춰 둔다 · 연습 모드는 이미 더해 뒀다)
     T.onGem = (n) => { if (online()) conn.me.gems = (conn.me.gems || 0) + n; };
     T.canThrow = () => K.on && !X.on; T.onThrow = kThrow; // 내 카드를 던져 접기 (table.js)
@@ -1527,7 +1539,7 @@ export async function start(make, o) {
       if (me.champ && !me.decks.includes(id)) me.decks = me.decks.concat(id);
       if (!me.champ && me.role !== 'admin') me.decks = me.decks.filter((d) => d !== 'crown');
       TB.setDeck(id);
-      if (got) { TB.say('랭킹 1등이 되어 왕관 세트를 받았어요'); Snd.win(true); }
+      if (got) { TB.say(tr('tbl.champ')); Snd.win(true); }
     };
     bind();
     if (window.__manualClock) A.useManual(); else A.start();
@@ -1546,14 +1558,14 @@ export async function start(make, o) {
     else if (pre.warm) { goHome(''); reveal(); } // 남겨 둔 내 정보로 홈을 바로 그린다
     else { // 처음 쓰는 기기: 점만 둔 채로 기다린다. 오래 걸리면 한 줄로 알린다
       document.documentElement.removeAttribute('data-paint');
-      setTimeout(() => { if (S.booting && S.screen === 'home' && !$('#homeSay').textContent) $('#homeSay').textContent = '내 정보를 불러오고 있어요'; }, 1500);
+      setTimeout(() => { if (S.booting && S.screen === 'home' && !$('#homeSay').textContent) $('#homeSay').textContent = tr('home.loading'); }, 1500);
     }
     const ok = await S.ready;
     S.booting = false; S.warm = false;
     if (!ok) { if (S.screen !== 'auth') showAuth(); }
     else if (S.screen === 'auth') { // 로그인 기록을 못 읽었는데 서버는 알고 있었다: 아직 아무것도 안 적었으면 홈으로
       if (!AU.busy && (AU.step === 'intro' || AU.step === 'id') && !$('#authId').value) { show($('#auth'), false); show($('#home'), true); S.screen = 'home'; goHome(''); }
-    } else if (S.screen === 'home') goHome(S.msg === NOTE ? '' : undefined);
+    } else if (S.screen === 'home') goHome(S.msg === tr(NOTE) ? '' : undefined);
     reveal();
     if (ok) setTimeout(() => { const c = conn.histCached(); if (!c || Date.now() - c.at > 60000) prefetchHist(); }, 1200);
     if (ok) setTimeout(askTut, 700);

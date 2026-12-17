@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="<!--LANG-->">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--HINTS-->
-<title>홀덤 한 판</title>
-<meta name="description" content="게임 머니로만 치는 6인 텍사스 홀덤이에요. 결제나 현금 환전은 없어요.">
+<title><!--TITLE--></title>
+<meta name="description" content="<!--DESC-->">
 <meta name="theme-color" content="#F6F6F3">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23111114'/%3E%3Ccircle cx='32' cy='32' r='25.5' fill='%23C99561'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%2300996A'/%3E%3Cpath transform='translate(16 15) scale(1.333)' fill='%23111114' d='M12 2.2C9.6 5.6 3.6 9 3.6 13.6c0 2.6 2 4.4 4.3 4.4 1.3 0 2.4-.5 3.2-1.4-.2 1.9-.9 3.5-2.2 4.9h6.2c-1.3-1.4-2-3-2.2-4.9.8.9 1.9 1.4 3.2 1.4 2.3 0 4.3-1.8 4.3-4.4C20.4 9 14.4 5.6 12 2.2z'/%3E%3C/svg%3E">
 <!--SITEHEAD-->
-<meta name="claude:search" content="게임 칩으로만 즐기는 노리밋 텍사스 홀덤 포커 카드게임이에요. 골드를 칩으로 바꿔 6인 테이블에 앉고, 내 칩을 직접 눌러 베팅하면 칩과 카드가 실제처럼 움직여요. 브론즈부터 챌린저까지 여덟 리그가 있고 리그마다 테이블이 달라요. 상점에서 골드로 캐릭터를, 자수정으로 카드 세트를 사요. 결제나 현금 환전은 없어요. Texas Hold'em poker, play money.">
+<meta name="claude:search" content="<!--SEARCH-->">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <style>
 :root{
@@ -106,13 +106,13 @@ button{font-family:inherit;touch-action:manipulation}
 .sw{display:inline-block;flex:none;width:14px;height:14px;border-radius:50%;margin:0 5px}
 .txt{min-height:44px;padding:0 16px;border:0;background:none;color:inherit;font:600 15px/20px var(--font);cursor:pointer;border-radius:999px;white-space:nowrap}
 .txt:disabled{opacity:.35;cursor:default}
-#btnFree{align-self:flex-start;margin:12px -12px 0;text-decoration:underline;text-underline-offset:4px}
+.free{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:16px}
 .dock{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
 .dock .side{flex:1;min-width:0;display:flex;gap:4px}.dock .side:first-child{justify-content:flex-end}
 /* 점은 지금 고른 리그의 작은 테이블이다: 펠트 색 원에 레일 색 테두리 */
 .dot{position:relative;width:64px;height:64px;border-radius:999px;border:0;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer;padding:0;margin:0 18px;flex:none;box-shadow:0 0 0 1.5px var(--rail-hi),0 0 0 5px var(--rail);transition:transform 140ms var(--out),background-color 180ms var(--out),box-shadow 180ms var(--out),color 180ms var(--out)}
 .dot svg{width:28px;height:28px;fill:currentColor}
-.tab{min-width:52px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);font:600 15px/20px var(--font);cursor:pointer;border-radius:12px}
+.tab{min-width:52px;min-height:44px;padding:0 8px;border:0;background:none;color:var(--ink);font:600 15px/20px var(--font);cursor:pointer;border-radius:12px}
 #bloom{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px;border-radius:50%;background:var(--accent);pointer-events:none;z-index:20;will-change:transform}
 /* 일어날 때 (2026-12-17): 누른 곳에서 펠트 색이 번져 화면을 덮고(덮는 동안은 눌러도 아래로 가지 않는다),
    서버를 기다리면 가운데에 고리와 한 문장이 나온다. 글자와 고리는 펠트 위의 색(--on-accent). */
@@ -127,7 +127,7 @@ button{font-family:inherit;touch-action:manipulation}
 /* 시작 화면: 내 정보가 준비될 때까지 홈에는 점만 둔다 (글과 목록은 숨긴다). 준비되면 180ms 동안 나타난다.
    이 기기에 남겨 둔 리그 색이 없으면 점도 무채색으로 두었다가, 준비되면 리그 색으로 바뀐다. */
 #home .h-top,#home .list,#home .dock .side{transition:opacity 180ms var(--out),visibility 0s}
-html[data-boot] #home .h-top,html[data-boot] #home .list,html[data-boot] #home #btnFree,html[data-boot] #home .dock .side{opacity:0;visibility:hidden}
+html[data-boot] #home .h-top,html[data-boot] #home .list,html[data-boot] #home #freeBox,html[data-boot] #home .dock .side{opacity:0;visibility:hidden}
 html[data-boot]:not([data-paint]) #home .dot{background:var(--line);color:transparent;box-shadow:none}
 html[data-boot="auth"] #home{display:none}
 html[data-boot="auth"] #auth[hidden]{display:flex!important}
@@ -136,17 +136,17 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
   <div class="h-top"><p class="ctx" id="homeCtx"></p><span class="plat"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span></div>
   <h1 class="sentence" id="homeSay"></h1>
   <ul class="list">
-    <li><span class="lk">골드</span><span class="lv" id="hGold"></span></li>
-    <li><span class="lk">자수정</span><span class="lv" id="hGems"></span></li>
-    <li><span class="lk">리그</span><button class="lv lbtn press" id="hLeague" aria-label="리그를 골라요"></button></li>
-    <li><span class="lk">내 캐릭터</span><button class="lv lbtn press" id="hSkin" aria-label="가진 캐릭터와 세트를 보고 바꿔요"></button></li>
-    <li><span class="lk">랭킹</span><button class="lv lbtn press" id="hRank" aria-label="골드 랭킹을 봐요"><small>보기</small></button></li>
+    <li><span class="lk" data-i18n="home.gold"></span><span class="lv" id="hGold"></span></li>
+    <li><span class="lk" data-i18n="home.gems"></span><span class="lv" id="hGems"></span></li>
+    <li><span class="lk" data-i18n="home.league"></span><button class="lv lbtn press" id="hLeague" data-i18n-aria-label="a11y.pick_league"></button></li>
+    <li><span class="lk" data-i18n="home.skin"></span><button class="lv lbtn press" id="hSkin" data-i18n-aria-label="a11y.open_mine"></button></li>
+    <li><span class="lk" data-i18n="home.rank"></span><button class="lv lbtn press" id="hRank" data-i18n-aria-label="a11y.open_rank"><small data-i18n="act.view"></small></button></li>
   </ul>
-  <button class="txt press" id="btnFree" hidden>무료 골드 받기</button>
+  <div class="free" id="freeBox" hidden><button class="pill press" id="btnFree"></button><p class="ctx" id="freeLeft"></p></div>
   <nav class="dock">
-    <span class="side"><button class="tab press" id="tabShop">상점</button><button class="tab press" id="tabFriends">친구</button></span>
-    <button class="dot press" id="dot" aria-label="테이블에 앉아 게임을 시작해요"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#s0"/></svg></button>
-    <span class="side"><button class="tab press" id="tabSet">설정</button><button class="tab press" id="tabHist">기록</button></span>
+    <span class="side"><button class="tab press" id="tabShop" data-i18n="dock.shop"></button><button class="tab press" id="tabFriends" data-i18n="dock.friends"></button></span>
+    <button class="dot press" id="dot" data-i18n-aria-label="a11y.play"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#s0"/></svg></button>
+    <span class="side"><button class="tab press" id="tabSet" data-i18n="dock.settings"></button><button class="tab press" id="tabHist" data-i18n="dock.history"></button></span>
   </nav>
 </main>
 
@@ -164,33 +164,41 @@ html[data-boot="auth"] #auth[hidden]{display:flex!important}
 #auth:not([data-step="intro"]) .intro{display:none}
 a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 #auth .under{align-self:flex-start;margin:4px -16px 0;text-decoration:underline;text-underline-offset:4px;font-weight:400;font-size:14px;color:var(--ink-sub)}
-#authCode:not([hidden])+#authPw{margin-top:14px}
+#fCode:not([hidden])+#fPw{margin-top:18px}
+/* 입력 칸: 이름은 칸 위에, 형식 안내와 오류는 칸 아래에 (칸 안의 흐린 글은 쓰기 시작하면 사라져서 쓰지 않는다) */
+.fld{display:flex;flex-direction:column;gap:2px}
+.fld label,.fl{font:600 13px/18px var(--font);color:var(--ink-sub)}
+.fl{display:block;margin-bottom:-6px}
+#authLang{position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;font-weight:400;color:var(--ink-sub)}
+.intro .lead{white-space:pre-line}
 #auth input{font:600 24px/30px var(--font);color:var(--ink);background:none;border:0;border-bottom:2px solid var(--ink);padding:8px 0;border-radius:0;outline:0;width:100%;box-sizing:border-box;-webkit-user-select:text;user-select:text}
-#auth input::placeholder,.frow input::placeholder{color:var(--ink-sub);font-weight:400}
-.err{font:400 13px/18px var(--font);color:var(--err);min-height:18px;margin:12px 0 0}
+
+.err{font:400 13px/18px var(--font);color:var(--err);min-height:18px;margin:8px 0 0}
+#authSub{margin-top:2px}
 .auth-bar{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 calc(16px + env(safe-area-inset-bottom))}
 .pill{min-width:168px;height:52px;padding:0 28px;border:0;border-radius:999px;background:var(--ink);color:var(--surface);font:600 17px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
 .pill:disabled{opacity:.35;cursor:default}
 .pill.neutral{margin-left:auto}
 </style>
 <section id="auth" class="rest" data-step="intro" hidden>
+  <button type="button" class="txt press" id="authLang" hidden></button>
   <div class="intro" id="authIntro">
     <span class="bdot" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#s0"/></svg></span>
-    <h1 class="sentence">홀덤 한 판</h1>
-    <p class="lead">게임 머니로만 치는 6인 텍사스 홀덤이에요.<br>결제나 현금 환전은 없어요.</p>
+    <h1 class="sentence" data-i18n="brand"></h1>
+    <p class="lead" data-i18n="auth.lead"></p>
     <div class="dstage" id="introStage" aria-hidden="true"><span></span><span></span></div>
   </div>
   <div class="steps" id="authSteps" aria-hidden="true"></div>
-  <h1 class="sentence" id="authSay">아이디를 입력해 주세요</h1>
+  <h1 class="sentence" id="authSay"></h1>
   <form id="authForm" autocomplete="on" novalidate>
-    <input id="authId" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="영문 소문자·숫자 3~16자" aria-label="아이디">
-    <input id="authNick" name="nickname" autocomplete="nickname" spellcheck="false" maxlength="8" placeholder="한글·영문·숫자 2~8자" aria-label="닉네임" hidden>
-    <input id="authCode" name="recovery" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="복구 코드 12자리" aria-label="복구 코드" hidden>
-    <input id="authPw" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="6자 이상" aria-label="비밀번호" hidden>
+    <div class="fld" id="fId"><label for="authId" data-i18n="set.id"></label><input id="authId" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" aria-describedby="authSub"></div>
+    <div class="fld" id="fNick" hidden><label for="authNick" data-i18n="set.nick"></label><input id="authNick" name="nickname" autocomplete="nickname" spellcheck="false" maxlength="8" aria-describedby="authSub"></div>
+    <div class="fld" id="fCode" hidden><label for="authCode" data-i18n="set.code"></label><input id="authCode" name="recovery" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-describedby="authSub"></div>
+    <div class="fld" id="fPw" hidden><label for="authPw" id="authPwL"></label><input id="authPw" name="password" type="password" autocomplete="current-password" maxlength="64" aria-describedby="authSub"></div>
     <p class="err" id="authErr" role="alert"></p>
     <p class="ctx" id="authSub"></p>
-    <button type="button" class="txt press under" id="authForgot" hidden>비밀번호를 잊었어요</button>
-    <div class="auth-bar"><button type="button" class="txt press" id="authBack" hidden>뒤로</button><a class="txt press" id="authTry" href="./practice/" hidden>가입 없이 한 판 해 보기</a><button class="pill neutral press" id="authGo">다음</button></div>
+    <button type="button" class="txt press under" id="authForgot" hidden data-i18n="auth.forgot"></button>
+    <div class="auth-bar"><button type="button" class="txt press" id="authBack" hidden data-i18n="act.back"></button><a class="txt press" id="authTry" href="./practice/" hidden data-i18n="auth.try"></a><button class="pill neutral press" id="authGo" data-i18n="act.next"></button></div>
   </form>
 </section>
 
@@ -533,10 +541,10 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .r-total{position:absolute;right:0;top:0;font:400 13px/18px var(--font);white-space:nowrap;color:var(--ink-sub)}
 .r-total b{font:700 17px/18px var(--font);font-variant-numeric:tabular-nums;margin-left:4px;color:var(--ink)}
 .cols{display:flex;gap:calc(3px*var(--k))}
-.col{position:relative;width:calc(42px*var(--k));height:calc(92px*var(--k));border:0;background:none;padding:0;color:inherit;cursor:pointer;border-radius:10px}
+.col{position:relative;width:max(44px,calc(42px*var(--k)));height:calc(92px*var(--k));border:0;background:none;padding:0;color:inherit;cursor:pointer;border-radius:10px}
 .col .ring{position:absolute;left:50%;bottom:calc(18px*var(--k));width:calc(36px*var(--k));height:calc(36px*var(--k));margin-left:calc(-18px*var(--k));border-radius:50%;border:1.5px dashed var(--ink-sub);opacity:.45;box-sizing:border-box}
 .col span{position:absolute;left:0;right:0;bottom:0;font:600 11px/14px var(--font);color:var(--ink-sub);text-align:center;font-variant-numeric:tabular-nums}
-.presets{display:flex;gap:8px;padding:8px 16px 0;height:38px;max-width:488px;width:100%;box-sizing:border-box;margin:0 auto}
+.presets{display:flex;gap:8px;padding:8px 16px 0;height:52px;max-width:488px;width:100%;box-sizing:border-box;margin:0 auto}
 .presets button{flex:1;border-radius:999px;border:1.5px solid var(--line);background:none;color:inherit;font:600 14px/1 var(--font);cursor:pointer;padding:0}
 .presets.off button{visibility:hidden}
 .bar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 12px calc(12px + env(safe-area-inset-bottom));max-width:496px;width:100%;box-sizing:border-box;margin:0 auto}
@@ -552,17 +560,17 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rkb .chip{position:relative;left:0;top:0;display:block;margin:6px auto 12px;transform:scale(1.25)}
 .rkb span{position:absolute;left:0;right:0;bottom:0;font:600 13px/18px var(--font);font-variant-numeric:tabular-nums}
 .x-pre{display:flex;gap:8px}
-.x-pre button{flex:1;height:40px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
+.x-pre button{flex:1;height:44px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer;padding:0}
 .x-fine{font:400 13px/18px var(--font);color:var(--ink-sub);margin:0}
 </style>
 <section id="table" hidden>
   <header class="t-head">
-    <button class="ibtn press" id="btnLeave" aria-label="테이블에서 일어나요"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="ibtn press" id="btnLeave" data-i18n-aria-label="a11y.leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <button class="t-meta" id="tMeta" disabled></button>
     <span class="t-tools">
-      <button class="ibtn press" id="btnGuide" aria-label="족보를 봐요"><svg viewBox="0 0 24 24"><rect x="5" y="3.500" width="14" height="17" rx="2.500"/><path d="M9 8.500h6M9 12h6M9 15.500h3.500"/></svg></button>
-      <button class="ibtn press" id="btnX" aria-label="이 판이 끝나면 칩을 더 바꿔요" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="10" cy="11" rx="6.500" ry="2.600"/><path d="M3.500 11v7.500c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600V11M3.500 14.800c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600M19.500 2.500v6M16.500 5.500h6"/></svg></button>
-      <button class="ibtn press" id="btnSnd" aria-label="소리를 꺼요"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.200 4.200 0 010 6M18 6.500a7.800 7.800 0 010 11"/></svg></button>
+      <button class="ibtn press" id="btnGuide" data-i18n-aria-label="a11y.guide"><svg viewBox="0 0 24 24"><rect x="5" y="3.500" width="14" height="17" rx="2.500"/><path d="M9 8.500h6M9 12h6M9 15.500h3.500"/></svg></button>
+      <button class="ibtn press" id="btnX" data-i18n-aria-label="a11y.addchips" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="10" cy="11" rx="6.500" ry="2.600"/><path d="M3.500 11v7.500c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600V11M3.500 14.800c0 1.400 2.900 2.600 6.500 2.600s6.500-1.200 6.500-2.600M19.500 2.500v6M16.500 5.500h6"/></svg></button>
+      <button class="ibtn press" id="btnSnd" data-i18n-aria-label="a11y.snd_off"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="wave" d="M15.500 9a4.200 4.200 0 010 6M18 6.500a7.800 7.800 0 010 11"/></svg></button>
     </span>
   </header>
   <h2 class="t-say" id="say" aria-live="polite"></h2>
@@ -570,14 +578,14 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     <div class="felt" id="felt"><svg class="studs" id="studs" aria-hidden="true"><rect/></svg><div class="mark" id="feltMark"></div></div>
     <div class="spot" id="aDeck"></div>
     <div class="slots" id="slots"><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="potl" id="potL" hidden>팟<b class="num">0</b></div>
+    <div class="potl" id="potL" hidden></div>
     <div class="spot" id="aPot"></div>
   </div>
   <div id="xpanel" hidden>
-    <div class="x-row"><span id="xCur">남는 골드</span><b id="xGold">0</b></div>
+    <div class="x-row"><span id="xCur" data-i18n="x.gold_left"></span><b id="xGold">0</b></div>
     <div class="rack" id="rack"></div>
-    <div class="x-pre" id="xPre"><button class="press"></button><button class="press"></button><button class="press"></button><button class="press" data-a="0">비우기</button></div>
-    <p class="x-fine" id="xFine">칩을 누르면 아래 내 자리에 쌓이고, 쌓인 칩을 누르면 골드로 돌아가요. 골드 1이 칩 1이에요.<br>빈자리는 AI 플레이어가 채울 수 있어요.</p>
+    <div class="x-pre" id="xPre"><button class="press"></button><button class="press"></button><button class="press"></button><button class="press" data-a="0" data-i18n="x.clear"></button></div>
+    <p class="x-fine" id="xFine"></p>
   </div>
   <div id="match" hidden>
     <div class="m-mid">
@@ -586,24 +594,24 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
         <svg class="m-suit" viewBox="0 0 24 24"><use href="#s0"/></svg>
         <b class="m-time" id="mTime">0:00</b>
       </div>
-      <p class="m-sub" id="mSub">자리가 나면 바로 앉아요</p>
+      <p class="m-sub" id="mSub" data-i18n="match.sub"></p>
     </div>
-    <button class="txt press m-stop" id="mStop">매칭 취소하기</button>
+    <button class="txt press m-stop" id="mStop" data-i18n="match.cancel"></button>
   </div>
   <div id="panel">
     <div id="rail">
       <div class="r-cards"><span class="hint" id="hint"></span><div class="a" id="aHCards"></div></div>
-      <div class="r-chips"><span class="r-total" id="myTotal">내 칩<b class="num">0</b></span><div class="cols" id="cols"></div></div>
+      <div class="r-chips"><span class="r-total" id="myTotal"><span data-i18n="k.my_chips"></span><b class="num">0</b></span><div class="cols" id="cols"></div></div>
     </div>
-    <div class="presets off" id="presets"><button class="press" data-p="min">최소</button><button class="press" data-p="half">½ 팟</button><button class="press" data-p="pot">팟</button><button class="press" data-p="all">올인</button></div>
-    <footer class="bar off" id="bar"><button class="txt press" id="aLeft">폴드</button><button class="pill press" id="aMain">체크</button><button class="txt press" id="aRight">레이즈</button></footer>
+    <div class="presets off" id="presets"><button class="press" data-p="min" data-i18n="k.pre_min"></button><button class="press" data-p="half" data-i18n="k.pre_half"></button><button class="press" data-p="pot" data-i18n="k.pre_pot"></button><button class="press" data-p="all" data-i18n="act.allin"></button></div>
+    <footer class="bar off" id="bar"><button class="txt press" id="aLeft" data-i18n="act.fold"></button><button class="pill press" id="aMain" data-i18n="act.check"></button><button class="txt press" id="aRight" data-i18n="act.raise"></button></footer>
   </div>
   <div class="layer" id="Lcards"></div><div class="layer" id="Lfx"></div><div class="layer" id="Lstage"></div><div class="layer" id="Lrail"></div>
   <div class="toast" id="toast" role="status" hidden></div>
   <i class="tut-ring" id="tutRing" hidden></i>
   <div class="tut" id="tut" hidden role="status" aria-live="polite">
     <p id="tutText"></p>
-    <div class="tut-row"><span class="tut-no" id="tutNo"></span><button class="txt press" id="tutAlt" hidden></button><button class="pill press" id="tutNext">다음</button></div>
+    <div class="tut-row"><span class="tut-no" id="tutNo"></span><button class="txt press" id="tutAlt" hidden></button><button class="pill press" id="tutNext" data-i18n="act.next"></button></div>
   </div>
 </section>
 
@@ -611,11 +619,11 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 /* 홀덤 배우기: 윗줄 아래에 안내 말풍선, 눌러야 할 곳에 깜빡이는 고리. 내 차례에는 눌러야 할 버튼만 남긴다 */
 .tut{position:absolute;left:12px;right:12px;top:48px;z-index:12;max-width:496px;margin:0 auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:20px;padding:14px 16px 10px;box-shadow:0 0 0 1px var(--line),0 10px 28px rgba(0,0,0,.2)}
 .tut p{margin:0;font:500 15px/22px var(--font);white-space:pre-line;word-break:keep-all}
-.tut-row{display:flex;align-items:center;gap:4px;margin-top:8px;min-height:40px}
+.tut-row{display:flex;align-items:center;gap:4px;margin-top:8px;min-height:44px}
 .tut-no{margin-right:auto;font:600 13px/18px var(--font);color:var(--ink-sub);font-variant-numeric:tabular-nums}
-.tut .pill{height:40px;min-width:88px;padding:0 20px;font-size:15px}
-.tut .txt{min-height:40px;font-size:14px}
-.tut.tight{padding:10px 14px 6px}.tut.tight p{font-size:14px;line-height:20px}.tut.tight .tut-row{margin-top:4px;min-height:36px}.tut.tight .pill{height:36px}.tut.tight .txt{min-height:36px}
+.tut .pill{height:44px;min-width:88px;padding:0 20px;font-size:15px}
+.tut .txt{font-size:14px}
+.tut.tight{padding:10px 14px 6px}.tut.tight p{font-size:14px;line-height:20px}.tut.tight .tut-row{margin-top:4px}
 .tut-ring{position:absolute;z-index:11;border-radius:14px;box-shadow:0 0 0 3px #FFC83D,0 0 14px 2px rgba(255,200,61,.55);pointer-events:none;animation:tutRing 1.4s ease-in-out infinite}
 @keyframes tutRing{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.tut-ring{animation:none}}
@@ -642,9 +650,11 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .mini svg{width:10px;height:10px;fill:currentColor}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:52px;border-bottom:1px solid var(--line)}
 .opt:last-of-type{border-bottom:0}
-.opt>span{font:600 15px/20px var(--font)}
+.opt>span{font:600 15px/20px var(--font);flex:none}
+.opt .ov{flex:1;min-width:0;text-align:right;font:400 15px/20px var(--font);color:var(--ink-sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .ov:empty{display:none}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
+.seg button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--font);font-variant-numeric:tabular-nums;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .shop{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .sk{border:1.5px solid var(--line);background:none;border-radius:20px;padding:10px 2px 8px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
@@ -688,7 +698,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .flist .fn{flex:1;min-width:0}
 .flist b{display:block;font:600 15px/20px var(--font);overflow:hidden;text-overflow:ellipsis}
 .flist small{display:block;font:400 12px/16px var(--font);color:var(--ink-sub)}
-.flist .txt{padding:0 10px;min-height:40px}
+.flist .txt{padding:0 10px}
 .flist .none{min-height:0;padding:14px 0;font:400 15px/22px var(--font);color:var(--ink-sub)}
 .flist .sw{width:22px;height:22px;margin:0 7px}
 .tier .sw,.flist .tier .sw{width:9px;height:9px;margin:0 7px 0 10px;vertical-align:1px}
@@ -703,7 +713,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rlist li.gap{min-height:0;height:18px;border:0;justify-content:center;color:var(--ink-sub);font:400 13px/18px var(--font)}
 .rlist .tag{display:inline;margin-left:6px;font:600 11px/16px var(--font);color:var(--surface);background:var(--ink);border-radius:999px;padding:1px 6px;vertical-align:1px}
 .flist .res.down{color:var(--ink-sub);font-weight:600}
-.flist li.now b::after{content:" · 지금 리그";font-weight:400;color:var(--ink-sub)}
+.flist li.now b i{font-style:normal;font-weight:400;color:var(--ink-sub);margin-left:8px}
 /* 목록을 불러오는 동안 자리를 잡아 두는 회색 줄. 진짜 줄과 높이가 같고 움직이지 않는다. */
 .flist li.skel{pointer-events:none}
 .flist li.skel .sw,.flist li.skel .ph-face{background:var(--line);box-shadow:none}
@@ -717,133 +727,142 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .sheet .err{color:var(--err);min-height:0;margin:0}.sheet .err:empty{display:none}
 </style>
 <div class="scrim" id="scrim" hidden></div>
-<div class="sheet" id="shGuide" hidden role="dialog" aria-label="족보">
-  <h2>족보</h2>
+<div class="sheet" id="shGuide" hidden role="dialog" data-i18n-aria-label="guide.title">
+  <h2 data-i18n="guide.title"></h2>
   <ul class="ranks" id="ranks"></ul>
-  <p>위에 있을수록 강해요. 내 카드 2장과 바닥 5장 중 가장 좋은 5장으로 겨뤄요. 내 차례에 내 카드를 위로 던지면 접어요.</p>
-  <button class="pill press" data-close>알겠어요</button>
+  <p data-i18n="guide.sub"></p>
+  <button class="pill press" data-close data-i18n="act.got_it"></button>
 </div>
-<div class="sheet" id="shShop" hidden role="dialog" aria-label="상점">
-  <h2 id="shopSay">상점</h2>
-  <div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true">캐릭터</button><button data-v="deck" aria-pressed="false">세트</button></div>
+<div class="sheet" id="shShop" hidden role="dialog" data-i18n-aria-label="shop.title">
+  <h2 id="shopSay" data-i18n="shop.title"></h2>
+  <div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true" data-i18n="shop.tab_skin"></button><button data-v="deck" aria-pressed="false" data-i18n="shop.tab_deck"></button></div>
   <p id="shopSub"></p>
-  <button class="dstage" id="deckStage" hidden aria-label="카드가 움직이는 모습을 다시 봐요"><span></span><span></span></button>
+  <button class="dstage" id="deckStage" hidden data-i18n-aria-label="a11y.replay"><span></span><span></span></button>
   <div class="shop" id="shop"></div>
-  <div class="row2 stick"><button class="pill press" id="shopGo">사용 중이에요</button><span class="tx2"><button class="txt press" id="shopMore" hidden>상점에서 더 보기</button><button class="txt press" data-close>닫기</button></span></div>
+  <div class="row2 stick"><button class="pill press" id="shopGo" data-i18n="shop.in_use"></button><span class="tx2"><button class="txt press" id="shopMore" hidden data-i18n="shop.more"></button><button class="txt press" data-close data-i18n="act.close"></button></span></div>
 </div>
-<div class="sheet" id="shFriends" hidden role="dialog" aria-label="친구">
-  <h2>친구</h2>
+<div class="sheet" id="shFriends" hidden role="dialog" data-i18n-aria-label="fr.title">
+  <h2 data-i18n="fr.title"></h2>
   <p id="frSub"></p>
-  <form class="frow" id="frAdd"><input id="frId" placeholder="친구 아이디" autocapitalize="none" spellcheck="false" maxlength="16" aria-label="추가할 친구 아이디"><button class="txt press">친구 요청</button></form>
+  <label class="fl" for="frId" data-i18n="fr.l_id"></label>
+  <form class="frow" id="frAdd"><input id="frId" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="fr.request"></button></form>
   <p class="err" id="frErr" role="alert"></p>
   <ul class="flist" id="frList"></ul>
-  <form class="frow" id="frJoin"><input id="frCode" placeholder="방 코드 6자리" autocapitalize="characters" spellcheck="false" maxlength="6" aria-label="들어갈 방 코드"><button class="txt press">들어가기</button></form>
-  <div class="row2 stick"><button class="pill press" id="frRoom">방 만들기</button><button class="txt press" data-close>닫기</button></div>
+  <label class="fl" for="frCode" data-i18n="fr.l_code"></label>
+  <form class="frow" id="frJoin"><input id="frCode" autocapitalize="characters" spellcheck="false" maxlength="6"><button class="txt press" data-i18n="fr.enter"></button></form>
+  <div class="row2 stick"><button class="pill press" id="frRoom" data-i18n="room.make"></button><button class="txt press" data-close data-i18n="act.close"></button></div>
 </div>
-<div class="sheet" id="shRoom" hidden role="dialog" aria-label="방 만들기">
-  <h2>어떤 방을 만들까요?</h2>
-  <div class="seg" id="roomKind"><button data-v="open" aria-pressed="true">공개 방</button><button data-v="private" aria-pressed="false">비공개 방</button></div>
+<div class="sheet" id="shRoom" hidden role="dialog" data-i18n-aria-label="room.make">
+  <h2 data-i18n="room.ask"></h2>
+  <div class="seg" id="roomKind"><button data-v="open" aria-pressed="true" data-i18n="room.open"></button><button data-v="private" aria-pressed="false" data-i18n="room.private"></button></div>
   <p id="roomSub"></p>
-  <div class="row2 stick"><button class="pill press" id="roomGo">공개 방 만들기</button><button class="txt press" id="roomBack">돌아가기</button></div>
+  <div class="row2 stick"><button class="pill press" id="roomGo" data-i18n="room.make_open"></button><button class="txt press" id="roomBack" data-i18n="act.back"></button></div>
 </div>
-<div class="sheet" id="shFriend" hidden role="dialog" aria-label="친구 프로필">
+<div class="sheet" id="shFriend" hidden role="dialog" data-i18n-aria-label="fr.profile">
   <div class="prof"><span id="fpAv"></span><div><h2 id="fpName"></h2><p id="fpTier"></p></div></div>
   <ul class="kv" id="fpStats"></ul>
   <p class="err" id="fpErr" role="alert"></p>
-  <div class="row2"><button class="pill press" id="fpGift">선물하기</button><button class="txt press" id="fpJoin" hidden>같이 하기</button><button class="txt press" id="fpBack">돌아가기</button><button class="txt press" id="fpCut">친구 끊기</button></div>
+  <div class="row2"><button class="pill press" id="fpGift" data-i18n="gift.go"></button><button class="txt press" id="fpJoin" hidden data-i18n="fr.join"></button><button class="txt press" id="fpBack" data-i18n="act.back"></button><button class="txt press" id="fpCut" data-i18n="fr.cut"></button></div>
 </div>
-<div class="sheet" id="shGift" hidden role="dialog" aria-label="선물">
-  <h2 id="giftSay">선물하기</h2>
+<div class="sheet" id="shGift" hidden role="dialog" data-i18n-aria-label="gift.title">
+  <h2 id="giftSay" data-i18n="gift.go"></h2>
   <p id="giftSub"></p>
   <div class="seg" id="giftAmt"></div>
   <p class="err" id="giftErr" role="alert"></p>
-  <div class="row2"><button class="pill press" id="giftGo">보내기</button><button class="txt press" id="giftBack">돌아가기</button></div>
+  <div class="row2"><button class="pill press" id="giftGo" data-i18n="gift.send"></button><button class="txt press" id="giftBack" data-i18n="act.back"></button></div>
 </div>
-<div class="sheet" id="shSet" hidden role="dialog" aria-label="설정">
-  <h2>설정</h2>
+<div class="sheet" id="shSet" hidden role="dialog" data-i18n-aria-label="set.title">
+  <h2 data-i18n="set.title"></h2>
   <div>
-    <div class="opt"><span>소리</span><div class="seg" data-set="sound"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
-    <div class="opt"><span>진동</span><div class="seg" data-set="haptic"><button data-v="1">켜기</button><button data-v="0">끄기</button></div></div>
-    <div class="opt"><span>족보</span><button class="txt press" id="btnGuide2">보기</button></div>
-    <div class="opt"><span>홀덤 배우기</span><button class="txt press" id="btnTut">연습 한 판</button></div>
-    <div class="opt"><span id="nickNow">닉네임</span><button class="txt press" id="btnNick">바꾸기</button></div>
-    <div class="opt" id="optId" hidden><span id="nameNow">아이디</span><button class="txt press" id="btnName">바꾸기</button></div>
-    <div class="opt" id="optCode" hidden><span id="codeNow">복구 코드</span><button class="txt press" id="btnCode">새로 만들기</button></div>
-    <div class="opt" id="optAdmin" hidden><span>개발자</span><button class="txt press" id="btnAdmin">플레이어 골드·자수정 조절</button></div>
-    <div class="opt" id="optAcct" hidden><span>계정</span><button class="txt press" id="btnLogout">로그아웃</button></div>
-    <div class="opt" id="optDel" hidden><span>계정 삭제</span><button class="txt press danger" id="btnDel">삭제하기</button></div>
-    <div class="opt" id="optJoin" hidden><span>계정</span><a class="txt press" id="btnJoin" href="../">가입하고 기록 남기기</a></div>
+    <div class="opt"><span data-i18n="set.sound"></span><div class="seg" data-set="sound"><button data-v="1" data-i18n="act.on"></button><button data-v="0" data-i18n="act.off"></button></div></div>
+    <div class="opt"><span data-i18n="set.haptic"></span><div class="seg" data-set="haptic"><button data-v="1" data-i18n="act.on"></button><button data-v="0" data-i18n="act.off"></button></div></div>
+    <div class="opt"><span data-i18n="set.lang"></span><div class="seg" id="optLang"></div></div>
+    <div class="opt"><span data-i18n="guide.title"></span><button class="txt press" id="btnGuide2" data-i18n="act.view"></button></div>
+    <div class="opt"><span data-i18n="set.learn"></span><button class="txt press" id="btnTut" data-i18n="set.learn_go"></button></div>
+    <div class="opt"><span data-i18n="set.nick"></span><b class="ov" id="nickNow"></b><button class="txt press" id="btnNick" data-i18n="act.change"></button></div>
+    <div class="opt" id="optId" hidden><span data-i18n="set.id"></span><b class="ov" id="nameNow"></b><button class="txt press" id="btnName" data-i18n="act.change"></button></div>
+    <div class="opt" id="optCode" hidden><span data-i18n="set.code"></span><b class="ov" id="codeNow"></b><button class="txt press" id="btnCode" data-i18n="code.new"></button></div>
+    <div class="opt" id="optAdmin" hidden><span data-i18n="set.dev"></span><button class="txt press" id="btnAdmin" data-i18n="set.dev_go"></button></div>
+    <div class="opt" id="optAcct" hidden><span data-i18n="set.account"></span><button class="txt press" id="btnLogout" data-i18n="set.logout"></button></div>
+    <div class="opt" id="optDel" hidden><span data-i18n="set.delete"></span><button class="txt press danger" id="btnDel" data-i18n="set.delete_go"></button></div>
+    <div class="opt" id="optJoin" hidden><span data-i18n="set.account"></span><a class="txt press" id="btnJoin" href="../" data-i18n="set.join"></a></div>
   </div>
-  <p class="fine2">골드와 칩은 게임 안에서만 쓰는 재화예요. 현금으로 사거나 바꿀 수 없어요.</p>
-  <button class="pill press" data-close>닫기</button>
+  <p class="fine2" data-i18n="set.fine"></p>
+  <button class="pill press" data-close data-i18n="act.close"></button>
 </div>
-<div class="sheet" id="shLeague" hidden role="dialog" aria-label="리그">
-  <h2>리그</h2>
-  <p>골드가 모이면 다음 리그가 열리고, 처음 오를 때마다 자수정을 받아요. 판에서 칩을 따면 딴 만큼 자수정도 조금씩 받는데, 높은 리그일수록 더 많이 받아요. 비공개 방에서는 자수정을 받지 않아요. 한 번 열린 리그는 닫히지 않아요.</p>
+<div class="sheet" id="shLeague" hidden role="dialog" data-i18n-aria-label="lg.title">
+  <h2 data-i18n="lg.title"></h2>
+  <p data-i18n="lg.sub"></p>
   <ul class="flist" id="lgList"></ul>
-  <button class="pill press" data-close>닫기</button>
+  <button class="pill press" data-close data-i18n="act.close"></button>
 </div>
-<div class="sheet" id="shHist" hidden role="dialog" aria-label="기록">
-  <h2>기록</h2>
+<div class="sheet" id="shHist" hidden role="dialog" data-i18n-aria-label="hist.title">
+  <h2 data-i18n="hist.title"></h2>
   <p id="histSub"></p>
+  <ul class="kv" id="histStats"></ul>
   <ul class="flist" id="histList"></ul>
-  <button class="pill press" data-close>닫기</button>
+  <button class="pill press" data-close data-i18n="act.close"></button>
 </div>
-<div class="sheet" id="shRank" hidden role="dialog" aria-label="랭킹">
-  <h2>랭킹</h2>
+<div class="sheet" id="shRank" hidden role="dialog" data-i18n-aria-label="rank.title">
+  <h2 data-i18n="rank.title"></h2>
   <p id="rankSub"></p>
   <ul class="flist rlist" id="rankList"></ul>
-  <button class="pill press" data-close>닫기</button>
+  <button class="pill press" data-close data-i18n="act.close"></button>
 </div>
-<div class="sheet" id="shName" hidden role="dialog" aria-label="아이디 바꾸기">
-  <h2>아이디 바꾸기</h2>
+<div class="sheet" id="shName" hidden role="dialog" data-i18n-aria-label="idn.title">
+  <h2 data-i18n="idn.title"></h2>
   <p id="nameSub"></p>
-  <form class="frow" id="nameForm"><input id="nameIn" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="새 아이디" aria-label="새 아이디"><button class="txt press">바꾸기</button></form>
+  <label class="fl" for="nameIn" data-i18n="idn.l_new"></label>
+  <form class="frow" id="nameForm"><input id="nameIn" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="act.change"></button></form>
   <p class="err" id="nameErr" role="alert"></p>
-  <button class="txt press" id="nameBack">돌아가기</button>
+  <button class="txt press" id="nameBack" data-i18n="act.back"></button>
 </div>
-<div class="sheet" id="shDel" hidden role="dialog" aria-label="계정 삭제">
-  <h2>계정을 삭제할까요?</h2>
-  <p>골드 · 칩 · 자수정 · 캐릭터와 세트 · 친구 · 경기 기록이 모두 지워지고 되돌릴 수 없어요. 지우려면 비밀번호를 입력해 주세요.</p>
-  <form class="frow" id="delForm"><input id="delIn" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="비밀번호" aria-label="비밀번호"></form>
+<div class="sheet" id="shDel" hidden role="dialog" data-i18n-aria-label="del.title">
+  <h2 data-i18n="del.ask"></h2>
+  <p data-i18n="del.sub"></p>
+  <label class="fl" for="delIn" data-i18n="auth.l_pw"></label>
+  <form class="frow" id="delForm"><input id="delIn" name="password" type="password" autocomplete="current-password" maxlength="64"></form>
   <p class="err" id="delErr" role="alert"></p>
-  <div class="row2"><button class="pill press danger" id="delGo">계정 삭제하기</button><button class="txt press" id="delBack">돌아가기</button></div>
+  <div class="row2"><button class="pill press danger" id="delGo" data-i18n="del.go"></button><button class="txt press" id="delBack" data-i18n="act.back"></button></div>
 </div>
-<div class="sheet" id="shNick" hidden role="dialog" aria-label="닉네임 바꾸기">
-  <h2>닉네임 바꾸기</h2>
+<div class="sheet" id="shNick" hidden role="dialog" data-i18n-aria-label="nick.title">
+  <h2 data-i18n="nick.title"></h2>
   <p id="nickSub"></p>
-  <form class="frow" id="nickForm"><input id="nickIn" spellcheck="false" maxlength="8" placeholder="새 닉네임" aria-label="새 닉네임"><button class="txt press">바꾸기</button></form>
+  <label class="fl" for="nickIn" data-i18n="nick.l_new"></label>
+  <form class="frow" id="nickForm"><input id="nickIn" spellcheck="false" maxlength="8"><button class="txt press" data-i18n="act.change"></button></form>
   <p class="err" id="nickErr" role="alert"></p>
-  <button class="txt press" id="nickBack">돌아가기</button>
+  <button class="txt press" id="nickBack" data-i18n="act.back"></button>
 </div>
-<div class="sheet" id="shTut" hidden role="dialog" aria-label="홀덤 배우기">
-  <h2>홀덤을 처음 해 보나요?</h2>
-  <p>연습 한 판을 따라 하며 규칙을 배워요. 2~3분이면 끝나고, 끝까지 하면 자수정 20개를 받아요.</p>
-  <div class="row2"><button class="pill press" id="tutGo">배워 볼게요</button><button class="txt press" id="tutSkip">이미 알아요, 건너뛸게요</button></div>
-  <p class="fine2">건너뛰면 자수정은 받지 않아요. 설정의 「홀덤 배우기」에서 언제든 다시 할 수 있어요.</p>
+<div class="sheet" id="shTut" hidden role="dialog" data-i18n-aria-label="set.learn">
+  <h2 data-i18n="tut.ask"></h2>
+  <p data-i18n="tut.ask_sub"></p>
+  <div class="row2"><button class="pill press" id="tutGo" data-i18n="tut.yes"></button><button class="txt press" id="tutSkip" data-i18n="tut.no"></button></div>
+  <p class="fine2" data-i18n="tut.no_note"></p>
 </div>
-<div class="sheet" id="shCode" hidden role="dialog" aria-label="복구 코드">
-  <h2>복구 코드</h2>
-  <p id="codeSub">비밀번호를 잊었을 때 이 코드로 새 비밀번호를 정해요. 다시 보여 드리지 않으니 캡처하거나 적어 두세요.</p>
+<div class="sheet" id="shCode" hidden role="dialog" data-i18n-aria-label="code.title">
+  <h2 data-i18n="code.title"></h2>
+  <p id="codeSub" data-i18n="code.sub"></p>
   <div class="code num" id="codeVal"></div>
   <p class="err" id="codeErr" role="alert"></p>
-  <div class="row2"><button class="pill press" id="codeCopy">복사하기</button><button class="txt press" data-close>적어 뒀어요</button></div>
+  <div class="row2"><button class="pill press" id="codeCopy" data-i18n="act.copy"></button><button class="txt press" data-close data-i18n="code.saved"></button></div>
 </div>
-<div class="sheet" id="shAdmin" hidden role="dialog" aria-label="플레이어 골드·자수정 조절">
-  <h2 id="admSay">골드 조절</h2>
-  <div class="seg" id="admCur"><button data-v="gold" aria-pressed="true">골드</button><button data-v="gem" aria-pressed="false">자수정</button></div>
-  <form class="frow" id="admFind"><input id="admId" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="플레이어 아이디" aria-label="플레이어 아이디"><button class="txt press">찾기</button></form>
-  <p id="admWho">아이디를 적고 찾기를 눌러 주세요.</p>
-  <div class="seg" id="admMode"><button data-v="add" aria-pressed="true">더하기</button><button data-v="sub" aria-pressed="false">빼기</button><button data-v="set" aria-pressed="false">이 값으로</button></div>
-  <form class="frow" id="admForm"><input id="admAmt" inputmode="numeric" maxlength="15" placeholder="골드 수량" aria-label="골드 수량"><button class="txt press">적용</button></form>
+<div class="sheet" id="shAdmin" hidden role="dialog" data-i18n-aria-label="set.dev_go">
+  <h2 id="admSay" data-i18n="adm.gold"></h2>
+  <div class="seg" id="admCur"><button data-v="gold" aria-pressed="true" data-i18n="home.gold"></button><button data-v="gem" aria-pressed="false" data-i18n="home.gems"></button></div>
+  <label class="fl" for="admId" data-i18n="adm.l_id"></label>
+  <form class="frow" id="admFind"><input id="admId" autocapitalize="none" spellcheck="false" maxlength="16"><button class="txt press" data-i18n="adm.find"></button></form>
+  <p id="admWho" data-i18n="adm.hint"></p>
+  <div class="seg" id="admMode"><button data-v="add" aria-pressed="true" data-i18n="adm.add"></button><button data-v="sub" aria-pressed="false" data-i18n="adm.sub"></button><button data-v="set" aria-pressed="false" data-i18n="adm.set"></button></div>
+  <label class="fl" for="admAmt" id="admAmtL"></label>
+  <form class="frow" id="admForm"><input id="admAmt" inputmode="numeric" maxlength="15"><button class="txt press" data-i18n="adm.apply"></button></form>
   <p class="err" id="admErr" role="alert"></p>
-  <p class="fine2">바꾼 내용은 서버에 기록으로 남아요.</p>
-  <button class="txt press" id="admBack">돌아가기</button>
+  <p class="fine2" data-i18n="adm.fine"></p>
+  <button class="txt press" id="admBack" data-i18n="act.back"></button>
 </div>
-<div class="sheet" id="shLeave" hidden role="dialog" aria-label="일어나기">
-  <h2 id="leaveSay">지금 일어나면 이 판은 접게 돼요</h2>
-  <p>남은 칩은 골드로 돌아가요.</p>
-  <div class="row2"><button class="pill press" id="btnLeaveGo">일어나기</button><button class="txt press" data-close>계속하기</button></div>
+<div class="sheet" id="shLeave" hidden role="dialog" data-i18n-aria-label="act.leave">
+  <h2 id="leaveSay" data-i18n="leave.ask"></h2>
+  <p data-i18n="leave.sub"></p>
+  <div class="row2"><button class="pill press" id="btnLeaveGo" data-i18n="act.leave"></button><button class="txt press" data-close data-i18n="leave.stay"></button></div>
 </div>
 
 </div>

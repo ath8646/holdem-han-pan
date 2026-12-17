@@ -1,5 +1,6 @@
 // 서버 없이 이 브라우저 안에서 도는 테이블(데모·연습). 서버와 같은 room 로직을 쓰고, 기록은 이 브라우저에만 남긴다.
 // 친구·선물·친구 방은 진짜 상대가 없으니 예시 친구로 흐름만 보여 준다(선물은 골드가 줄지 않는다).
+import { tr, handKo } from './i18n.js';
 import * as R from '../core/room.js';
 import { cryptoRng, rng32 } from '../core/engine.js';
 import { SKINS, DECKS, ownedDecks, canWearDeck } from '../core/skins.js';
@@ -9,16 +10,16 @@ import { pickBotName } from '../core/names.js';
 
 const KEY = 'holdem-han-pan:v2';
 const SAMPLE = () => [
-  { name: '하늘', skin: 'cat', set: 'crane', state: 'friend', league: 1, stats: { hands: 412, wins: 131, big: 9600, bestName: '풀하우스' } },
-  { name: '준이', skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 415000, bestName: '스트레이트 플러시' } },
-  { name: '소라', skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 1420, bestName: '투페어' } },
+  { name: tr('sample.f1'), skin: 'cat', set: 'crane', state: 'friend', league: 1, stats: { hands: 412, wins: 131, big: 9600, bestName: handKo(6) } },
+  { name: tr('sample.f2'), skin: 'penguin', set: 'gear', state: 'friend', league: 3, stats: { hands: 2380, wins: 702, big: 415000, bestName: handKo(8) } },
+  { name: tr('sample.f3'), skin: 'rabbit', state: 'in', league: 0, stats: { hands: 37, wins: 9, big: 1420, bestName: handKo(2) } },
 ];
 // 연습 모드의 예시 랭킹 (진짜 랭킹은 온라인에서): 나는 이 사람들 사이에 골드대로 끼어든다
-const RANKS = [['왕관수집가', 'robot', 92000000], ['새벽두시', 'ghost', 31000000], ['준이', 'penguin', 8600000], ['모닥불', 'panda', 3150000], ['겨울바다', 'fox', 940000],
-  ['하늘', 'cat', 245000], ['솔방울', 'frog', 98000], ['두부한모', 'bear', 41200], ['라면물', 'chick', 15800], ['소라', 'rabbit', 6400]];
+const RANKS = [['sample.r0', 'robot', 92000000], ['sample.r1', 'ghost', 31000000], ['sample.f2', 'penguin', 8600000], ['tut.bot1', 'panda', 3150000], ['sample.r4', 'fox', 940000],
+  ['sample.f1', 'cat', 245000], ['sample.r6', 'frog', 98000], ['sample.r7', 'bear', 41200], ['sample.r8', 'chick', 15800], ['sample.f3', 'rabbit', 6400]]; // 이름은 언어 파일의 열쇠
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
-const fresh = () => ({ name: '나', gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0, tut: null });
+const fresh = () => ({ name: tr('me.default'), gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0, tut: null });
 const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.every((id) => list.some((x) => x.id === id));
 
 // 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
@@ -235,7 +236,7 @@ export function createLocal(opt) {
     },
     async ranking() {
       const mine = me.gold + (room && room.seats[0] ? room.seats[0].stack : 0);
-      const rows = RANKS.map(([name, skin, gold]) => ({ name, skin, gold, league: rankFor(gold, 0), me: false })).concat({ name: me.name, skin: me.skin, gold: mine, league: me.league, me: true })
+      const rows = RANKS.map(([key, skin, gold]) => ({ name: tr(key), skin, gold, league: rankFor(gold, 0), me: false })).concat({ name: me.name, skin: me.skin, gold: mine, league: me.league, me: true })
         .sort((a, b) => b.gold - a.gold || (a.me ? 1 : 0) - (b.me ? 1 : 0)).map((x, i) => ({ ...x, rank: i + 1 }));
       const m = rows.find((x) => x.me);
       me.rank = m.rank;

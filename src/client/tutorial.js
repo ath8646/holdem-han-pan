@@ -3,6 +3,7 @@
 // "가입한 사람만", "튜토리얼은 스킵할 수도 있게, 스킵하면 보상 없음".
 // 서버 없이 이 기기 안의 room/engine 으로 판을 굴린다(연습 칩이라 골드는 그대로). 이벤트를 테이블에 그대로 흘려 진짜 판과 똑같이 보이고,
 // 안내 말풍선(#tut)이 한 단계씩 설명하며, 눌러야 할 곳에 고리(#tutRing)를 두른다. 내 차례에는 눌러야 할 버튼만 남긴다(#table[data-tut]).
+import { tr } from './i18n.js';
 import * as R from '../core/room.js';
 
 // 카드 번호: (숫자 - 2) × 4 + 무늬 (0 ♠ · 1 ♥ · 2 ♦ · 3 ♣)
@@ -13,28 +14,12 @@ const c = (rank, suit) => ((rank - 2) << 2) | suit;
 const DEAL = [c(13, 0), c(8, 3), c(7, 0), c(14, 1), c(10, 2), c(8, 2), c(2, 2), c(13, 1),
   c(2, 3), c(12, 1), c(9, 1), c(4, 0), c(5, 2), c(11, 3), c(6, 3), c(3, 1)];
 const DECK = (() => { const used = new Set(DEAL), rest = []; for (let i = 0; i < 52; i++) if (!used.has(i)) rest.push(i); return rest.concat(DEAL.slice().reverse()); })(); // 뒤에서부터 꺼낸다
-const BOTS = [[1, '모닥불', 'bear', 1], [2, '고양이발', 'cat', 3], [4, 'river9', 'dog', 0]]; // [자리, 이름, 캐릭터, 성향]
+const bots = () => [[1, tr('tut.bot1'), 'bear', 1], [2, tr('tut.bot2'), 'cat', 3], [4, 'river9', 'dog', 0]]; // [자리, 이름, 캐릭터, 성향]
 const STACK = 1000;
 const TOTAL = 15;
-// 단계마다의 안내 (B = 자리별 이름). 15 는 보상을 받았을 때와 아닐 때 둘
-const SAY = (B, got) => [
-  '홀덤은 내 카드 2장과 가운데 카드 5장을 합쳐 가장 좋은 5장을 만든 사람이 가운데 칩(팟)을 가져가는 게임이에요. 연습 칩으로 한 판 같이 해 봐요.',
-  'D는 이번 판의 딜러예요. 딜러 다음 두 사람이 먼저 칩을 내요(블라인드). ' + B[1] + ' 님이 작은 블라인드 10, ' + B[2] + ' 님이 큰 블라인드 20을 냈어요.',
-  '모두 카드 2장을 받았어요. 내 카드는 나만 봐요. 내 패는 A♥ K♥, 아주 좋은 시작이에요.',
-  '차례가 오면 넷 중 하나를 골라요.\n폴드: 포기 · 체크: 그냥 넘기기\n콜: 앞사람만큼 내기 · 레이즈: 더 걸기\n방금 ' + B[4] + ' 님은 폴드했어요.',
-  '내 차례예요. 큰 블라인드만큼 내고 따라가 볼게요. 아래 [콜\u00a020]을 눌러요.',
-  '바닥에 카드 3장이 깔렸어요(플랍). 바닥 카드는 모두 함께 써요. 내 하트 2장 + 바닥 하트 2장, 한 장만 더 오면 하트 5장 플러시예요.',
-  '아무도 걸지 않아 낼 칩이 없어요. [체크]를 눌러 그냥 넘겨요.',
-  '네 번째 카드, 턴이에요. 아직 하트는 4장이에요.',
-  B[1] + ' 님이 40을 걸고, ' + B[2] + ' 님은 폴드했어요. 따라가려면 콜, 그만두려면 폴드예요. 하트를 기다리며 [콜\u00a040]을 눌러요.',
-  '마지막 카드, 리버예요. 하트가 나와 하트 5장, 플러시가 완성됐어요! 내 카드 위에 지금 내 족보가 보여요.',
-  '이번엔 내가 걸어 볼게요. 아래 칩이나 [½\u00a0팟]을 눌러 칩을 올린 다음, 가운데 [베팅]을 눌러요.',
-  '패를 펼쳐 비교해요(쇼다운). ' + B[1] + ' 님은 K·Q·J·10·9 스트레이트, 나는 플러시! 족보에서 플러시가 더 높아서 내가 팟을 가져왔어요.',
-  '족보는 이 버튼으로 언제든 봐요. 높은 순서:\n로열 플러시 › 스트레이트 플러시 › 포카드 › 풀하우스 › 플러시 › 스트레이트 › 트리플 › 투페어 › 원페어 › 하이카드',
-  '칩을 모두 거는 건 올인이에요. 모자라도 건 만큼은 이길 수 있어요(나머지는 사이드 팟). 패가 같으면 팟을 나눠요. 내 차례 시간이 지나면 체크나 폴드가 돼요.',
-  (got ? '다 배웠어요! 자수정 ' + got + '개를 받았어요. ' : '다 배웠어요! ') + '이제 홈의 게임 시작으로 진짜 테이블에 앉아 봐요.',
-];
-const NUDGE = { call: '이번엔 가운데 [콜] 버튼을 눌러 따라가 볼게요.', check: '이번엔 가운데 [체크]를 눌러 그냥 넘겨 볼게요.', raise: '칩을 먼저 올려야 걸 수 있어요. 아래 칩이나 [½\u00a0팟]을 누른 다음 가운데 버튼을 눌러요.' };
+// 단계마다의 안내 (B = 자리별 이름). 글은 언어 파일의 tut.s1 … tut.s15 (15 는 보상을 받았을 때와 아닐 때 둘)
+const SAY = (B, got) => Array.from({ length: TOTAL }, (_, i) => tr('tut.s' + (i + 1), { b1: B[1], b2: B[2], b4: B[4], got: got || 0, order: [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((k) => tr('hand.' + k)).join(' › ') }));
+const NUDGE = { call: 'tut.nudge_call', check: 'tut.nudge_check', raise: 'tut.nudge_raise' };
 
 const $ = (s) => document.querySelector(s);
 class Quit extends Error {}
@@ -155,9 +140,9 @@ export function createTutor(io) {
   }
 
   async function script() {
-    const me = io.me, B = Object.fromEntries(BOTS.map(([s, n]) => [s, n]));
+    const me = io.me, BOTS = bots(), B = Object.fromEntries(BOTS.map(([s, n]) => [s, n]));
     const say = SAY(B, 0);
-    texts = [...say, SAY(B, 99)[14], ...Object.values(NUDGE)];
+    texts = [...say, SAY(B, 99)[14], ...Object.values(NUDGE).map((k) => tr(k))];
     room = R.createRoom('tut', { league: 0 });
     R.join(room, { uid: 'me', name: me.name, skin: me.skin, set: me.deck, stack: STACK, at: 0 });
     for (const [seat, name, skin, style] of BOTS) R.addBot(room, name, style, STACK, skin, 'classic', seat, Math.random);
@@ -168,53 +153,53 @@ export function createTutor(io) {
     reserve();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(reserve); // 글꼴이 늦게 들어오면 줄 수가 바뀐다
 
-    await coach(1, say[0], { next: '다음' });
+    await coach(1, say[0], { next: tr('act.next') });
 
     const ev = R.begin(room, Math.random, DECK);
     const d = ev.findIndex((e) => e.t === 'deal');
     await play(ev.slice(0, d)); // 새 판 · 블라인드
-    await coach(2, say[1], { next: '다음', ring: '.dbtn' });
+    await coach(2, say[1], { next: tr('act.next'), ring: '.dbtn' });
     await play(ev.slice(d, -1)); // 카드 나누기
     let turn = ev[ev.length - 1];
-    await coach(3, say[2], { next: '다음', ring: '.r-cards' });
+    await coach(3, say[2], { next: tr('act.next'), ring: '.r-cards' });
 
     // 프리플랍: river9 접기 → 나 콜 → 모닥불 콜 → 고양이발 체크
     await play([turn]);
     turn = await bot(4, { type: 'fold' }, 1300);
-    await coach(4, say[3], { next: '다음' });
-    turn = await mine(turn, 'call', 'call', 5, say[4], '#aMain', NUDGE.call);
+    await coach(4, say[3], { next: tr('act.next') });
+    turn = await mine(turn, 'call', 'call', 5, say[4], '#aMain', tr(NUDGE.call));
     turn = turn || await bot(1, { type: 'call' }, 1100);
     turn = turn || await bot(2, { type: 'check' }, 900);
 
     // 플랍
-    await coach(6, say[5], { next: '다음', ring: '#slots' });
+    await coach(6, say[5], { next: tr('act.next'), ring: '#slots' });
     turn = turn || await bot(1, { type: 'check' }, 900);
     turn = turn || await bot(2, { type: 'check' }, 900);
-    turn = await mine(turn, 'check', 'check', 7, say[6], '#aMain', NUDGE.check);
+    turn = await mine(turn, 'check', 'check', 7, say[6], '#aMain', tr(NUDGE.check));
 
     // 턴
-    await coach(8, say[7], { next: '다음', ring: '#slots' });
+    await coach(8, say[7], { next: tr('act.next'), ring: '#slots' });
     turn = turn || await bot(1, { type: 'raise', to: 40 }, 1700);
     turn = turn || await bot(2, { type: 'fold' }, 1200);
-    turn = await mine(turn, 'call', 'call', 9, say[8], '#aMain', NUDGE.call);
+    turn = await mine(turn, 'call', 'call', 9, say[8], '#aMain', tr(NUDGE.call));
 
     // 리버
-    await coach(10, say[9], { next: '다음', ring: '#slots' });
+    await coach(10, say[9], { next: tr('act.next'), ring: '#slots' });
     turn = turn || await bot(1, { type: 'check' }, 1100);
-    turn = await mine(turn, 'raise', 'bet', 11, say[10], '#presets', NUDGE.raise);
+    turn = await mine(turn, 'raise', 'bet', 11, say[10], '#presets', tr(NUDGE.raise));
     if (turn) throw new Error('tutorial: unexpected turn');
     const last = R.action(room, 1, { type: 'call' }, { think: 1500 }); // 쇼다운 · 팟 나누기 · 판 끝
     const e = last.findIndex((x) => x.t === 'end');
     await play(last.slice(0, e)); // 펼친 패와 팟을 보여 주는 동안 판 끝(테이블 치우기)은 미룬다
     await live(io.A.wait(400));
 
-    await coach(12, say[11], { next: '다음' });
-    await coach(13, say[12], { next: '다음', ring: '#btnGuide', alt: ['족보 보기', io.guide] });
+    await coach(12, say[11], { next: tr('act.next') });
+    await coach(13, say[12], { next: tr('act.next'), ring: '#btnGuide', alt: [tr('tut.see_guide'), io.guide] });
     await play(last.slice(e)); // 이제 테이블을 치운다
-    await coach(14, say[13], { next: '다음' });
+    await coach(14, say[13], { next: tr('act.next') });
     let got = 0;
     try { got = (await live(io.finish())).got || 0; } catch (e) { if (e instanceof Quit) throw e; }
-    await coach(15, SAY(B, got)[14], { next: '끝내기' });
+    await coach(15, SAY(B, got)[14], { next: tr('tut.finish') });
     return 'done';
   }
 

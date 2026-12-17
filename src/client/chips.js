@@ -2,6 +2,7 @@
 // 딱 맞는 칩이 없으면 큰 칩을 깨서 거슬러 주고(split), 잔칩이 너무 쌓이면 큰 칩으로 바꿔 준다(tidy).
 import * as A from './anim.js';
 import { Snd } from './sound.js';
+import { chipShort } from './i18n.js';
 
 // 칩 다섯 가지는 10 · 50 · 100 · 500 · 1천 · 5천 … 으로 이어지는 값에서 가장 작은 칩(UNIT)부터 다섯 개를 쓴다.
 // 리그가 바뀌면 setUnit 으로 값만 바꾼다 (브론즈: 10·50·100·500·1천, 실버: 50·100·500·1천·5천).
@@ -17,13 +18,7 @@ export function setUnit(u) {
 setUnit(10);
 export const tierOf = (v) => 4 - DENOMS.indexOf(v); // 0 = 가장 작은 칩 … 4 = 가장 큰 칩
 // 칩 위에 적는 짧은 값: 100, 500, 1천, 5천, 1만, 10만, 100만, 1천만, 1억 …
-export function chipLabel(v) {
-  if (v < 1000) return String(v);
-  if (v < 10000) return v / 1000 + '천';
-  if (v < 10000000) return v / 10000 + '만';
-  if (v < 100000000) return v / 10000000 + '천만';
-  return v / 100000000 + '억';
-}
+export const chipLabel = (v) => chipShort(v);
 const BASE = 40; // 칩 요소의 기준 지름(px). 더미마다 scale 로 크기를 맞춘다.
 let seq = 0;
 

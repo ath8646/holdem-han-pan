@@ -223,19 +223,19 @@ async def site(b):
     await page.fill('#authId', 'A!'); await page.click('#authGo'); await page.wait_for_timeout(500); await shot(page, 'auth-id-bad', '아이디 형식 오류')
     await page.fill('#authId', 'newbie77'); await page.click('#authGo'); await page.wait_for_timeout(900); await shot(page, 'auth-signup', '없는 아이디: 가입')
     for sel, val in (('#authNick', '새벽감자'), ('#authPw', 'dummy-not-a-real-password')):
-        if await page.evaluate("(s) => { const e = document.querySelector(s); return e && !e.hidden; }", sel): await page.fill(sel, val)
+        if await page.evaluate("(s) => { const e = document.querySelector(s); return !!e && e.offsetParent !== null; }", sel): await page.fill(sel, val)
     await shot(page, 'auth-signup-filled', '가입: 채운 뒤')
     await page.click('#authGo'); await page.wait_for_timeout(700); await shot(page, 'auth-signup-pw', '가입: 비밀번호')
     await page.fill('#authPw', 'dummy-not-a-real-password'); await page.click('#authGo'); await page.wait_for_timeout(1300); await shot(page, 'auth-signup-neterr', '가입: 서버에 닿지 않을 때')
     for _ in range(3):
-        if await page.evaluate("() => { const e = document.getElementById('authBack'); return e && !e.hidden; }"): await page.click('#authBack'); await page.wait_for_timeout(350)
+        if await page.evaluate("() => { const e = document.getElementById('authBack'); return !!e && e.offsetParent !== null; }"): await page.click('#authBack'); await page.wait_for_timeout(350)
     if await page.evaluate("() => document.getElementById('auth').dataset.step === 'intro'"): await page.click('#authGo'); await page.wait_for_timeout(500)
     await page.fill('#authId', 'minsu'); await page.click('#authGo'); await page.wait_for_timeout(900); await shot(page, 'auth-login', '있는 아이디: 로그인')
     await page.fill('#authPw', 'dummy-not-a-real-password'); await page.click('#authGo'); await page.wait_for_timeout(1000); await shot(page, 'auth-login-wrong', '로그인: 비밀번호가 틀림')
-    if await page.evaluate("() => { const e = document.getElementById('authForgot'); return e && !e.hidden; }"):
+    if await page.evaluate("() => { const e = document.getElementById('authForgot'); return !!e && e.offsetParent !== null; }"):
         await page.click('#authForgot'); await page.wait_for_timeout(600); await shot(page, 'auth-recover', '비밀번호를 잊었어요')
         await page.fill('#authCode', 'ABCD-EFGH-JKLM')
-        if await page.evaluate("() => !document.getElementById('authPw').hidden"): await page.fill('#authPw', 'dummy-not-a-real-password')
+        if await page.evaluate("() => document.getElementById('authPw').offsetParent !== null"): await page.fill('#authPw', 'dummy-not-a-real-password')
         await page.click('#authGo'); await page.wait_for_timeout(900); await shot(page, 'auth-recover-bad', '복구 코드가 틀림')
     print('site', TAG, 'errors', errs[:4])
     await ctx.close()

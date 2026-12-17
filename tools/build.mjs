@@ -30,22 +30,49 @@ async function bundle(entry, minify) {
 const attr = (s) => String(s).replace(/[&"<>]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 // 사이트 주소: 링크 미리보기(카카오톡 등)는 그림 주소를 전체 주소로 받는다
 const SITE = 'https://holdem-han-pan.vercel.app';
-const SITE_HEAD = ['<meta property="og:type" content="website">', '<meta property="og:site_name" content="홀덤 한 판">', '<meta property="og:title" content="홀덤 한 판">',
-  '<meta property="og:description" content="게임 머니로만 치는 6인 텍사스 홀덤. 결제나 현금 환전은 없어요.">', '<meta property="og:url" content="' + SITE + '/">',
-  '<meta property="og:image" content="' + SITE + '/og.png">', '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
-  '<meta name="twitter:card" content="summary_large_image">', '<link rel="apple-touch-icon" href="/icon-180.png">', '<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">'].join('\n');
-function page(js, config, head, title) {
+// 언어: 마크업의 글자는 src/client/lang/*.js 에서 가져와 언어별로 구워 넣는다 (data-i18n · data-i18n-<속성>).
+// 한국어 페이지는 / · /practice/, 영어 페이지는 /en/ · /en/practice/ (공유 미리보기와 탭 제목이 그 언어로 나온다).
+// 어느 페이지든 고른 언어가 다르면 스크립트가 화면을 보이기 전에 바꿔 입힌다 (i18n.js initLang).
+const LANGS = { ko: (await import(root + 'src/client/lang/ko.js')).default, en: (await import(root + 'src/client/lang/en.js')).default };
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+function text(lang, key) {
+  const v = LANGS[lang][key];
+  if (typeof v !== 'string') throw new Error('언어 파일(' + lang + ')에 마크업용 글자가 없어요: ' + key);
+  return v;
+}
+function bake(src, lang) {
+  return src
+    .replace(/(<[a-zA-Z][^<>]*?\sdata-i18n="([^"]+)"[^<>]*>)(<\/)/g, (m, open, key, close) => open + esc(text(lang, key)) + close)
+    .replace(/\sdata-i18n-(placeholder|aria-label|title|alt)="([^"]+)"/g, (m, a, key) => m + ' ' + a + '="' + attr(text(lang, key)) + '"');
+}
+for (const lang of Object.keys(LANGS)) for (const k of Object.keys(LANGS.ko)) if (!(k in LANGS[lang])) throw new Error(lang + ' 언어 파일에 없는 열쇠: ' + k);
+const siteHead = (lang) => ['<meta property="og:type" content="website">', '<meta property="og:site_name" content="' + attr(text(lang, 'meta.title')) + '">', '<meta property="og:title" content="' + attr(text(lang, 'meta.title')) + '">',
+  '<meta property="og:description" content="' + attr(text(lang, 'meta.og_desc')) + '">', '<meta property="og:url" content="' + SITE + (lang === 'ko' ? '/' : '/' + lang + '/') + '">',
+  '<meta property="og:locale" content="' + (lang === 'ko' ? 'ko_KR' : 'en_US') + '">',
+  '<meta property="og:image" content="' + SITE + (lang === 'ko' ? '/og.png' : '/og-' + lang + '.png') + '">', '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
+  '<meta name="twitter:card" content="summary_large_image">', '<link rel="alternate" hreflang="ko" href="' + SITE + '/">', '<link rel="alternate" hreflang="en" href="' + SITE + '/en/">', '<link rel="alternate" hreflang="x-default" href="' + SITE + '/">',
+  '<link rel="apple-touch-icon" href="/icon-180.png">', '<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">', '<script>window.__ASSET="/assets/"</script>'].join('\n');
+const PRACTICE_HEAD = '<link rel="apple-touch-icon" href="/icon-180.png"><script>window.__ASSET="/assets/"</script>';
+// o: { config, head, lang, title(언어 파일의 열쇠) }
+function page(js, o = {}) {
+  const lang = o.lang || 'ko', config = o.config || null, title = o.title || 'meta.title';
   const hints = config && config.url ? '<link rel="preconnect" href="' + attr(new URL(config.url).origin) + '" crossorigin>' : '';
-  return html.replace('<!--HINTS-->', () => hints).replace('<!--SITEHEAD-->', () => head || '').replace('<title>홀덤 한 판</title>', () => '<title>' + (title || '홀덤 한 판') + '</title>')
+  return bake(html, lang).replace('<html lang="<!--LANG-->">', () => '<html lang="' + lang + '"' + (title === 'meta.title' ? '' : ' data-title="' + title + '"') + '>')
+    .replace('<!--TITLE-->', () => esc(text(lang, title))).replace('<!--DESC-->', () => attr(text(lang, 'meta.desc'))).replace('<!--SEARCH-->', () => attr(text(lang, 'meta.search')))
+    .replace('<!--HINTS-->', () => hints).replace('<!--SITEHEAD-->', () => o.head || '')
     .replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
 }
-for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/function']) mkdirSync(root + d, { recursive: true });
-writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false), null));
-writeFileSync(root + 'dist/site/index.html', page(await bundle('src/client/main-site.js', true), cfg, SITE_HEAD));
-writeFileSync(root + 'dist/site/practice/index.html', page(await bundle('src/client/main-practice.js', true), null, '<link rel="apple-touch-icon" href="/icon-180.png"><script>window.__ASSET="../assets/"</script>', '홀덤 한 판 · 연습'));
+for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/site/en', 'dist/site/en/practice', 'dist/function']) mkdirSync(root + d, { recursive: true });
+writeFileSync(root + 'dist/demo/index.html', page(await bundle('src/client/main-demo.js', false)));
+const siteJs = await bundle('src/client/main-site.js', true), practiceJs = await bundle('src/client/main-practice.js', true);
+for (const lang of Object.keys(LANGS)) {
+  const dir = root + 'dist/site/' + (lang === 'ko' ? '' : lang + '/');
+  writeFileSync(dir + 'index.html', page(siteJs, { config: cfg, head: siteHead(lang), lang }));
+  writeFileSync(dir + 'practice/index.html', page(practiceJs, { head: PRACTICE_HEAD, lang, title: 'meta.title_practice' }));
+}
 // 지운 그림이 남지 않게 먼저 비우고 복사한다
 if (existsSync(ASSETS)) for (const d of ['dist/site/assets/sets', 'dist/demo/assets/sets']) { rmSync(root + d, { recursive: true, force: true }); cpSync(ASSETS, root + d, { recursive: true }); }
-for (const f of ['og.png', 'icon-180.png', 'icon-512.png']) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);
+for (const f of ['og.png', 'og-en.png', 'icon-180.png', 'icon-512.png']) if (existsSync(root + 'src/client/assets/' + f)) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);
 const fn = await build({ entryPoints: [root + 'supabase/functions/holdem/index.ts'], bundle: true, format: 'esm', target: 'es2022', write: false, external: ['npm:*', 'jsr:*'], charset: 'utf8', legalComments: 'none' });
 writeFileSync(root + 'dist/function/index.ts', '// tools/build.mjs 가 만든 파일. 고칠 때는 supabase/functions/holdem/index.ts 와 src/core 를 고친 뒤 다시 빌드한다.\n' + fn.outputFiles[0].text);
-for (const f of ['dist/demo/index.html', 'dist/site/index.html', 'dist/site/practice/index.html', 'dist/function/index.ts']) console.log(f, (readFileSync(root + f).length / 1024).toFixed(0) + ' KB');
+for (const f of ['dist/demo/index.html', 'dist/site/index.html', 'dist/site/en/index.html', 'dist/site/practice/index.html', 'dist/function/index.ts']) console.log(f, (readFileSync(root + f).length / 1024).toFixed(0) + ' KB');
