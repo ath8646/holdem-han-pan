@@ -29,7 +29,7 @@ const LAY = {
 
 export const T = {
   n: 6, me: 0, k: 1, mode: 'port', league: 0, rules: { sb: 10, bb: 20, unit: 10, minBuy: 500, maxBuy: 2000 }, seats: [], hole: [], board: [], sd: {}, shown: new Set(),
-  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', share: false, skin: 'potato', deck: 'classic', timed: false,
+  handNo: 0, button: -1, potAmt: 0, street: 0, runout: false, live: false, echo: false, mine: null, code: '', kind: 'auto', share: false, skin: 'potato', gear: null, deck: 'classic', timed: false,
   potSeen: 0, ask: null, send: null, onEnd: null, onKick: null, onGold: null, onDeck: null, onBonus: null, onSync: null, onGem: null, bonus: 0,
   gemDue: 0, gemShown: -1, // 판에서 칩을 따 받은 자수정: 내 팟을 받을 때 띄울 몫 · 띄운 판 번호
   // 팟 나누기 (2026-12-16): 이번 판에 자리마다 팟에 낸 금액(처음부터 본 판에서만 정확하다 = paidOk), 지금 생긴 팟들(사이드 팟이 있을 때만),
@@ -560,7 +560,8 @@ export function potText(ms) {
   }
   pl.style.opacity = inPlay > 0 ? 1 : 0;
 }
-function face(v, skin) { const e = seatEl[v]; if (e.skin !== skin) { e.skin = skin; e.face.innerHTML = avatar(skin); } }
+// gear: 그 사람이 쓴 꾸미기 { head, face, neck } (없으면 null). 캐릭터나 꾸미기가 바뀔 때만 다시 그린다.
+function face(v, skin, gear) { const e = seatEl[v], k = skin + '|' + (gear ? (gear.head || '') + ',' + (gear.face || '') + ',' + (gear.neck || '') : ''); if (e.skin !== k) { e.skin = k; e.face.innerHTML = avatar(skin, gear); } }
 // 세트 테두리: 기본 세트는 테두리가 없다. pop 이면 바뀐 테두리가 튀어나오듯 나타난다 (왕관이 넘어갈 때).
 function frame(v, set, pop) {
   const f = seatEl[v].avf, id = set && set !== 'classic' ? set : '';
@@ -573,7 +574,7 @@ function plate(seat) {
   if (v) e.root.classList.toggle('empty', !s);
   if (!s) return;
   if (v) C.setSkin(P.bet[v], s.set);
-  face(v, s.skin || 'potato');
+  face(v, s.skin || 'potato', s.gear);
   frame(v, setOf(seat));
   if (v) { e.name.textContent = s.name; counts.set(e.amt, s.stack); e.amt.textContent = fmt(s.stack); }
 }
@@ -1066,7 +1067,7 @@ const H = {
   // 누가 앉고 일어나는 게 보이게 (2026-12-16 사용자: "AI 들도 도중에 사람처럼 나가기도 하고"): 앉으면 「들어왔어요」와 함께 나타나고,
   // 일어나면 「나갔어요」를 잠깐 보인 뒤 사라진다. 사람과 AI 를 똑같이 보여 준다.
   async join(e) {
-    T.seats[e.seat] = { name: e.name, skin: e.skin, set: e.set || 'classic', stack: e.stack, bet: 0, folded: false, allIn: false, inHand: false };
+    T.seats[e.seat] = { name: e.name, skin: e.skin, gear: e.gear || null, set: e.set || 'classic', stack: e.stack, bet: 0, folded: false, allIn: false, inHand: false };
     plate(e.seat);
     if (e.seat === T.me) C.sync(P.stack[0], e.stack);
     else {
@@ -1147,7 +1148,7 @@ function wipe() {
   dbtn.hidden = true; el.potL.hidden = true; el.hint.classList.remove('show');
   if (el.toast) { el.toast.hidden = true; toastN++; }
   for (let v = 0; v < T.n; v++) { seatEl[v].root.className = v ? 'seat empty ' + L().cls[v] : 'seat me'; seatEl[v].lbl.classList.remove('show'); }
-  face(0, T.skin || 'potato');
+  face(0, T.skin || 'potato', T.gear);
   frame(0, T.deck);
   active(-1);
   meta();
@@ -1167,7 +1168,7 @@ export function applyView(view) {
   if ((view.league || 0) !== T.league || view.unit !== C.UNIT) setLeague(view.league || 0);
   T.me = Math.max(0, view.you); T.n = view.size; T.rules = { sb: view.sb, bb: view.bb, unit: view.unit, ante: view.ante || 0, minBuy: view.minBuy, maxBuy: view.maxBuy };
   T.handNo = view.handNo; T.button = view.button; T.code = view.code || ''; T.kind = view.kind || (T.code ? 'private' : 'auto');
-  T.seats = view.seats.map((s) => (s ? { name: s.name, skin: s.skin, set: s.set || 'classic', stack: s.stack, bet: s.bet, folded: s.folded, allIn: s.allIn, inHand: s.inHand } : null));
+  T.seats = view.seats.map((s) => (s ? { name: s.name, skin: s.skin, gear: s.gear || null, set: s.set || 'classic', stack: s.stack, bet: s.bet, folded: s.folded, allIn: s.allIn, inHand: s.inHand } : null));
   epoch++;
   meta();
   T.seats.forEach((s, seat) => {

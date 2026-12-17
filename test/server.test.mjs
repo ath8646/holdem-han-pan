@@ -246,6 +246,80 @@ assert.equal(r.view.seats[r.view.you].set, 'crane', '내 세트(칩·효과)가 
 assert.ok(r.view.seats.filter(Boolean).every((x) => typeof x.set === 'string'), '모든 자리에 세트가 실린다');
 await call(shopper.tok, 'leave', { roomId: r.roomId });
 console.log('  ok 상점: 캐릭터·세트 사기·중복·골드 부족·바꿔 쓰기·테이블에 반영');
+// 꾸미기 (모자 · 안경 · 목 장식): 자수정으로 사서 바로 쓴다. 한 번 사면 어느 캐릭터에나. 칸마다 하나, 벗을 수 있다.
+{
+  const g = await mk('gearbuyer'), pal = await mk('gearpal');
+  r = await call(g.tok, 'me', {});
+  assert.deepEqual([r.profile.gear, r.profile.gears], [{}, []], '처음에는 아무것도 없다');
+  assert.equal((await call(g.tok, 'buy', { kind: 'gear', id: 'nope' })).error, 'bad_item');
+  assert.equal((await call(g.tok, 'buy', { kind: 'gear', id: 'cat' })).error, 'bad_item', '캐릭터 이름은 꾸미기가 아니다');
+  assert.equal((await call(g.tok, 'buy', { kind: 'gear', id: 'cap' })).error, 'gems', '자수정이 없으면 못 산다 (골드가 있어도)');
+  prof(g).gems = 300; // 시험용
+  r = await call(g.tok, 'buy', { kind: 'gear', id: 'cowboy' });
+  assert.deepEqual([r.profile.gems, r.profile.gear, r.profile.gears, r.profile.gold], [150, { head: 'cowboy' }, ['cowboy'], 10000], '자수정 150 을 내고 바로 쓴다 (골드는 그대로)');
+  assert.equal((await call(g.tok, 'buy', { kind: 'gear', id: 'cowboy' })).error, 'owned');
+  r = await call(g.tok, 'buy', { kind: 'gear', id: 'sun' });
+  assert.deepEqual([r.profile.gems, r.profile.gear, r.profile.gears], [110, { head: 'cowboy', face: 'sun' }, ['cowboy', 'sun']], '가진 목록은 목록 순서(머리 → 얼굴 → 목)');
+  r = await call(g.tok, 'buy', { kind: 'gear', id: 'cap' });
+  assert.deepEqual([r.profile.gems, r.profile.gear, r.profile.gears], [95, { head: 'cap', face: 'sun' }, ['cap', 'cowboy', 'sun']], '같은 칸의 새것을 사면 그것으로 바꿔 쓴다');
+  assert.equal((await call(g.tok, 'buy', { kind: 'gear', id: 'chain' })).error, 'gems', '금목걸이 200 은 모자라다');
+  // 바꿔 쓰기 · 벗기
+  assert.equal((await call(g.tok, 'wear', { kind: 'gear', id: 'chain' })).error, 'not_owned');
+  assert.equal((await call(g.tok, 'wear', { kind: 'gear', id: 'nope' })).error, 'bad_item');
+  assert.equal((await call(g.tok, 'wear', { kind: 'gear', id: '', slot: 'tail' })).error, 'bad_item', '칸은 머리 · 얼굴 · 목뿐');
+  assert.equal((await call(g.tok, 'wear', { kind: 'gear' })).error, 'bad_item');
+  assert.deepEqual((await call(g.tok, 'wear', { kind: 'gear', id: 'cowboy' })).profile.gear, { head: 'cowboy', face: 'sun' });
+  assert.deepEqual((await call(g.tok, 'wear', { kind: 'gear', id: 'cowboy', slot: 'neck' })).profile.gear, { head: 'cowboy', face: 'sun' }, '칸은 꾸미기가 정한다 (보낸 칸은 쓰지 않는다)');
+  assert.deepEqual((await call(g.tok, 'wear', { kind: 'gear', id: '', slot: 'face' })).profile.gear, { head: 'cowboy' }, '얼굴 칸을 비운다');
+  assert.deepEqual((await call(g.tok, 'wear', { kind: 'gear', slot: 'neck' })).profile.gear, { head: 'cowboy' }, '빈 칸을 비워도 그대로');
+  assert.deepEqual((await call(g.tok, 'me', {})).profile.gear, { head: 'cowboy' });
+  assert.deepEqual(prof(g).gear, { head: 'cowboy' });
+  await call(g.tok, 'wear', { kind: 'gear', id: 'sun' });
+  // 캐릭터를 바꿔도 꾸미기는 그대로
+  prof(g).gold = 12000;
+  await call(g.tok, 'buy', { skin: 'cat' });
+  assert.deepEqual((await call(g.tok, 'me', {})).profile.gear, { head: 'cowboy', face: 'sun' });
+  // 가지지 않은 것이 어떻게든 적혀 있어도 쓴 것으로 치지 않는다
+  prof(g).gear = { head: 'cowboy', face: 'sun', neck: 'chain', tail: 'x' };
+  assert.deepEqual((await call(g.tok, 'me', {})).profile.gear, { head: 'cowboy', face: 'sun' });
+  prof(g).gear = { head: 'cowboy', face: 'sun' };
+  // 테이블: 내 꾸미기가 모두에게 보이고, 안 꾸민 사람의 자리에는 싣지 않는다. 입장 소식에도 실린다.
+  r = await call(g.tok, 'match', { mode: 'create', buyIn: 800, open: false });
+  const me = r.view.seats[r.view.you];
+  assert.deepEqual([me.skin, me.gear], ['cat', { head: 'cowboy', face: 'sun' }]);
+  const rid = r.roomId, code = r.code;
+  r = await call(pal.tok, 'match', { mode: 'code', code, buyIn: 800 });
+  assert.equal(r.roomId, rid);
+  let v = (await call(pal.tok, 'sync', { roomId: rid })).view;
+  if (v) {
+    const seats = v.seats.filter(Boolean);
+    assert.deepEqual(seats.find((x) => x.name === 'gearbuyer').gear, { head: 'cowboy', face: 'sun' }, '다른 사람 화면에도 꾸민 모습');
+    assert.ok(!('gear' in seats.find((x) => x.name === 'gearpal')), '안 꾸민 자리에는 싣지 않는다');
+  }
+  assert.deepEqual(db.rooms.find((x) => x.id === rid).state.seats.find((x) => x && x.uid === g.id).gear, { head: 'cowboy', face: 'sun' });
+  // 랭킹 · 친구 목록에도 꾸민 모습
+  r = await call(pal.tok, 'ranking', {});
+  assert.deepEqual(r.top.find((x) => x.name === 'gearbuyer').gear, { head: 'cowboy', face: 'sun' });
+  assert.ok(!('gear' in r.top.find((x) => x.name === 'gearpal')));
+  await call(pal.tok, 'friend_add', { username: 'gearbuyer' });
+  await call(g.tok, 'friend_accept', { username: 'gearpal' });
+  r = await call(pal.tok, 'friends', {});
+  assert.deepEqual(r.list.find((x) => x.id === 'gearbuyer').gear, { head: 'cowboy', face: 'sun' });
+  r = await call(g.tok, 'friends', {});
+  assert.ok(!('gear' in r.list.find((x) => x.id === 'gearpal')));
+  await call(g.tok, 'leave', { roomId: rid });
+  await call(pal.tok, 'leave', { roomId: rid });
+  // 관리자는 모두 가진 것으로 친다 (사지 않고 쓴다)
+  const boss = await mk('gearboss');
+  prof(boss).role = 'admin';
+  r = await call(boss.tok, 'me', {});
+  assert.equal(r.profile.gears.length, 18);
+  assert.equal((await call(boss.tok, 'buy', { kind: 'gear', id: 'chain' })).error, 'owned');
+  assert.deepEqual((await call(boss.tok, 'wear', { kind: 'gear', id: 'chain' })).profile.gear, { neck: 'chain' });
+  prof(boss).role = 'player';
+  assert.deepEqual((await call(boss.tok, 'me', {})).profile.gear, {}, '관리자가 아니게 되면 가지지 않은 것은 벗겨진 것으로 보인다');
+  console.log('  ok 꾸미기: 사서 바로 쓰기 · 중복 · 자수정 부족 · 바꿔 쓰기 · 벗기 · 테이블 · 랭킹 · 친구 목록 · 관리자');
+}
 // 리그 세트: 오른 리그까지 받는다. 팔지 않는다.
 {
   const cl = await mk('climber');
@@ -575,10 +649,10 @@ assert.equal(six.reduce((a, u) => a + prof(u).gold, 0), ALL);
 
 let g6 = await gather();
 assert.equal(worthOf(g6.state), ALL);
-let sacts = 0, sx = 0, broke = false;
+let sacts = 0, sx = 0, broke = false, last = null;
 for (let step = 0; step < 2500 && !broke; step++) {
   const st = g6.state(), h = st.hand && !st.hand.done ? st.hand : null;
-  assert.ok(st.seats.every((x) => x && !x.bot));
+  assert.ok(st.seats.every((x) => x && !x.bot), 'step ' + step + ': 자리가 비었다 ' + JSON.stringify({ handNo: st.handNo, last, seats: st.seats.map((x) => x && { bot: x.bot, stack: x.stack, idle: x.idle, away: x.away, leaving: x.leaving, out: x.out }), queue: st.queue.length }));
   for (const [i, x] of st.seats.entries()) {
     if (x.stack >= 10 || (h && h.players[i].inHand)) continue;
     const u = six.find((y) => y.id === x.uid);
@@ -588,9 +662,13 @@ for (let step = 0; step < 2500 && !broke; step++) {
   }
   if (broke) break;
   assert.equal(worthOf(g6.state), ALL, 'step ' + step + ': 골드와 칩의 합이 달라졌다');
-  if (!h) { await poke(g6.id); continue; }
-  const u = six.find((y) => y.id === st.seats[h.toAct].uid), x = rng();
+  // 칩을 바꾸는 사이에 새 판이 시작됐을 수 있으니 판을 다시 읽는다. 예전 값(h)으로 poke 하면, 막 차례가 된 사람이 시간 초과로 처리돼
+  // (한 턴을 흘려보내면 일어난 것으로 친다) 판이 끝난 뒤 자리가 비고, 아래의 '모두 사람' 확인이 가끔 깨졌다.
+  const now = g6.state(), hn = now.hand && !now.hand.done ? now.hand : null;
+  if (!hn) { await poke(g6.id); continue; }
+  const u = six.find((y) => y.id === now.seats[hn.toAct].uid), x = rng();
   const a = x < 0.22 ? { type: 'fold' } : x < 0.7 ? { type: 'call' } : x < 0.96 ? { type: 'raise', to: 20 + Math.floor(rng() * 30) * 10 } : { type: 'raise', to: 999999 };
+  last = { seat: hn.toAct, a, street: hn.street };
   assert.ok((await call(u.tok, 'act', { roomId: g6.id, action: a })).ok); sacts++;
 }
 assert.equal(worthOf(g6.state), ALL);

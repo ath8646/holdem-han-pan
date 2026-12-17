@@ -3,7 +3,7 @@
 //  · /auth/v1/…                로그인 · 로그아웃 (가짜: 가입할 때 적은 비밀번호와 같으면 세션을 준다)
 //  · /rest/v1/room_events      방 소식 읽기 (모두에게 가는 줄 + 나에게만 가는 줄)
 //  · /realtime/…               없다 (종이 안 들리면 화면이 짧은 간격으로 직접 읽는다)
-//  · /__test                   시험용: 제한 시간 줄이기 · 지금 상태 보기 · 시계 앞당기기
+//  · /__test                   시험용: 제한 시간 줄이기 · 지금 상태 보기 · 시계 앞당기기 · 골드와 자수정 맞추기
 //  · 그 밖의 주소              dist/site 의 파일 (페이지 안의 Supabase 주소는 이 서버 주소로 바꿔서 준다)
 // 진짜 계정 · 진짜 서버와는 아무 연결이 없다. 쓰는 법: node tools/build.mjs && node test/online-server.mjs  → 첫 줄에 포트를 적는다
 import { build } from 'esbuild';
@@ -75,12 +75,13 @@ const srv = createServer(async (req, res) => {
       if (b.turnMs) for (const r of db.rooms) { r.state.turnMs = b.turnMs; }
       if (b.skew) skew += b.skew;
       if (b.gold) { const pr = db.profiles.find((x) => x.username === b.gold.user); if (pr) pr.gold = b.gold.to; }
+      if (b.gems) { const pr = db.profiles.find((x) => x.username === b.gems.user); if (pr) pr.gems = b.gems.to; }
       return send(res, 200, {
         rooms: db.rooms.map((r) => ({ id: r.id, code: r.state.code || null, kind: r.state.kind || null, handNo: r.state.handNo, active: !!(r.state.hand && !r.state.hand.done), toAct: r.state.hand && !r.state.hand.done ? r.state.hand.toAct : -1,
           deadlineIn: (r.state.deadline || 0) - Date.now(), turnMs: r.state.turnMs, queue: (r.state.queue || []).length,
-          seats: r.state.seats.map((s) => (s ? { name: s.name, bot: !!s.bot, stack: s.stack, leaving: !!s.leaving, away: s.away || 0 } : null)) })),
+          seats: r.state.seats.map((s) => (s ? { name: s.name, bot: !!s.bot, stack: s.stack, leaving: !!s.leaving, away: s.away || 0, gear: s.gear || null } : null)) })),
         members: db.room_members.length,
-        users: db.profiles.map((x) => ({ user: x.username, gold: Number(x.gold), gems: Number(x.gems) || 0, id: x.id })),
+        users: db.profiles.map((x) => ({ user: x.username, gold: Number(x.gold), gems: Number(x.gems) || 0, id: x.id, gear: x.gear || {}, gears: x.gears || [] })),
       });
     }
     // 페이지와 그림 · 글꼴

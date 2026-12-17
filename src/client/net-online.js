@@ -17,7 +17,7 @@ const storedUid = () => { try { const s = JSON.parse(store.getItem(AUTH_KEY) || 
 export function createOnline(cfg, opt) {
   // 실시간 연결의 심장 박동은 워커에서 보낸다: 다른 탭을 보고 있어도 연결이 끊기지 않게 (탭이 뒤로 가면 타이머가 느려진다)
   const sb = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY }, realtime: { worker: true } });
-  const me = { name: '', id: '', firstWin: true, recovery: false, gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
+  const me = { name: '', id: '', firstWin: true, recovery: false, gold: 0, gems: 0, league: 0, role: 'player', skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], gear: {}, gears: [], stats: { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, settings: { sound: 1, haptic: 1, speed: 1, league: 0 } };
   const subs = [];
   const buf = new Map();
   let roomId = null, seq = 0, chan = null, timer = 0, lastRow = 0, nextTick = 0, draining = false, queued = false, handNo = 0, mailOf = '', mailFor = '';
@@ -64,6 +64,7 @@ export function createOnline(cfg, opt) {
     me.tut = p.tut === undefined ? 'old' : p.tut; // 홀덤 배우기: null 이면 아직 안 물었다 (가입하고 처음)
     if (Number(p.gemGot) > 0) me.gemGot = (me.gemGot || 0) + Number(p.gemGot); // 리그에 올라 막 받은 자수정 (홈이 한 번 알리고 지운다)
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
+    me.gear = p.gear && typeof p.gear === 'object' ? p.gear : {}; me.gears = Array.isArray(p.gears) ? p.gears : []; // 쓰고 있는 꾸미기 { head, face, neck } · 가진 꾸미기
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
     me.free = Number.isFinite(p.free) ? p.free : 3; // 오늘 남은 무료 골드
     me.att = { n: Number(p.att && p.att.n) || 0, today: !!(p.att && p.att.today), day: dayStart(Date.now()) }; // 출석 체크: 받은 칸 수 · 오늘 받았는지 · 그 「오늘」이 언제인지 (자정을 넘기면 다시 받을 수 있다)
@@ -289,9 +290,9 @@ export function createOnline(cfg, opt) {
       catch (e) { if (e.code === 'attended') me.att = { n: me.att ? me.att.n : 0, today: true, day: dayStart(Date.now()) }; throw e; }
     },
     async friendHistory(username) { return call('friend_history', { username }); },
-    // kind: 'skin'(캐릭터) 또는 'deck'(카드 스킨)
+    // kind: 'skin'(캐릭터) · 'deck'(카드 세트) · 'gear'(꾸미기). 꾸미기를 벗을 때는 id 없이 slot(칸)만 보낸다.
     async buy(kind, id) { await profiled('buy', { kind, id }); },
-    async wear(kind, id) { await profiled('wear', { kind, id }); },
+    async wear(kind, id, slot) { await profiled('wear', slot ? { kind, id: id || '', slot } : { kind, id }); },
     async friends() { return call('friends'); },
     async friendAdd(username) { return call('friend_add', { username }); },
     async friendAccept(username) { return call('friend_accept', { username }); },

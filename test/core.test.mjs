@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import * as E from '../src/core/engine.js';
 import * as R from '../src/core/room.js';
-import { STYLES, preflopPct, decide } from '../src/core/bots.js';
+import { STYLES, preflopPct, decide, recall, trust, MEM_SEEN } from '../src/core/bots.js';
 import { LEAGUES, rankFor, RANKS, gemsFor, GEM_REWARDS, FIRST_WIN_GEMS, winGems, WIN_GEMS_MAX } from '../src/core/leagues.js';
 const GOLDL = LEAGUES.slice(0, RANKS);
 import { SKINS, DECKS, SHOP_DECKS, ownedDecks, canWearDeck, forSale } from '../src/core/skins.js';
+import { GEAR, SLOTS, gearOf, gearIn, wornGear, ownedGear, botGear } from '../src/core/gear.js';
+import { avatar, GEAR_ART } from '../src/client/avatars.js';
 import { BOT_NAMES, pickBotName, suggestNick } from '../src/core/names.js';
 import { NICK_RE, normNick, newRecovery, normRecovery, showRecovery } from '../src/core/social.js';
 import { splitPots, paidAdd, potNames, potTags, topWinner, josa } from '../src/core/pots.js';
@@ -954,5 +956,259 @@ const deckFor = (pops) => C(pops).reverse();
   for (let k = 0; k < 12 && R.active(room3) && R.autoSeat(room3) < 0; k++) R.action(room3, R.toAct(room3), { type: 'call' });
   if (R.active(room3) && R.autoSeat(room3) >= 0) { const b = R.toAct(room3), e3 = R.timeout(room3); assert.ok(!e3.some((e) => e.t === 'kick') && !room3.seats[b].leaving && !room3.seats[b].away); }
   ok('한 턴을 흘려보내면 일어난다: 체크·폴드로 넘기고 · 그 사람에게만 알리고 · 남은 판은 자동 · 판이 끝나면 칩을 돌려주고 자리를 비움');
+}
+// 꾸미기 (모자 · 안경 · 목 장식)
+{
+  const rng = E.rng32(77);
+  assert.equal(GEAR.length, 18);
+  assert.equal(new Set(GEAR.map((g) => g.id)).size, GEAR.length, '이름이 겹치지 않는다');
+  assert.deepEqual(SLOTS, ['head', 'face', 'neck']);
+  assert.deepEqual(SLOTS.map((s) => gearIn(s).length), [8, 6, 4]);
+  for (const s of SLOTS) { const l = gearIn(s); assert.ok(l.every((g, i) => g.price > 0 && Number.isInteger(g.price) && (!i || g.price >= l[i - 1].price)), s + ': 값이 싼 것부터'); }
+  assert.equal(GEAR.reduce((a, g) => a + g.price, 0), 1160);
+  assert.ok(GEAR.every((g) => !SKINS.some((k) => k.id === g.id) && !DECKS.some((d) => d.id === g.id)), '캐릭터 · 세트와 이름이 겹치지 않는다');
+  // 그림: 목록의 꾸미기는 모두 그림이 있고, 그림만 있는 것도 없다. 어느 캐릭터에 씌워도 그려진다.
+  for (const s of SLOTS) assert.deepEqual([...GEAR_ART[s]].sort(), gearIn(s).map((g) => g.id).sort(), s + ': 그림과 목록이 같다');
+  const plain = avatar('cat');
+  for (const k of SKINS) for (const g of GEAR) {
+    const svg = avatar(k.id, { [g.slot]: g.id });
+    assert.ok(svg.length > avatar(k.id).length + 40 && svg.startsWith('<svg class="avt"') && svg.endsWith('</svg>') && !/NaN|undefined|Infinity/.test(svg), k.id + ' + ' + g.id);
+  }
+  assert.equal(avatar('cat', null), plain);
+  assert.equal(avatar('cat', {}), plain);
+  assert.equal(avatar('cat', { head: 'nope', face: 'cap', neck: 7 }), plain, '모르는 꾸미기 · 칸이 다른 꾸미기는 그리지 않는다');
+  assert.equal(avatar('nope', { head: 'cap' }), avatar('potato', { head: 'cap' }), '모르는 캐릭터는 감자');
+  // 높은 모자는 머리가 높은 캐릭터에서 줄여 그린다 (동그라미 밖으로 나가지 않게)
+  const sc = (svg) => Number(/scale\(([\d.]+)\)">(?!.*scale\()/s.exec(svg)[1]);
+  assert.ok(sc(avatar('ghost', { head: 'party' })) < sc(avatar('potato', { head: 'party' })));
+  // 쓰고 있는 것 정리
+  assert.deepEqual(wornGear({ head: 'cap', face: 'sun', neck: 'bow' }), { head: 'cap', face: 'sun', neck: 'bow' });
+  assert.deepEqual(wornGear({ head: 'sun', face: 'cap', neck: 'nope', tail: 'cap' }), null, '칸이 다르거나 모르는 것은 뺀다');
+  assert.deepEqual(wornGear({ head: 'cap', face: 'sun' }, ['sun']), { face: 'sun' }, '가진 것만');
+  for (const bad of [null, undefined, 'cap', 3, [], { head: null }, { head: {} }]) assert.equal(wornGear(bad), null);
+  assert.deepEqual(ownedGear(['sun', 'nope', 'cap', 'sun']), ['cap', 'sun'], '가진 목록은 아는 것만 · 목록 순서로');
+  assert.deepEqual(ownedGear(null), []);
+  assert.equal(gearOf('cowboy').price, 150);
+  assert.equal(gearOf('nope'), null);
+  // 자리 · 입장 · 현재 상태에 실린다 (없으면 싣지 않는다)
+  const room = R.createRoom('g');
+  const j = R.join(room, { uid: 'u', name: 'u', skin: 'cat', gear: { head: 'cowboy', face: 'sun', junk: 1 }, stack: 10000 });
+  assert.deepEqual(j.events.find((e) => e.t === 'join').gear, { head: 'cowboy', face: 'sun' });
+  assert.deepEqual(R.view(room, 0).seats[0].gear, { head: 'cowboy', face: 'sun' });
+  const j2 = R.join(R.createRoom('g2'), { uid: 'v', name: 'v', stack: 10000 });
+  assert.ok(!('gear' in j2.events[0]) && j2.events[0].skin === 'potato');
+  // 판 도중에 줄을 선 사람도 앉을 때 꾸미기가 실린다
+  const rq = R.createRoom('gq');
+  R.join(rq, { uid: 'a', name: 'a', stack: 10000 });
+  R.maintain(rq, { rng, name: () => 'ai', fill: true });
+  R.begin(rq, rng);
+  for (const x of rq.seats) if (x && x.bot) { rq.seats[rq.seats.indexOf(x)] = x; }
+  const q = R.join(rq, { uid: 'b', name: 'b', gear: { neck: 'chain' }, stack: 10000 });
+  if (q.queued) {
+    while (R.active(rq)) R.action(rq, R.toAct(rq), { type: 'fold' });
+    const m = R.maintain(rq, { rng, name: () => 'ai', fill: true });
+    const jb = m.events.find((e) => e.t === 'join' && e.name === 'b');
+    assert.deepEqual(jb.gear, { neck: 'chain' });
+  }
+  // AI 의 꾸미기: 리그가 높을수록 자주 · 그 리그에서 살 만한 값까지만 · 칸이 맞는 것만 · 대개 하나
+  const cap = [40, 60, 90, 120, 150, 200, 200, 200];
+  let prev = 0;
+  for (let lg = 0; lg < RANKS; lg++) {
+    let worn = 0, one = 0; const N = 6000;
+    for (let i = 0; i < N; i++) {
+      const g = botGear(lg, rng);
+      if (!g) continue;
+      worn++;
+      const ids = Object.entries(g);
+      if (ids.length === 1) one++;
+      assert.ok(ids.length >= 1 && ids.length <= 3 && ids.every(([s, id]) => gearOf(id) && gearOf(id).slot === s && gearOf(id).price <= cap[lg]), LEAGUES[lg].name + ' ' + JSON.stringify(g));
+    }
+    const p = worn / N;
+    assert.ok(p > prev + 0.03 && p < 0.7, LEAGUES[lg].name + ': 높은 리그일수록 자주 꾸민다 ' + p);
+    assert.ok(one / worn > 0.6 && one / worn < 0.8, LEAGUES[lg].name + ': 대개 하나만 ' + one / worn);
+    prev = p;
+  }
+  assert.ok(botGear(99, rng) === null || typeof botGear(99, rng) === 'object');
+  // 새로 앉는 AI 도 꾸미기를 갖고 앉는다 (자리와 입장 소식에 같은 값)
+  let seen = 0, total = 0;
+  for (let i = 0; i < 80; i++) {
+    const rm = R.createRoom('gb' + i, { league: 5 });
+    R.join(rm, { uid: 'u', name: 'u', stack: rm.minBuy });
+    const m = R.maintain(rm, { rng, name: () => 'b' + i, fill: true });
+    for (const e of m.events.filter((x) => x.t === 'join' && x.name !== 'u')) {
+      total++;
+      const seat = rm.seats[e.seat];
+      assert.deepEqual(e.gear || null, seat.gear);
+      assert.deepEqual(R.view(rm, 0).seats[e.seat].gear || null, seat.gear);
+      if (seat.gear) seen++;
+    }
+  }
+  assert.ok(seen / total > 0.3 && seen / total < 0.66, '마스터 리그의 AI 는 절반쯤 꾸민다: ' + seen + '/' + total);
+  ok('꾸미기: 목록 · 그림 · 정리 · 자리와 입장에 실림 · AI 의 꾸미기');
+}
+// 테이블 기억 (2026-12-17 사용자: "계속 올인만 해본 결과 ai들은 전부 자기가 높은 패 안나올때까지 거절만 해"):
+// AI 는 같은 테이블에서 본 큰 수를 기억하고, 같은 사람이 거듭하면 넓게 받는다. 한두 번으로는 달라지지 않고, 성향마다 빠르기가 다르다.
+{
+  // 읽기: 내가 앉은 뒤의 판만, 최근 MEM_SEEN 판만
+  assert.equal(recall(null, 0), null);
+  assert.equal(recall([[3, 1, 0]], 3), null, '앉기 전의 판은 모른다');
+  const lst = []; for (let i = 1; i <= 14; i++) lst.push([i, i % 2 ? 1 : 0, i === 13 ? 1 : i === 11 ? 3 : 0]);
+  const r = recall(lst, 0);
+  assert.equal(r.n, MEM_SEEN); assert.equal(r.jam, 5); assert.equal(r.weak, 1); assert.equal(r.strong, 1); assert.equal(r.big + r.post, 0);
+  assert.deepEqual(recall([[5, 2, 0], [6, 4, 0], [7, 3, 0]], 5), { n: 2, jam: 1, big: 1, post: 1, weak: 0, strong: 0 });
+  // 믿는 정도: 한두 번은 누구도 움직이지 않는다. 잘 안 접는 성향(곰)이 가장 먼저, 신중한 성향(바위)이 가장 늦게 믿고, 여섯 번이면 모두 믿는다
+  for (const st of STYLES) { assert.equal(trust(1, st), 0); assert.equal(trust(2, st), 0); assert.equal(trust(6, st), 1); assert.ok(trust(4, st) >= trust(3, st)); }
+  const bear = STYLES[3], rock = STYLES[0];
+  assert.ok(trust(3, bear) > 0.4 && trust(3, rock) < 0.1 && trust(3, rock) > 0, '세 번째에 곰은 꽤, 바위는 아주 조금');
+  assert.ok(STYLES.every((st) => trust(3, st) <= trust(3, bear) && trust(3, st) >= trust(3, rock)));
+
+  // 판마다 적기: 프리플랍 올인(1) · 크게 올림(2) · 플랍 이후 팟만큼(4). 따라가기만 한 사람은 0. 최근 12판만 남는다.
+  const rng = E.rng32(404);
+  const room = R.createRoom('mem', { league: 0 });
+  R.join(room, { uid: 'h', name: 'h', stack: room.bb * 100 });
+  R.maintain(room, { rng, name: () => 'b' });
+  assert.ok(room.seats.every(Boolean));
+  const hs = R.seatOf(room, 'h'), foldAll = () => { let g = 0; while (R.active(room) && g++ < 40) { const t = R.toAct(room); R.action(room, t, { type: t === hs ? 'check' : 'fold' }); } };
+  const fresh = () => { room.seats.forEach((x) => { x.stack = room.bb * 100; }); room.hand = null; R.begin(room, rng); };
+  const toHuman = (how) => { let g = 0; while (R.active(room) && R.toAct(room) !== hs && g++ < 20) R.action(room, R.toAct(room), { type: how || 'fold' }); };
+  // (가) 사람이 프리플랍에 올인하고 모두 접는다
+  fresh(); toHuman();
+  if (R.active(room)) { R.action(room, hs, { type: 'raise', to: E.legal(room.hand).maxTo }); foldAll(); }
+  assert.ok(!R.active(room));
+  const last = () => room.seats[hs].rec[room.seats[hs].rec.length - 1];
+  assert.deepEqual(last(), [room.handNo, 1, 0], '올인한 판: 표시 1, 패는 안 보였다');
+  assert.ok(room.seats.every((x, i) => i === hs || x.rec[x.rec.length - 1][1] === 0), '접기만 한 AI 는 표시가 없다');
+  // (나) 크게 올림: 블라인드의 8배 (올인은 아니다)
+  fresh(); toHuman('fold');
+  if (R.active(room) && E.legal(room.hand).canRaise) { R.action(room, hs, { type: 'raise', to: room.bb * 8 }); foldAll(); assert.deepEqual(last(), [room.handNo, 2, 0], '크게 올린 판: 표시 2'); }
+  else foldAll();
+  // (다) 보통 크기(3배)는 적지 않는다
+  fresh(); toHuman('fold');
+  if (R.active(room) && E.legal(room.hand).canRaise) { R.action(room, hs, { type: 'raise', to: room.bb * 3 }); foldAll(); assert.deepEqual(last(), [room.handNo, 0, 0], '보통 레이즈는 표시가 없다'); }
+  else foldAll();
+  // (라) 플랍 이후 팟만큼 걸기: 모두 따라와 플랍을 보고, 사람이 팟만큼 건다. 쇼다운까지 가면 보인 패의 세기도 적는다
+  {
+    fresh();
+    let g = 0, bet = false;
+    while (R.active(room) && g++ < 200) {
+      const t = R.toAct(room), h = room.hand, L = E.legal(h);
+      if (t === hs && h.street === 1 && !bet && L.canRaise) { bet = true; R.action(room, t, { type: 'raise', to: Math.min(L.maxTo, L.bet + L.pot) }); }
+      else R.action(room, t, { type: L.canCheck ? 'check' : 'call' });
+    }
+    assert.ok(bet, '플랍에서 팟만큼 걸었다');
+    const e = last();
+    assert.equal(e[0], room.handNo); assert.equal(e[1], 4, '플랍 이후 팟만큼: 표시 4'); assert.ok(e[2] >= 1 && e[2] <= 3, '쇼다운에서 보인 패의 세기');
+  }
+  // (마) 쇼다운에서 보인 패: 프리플랍 올인은 손에 든 두 장으로 본다 (7 2 는 약함, A A 는 좋음)
+  for (const [cards, want] of [['7s 2h', 1], ['As Ah', 3], ['Ts 9s', 2]]) {
+    fresh(); toHuman('fold');
+    if (!R.active(room)) continue;
+    room.hand.players[hs].hole = C(cards);
+    R.action(room, hs, { type: 'raise', to: E.legal(room.hand).maxTo });
+    let g = 0, called = false;
+    while (R.active(room) && g++ < 40) { const t = R.toAct(room); R.action(room, t, { type: called ? 'fold' : 'call' }); called = true; }
+    assert.deepEqual(last(), [room.handNo, 1, want], cards + ' 로 올인한 것이 보였다');
+  }
+  for (let i = 0; i < 20; i++) { fresh(); foldAll(); }
+  assert.ok(room.seats.every((x) => x.rec.length === 12), '최근 12판만 남긴다');
+  // 화면으로는 가지 않는다
+  fresh();
+  const leak = JSON.stringify(R.view(room, hs));
+  assert.ok(!/"rec"|"note"|"sat"|"plan"/.test(leak), '기억 · 앉은 판 · 떠날 판은 화면에 보내지 않는다');
+  foldAll();
+
+  // 거듭 올인한 사람을 상대로: 좋은 패가 아니어도 괜찮은 패면 받는다. 기억이 없거나(read: null) 한두 번만 봤으면 예전처럼 접는다.
+  const face = (style, hole, shoves, opts) => {
+    const rm = R.createRoom('mem2', { league: 0 });
+    R.join(rm, { uid: 'h', name: 'h', stack: rm.bb * 100 });
+    R.maintain(rm, { rng: E.rng32(5), name: () => 'b' });
+    const me = R.seatOf(rm, 'h');
+    rm.seats.forEach((x) => { if (x.bot) x.style = style; });
+    const one = (shove) => {
+      rm.seats.forEach((x) => { x.stack = rm.bb * 100; }); rm.hand = null; R.begin(rm, E.rng32(900 + rm.handNo));
+      let g = 0;
+      while (R.active(rm) && R.toAct(rm) !== me && g++ < 20) R.action(rm, R.toAct(rm), { type: 'fold' });
+      if (!R.active(rm)) return null;
+      R.action(rm, me, shove ? { type: 'raise', to: E.legal(rm.hand).maxTo } : { type: 'fold' });
+      return R.active(rm) ? R.toAct(rm) : null;
+    };
+    // 사람이 큰 블라인드인 판은 모두 접어서 사람 차례가 오지 않는다: 올인을 shoves 번 채울 때까지 판을 돌린다
+    for (let done = 0, guard = 0; done < shoves && guard < 40; guard++) { if (one(true) != null) done++; let g = 0; while (R.active(rm) && g++ < 20) R.action(rm, R.toAct(rm), { type: 'fold' }); }
+    let seat = null, tries = 0;
+    while (seat == null && tries++ < 12) { seat = one(true); if (seat == null) { let g = 0; while (R.active(rm) && g++ < 20) R.action(rm, R.toAct(rm), { type: 'fold' }); } }
+    assert.ok(seat != null && rm.seats[seat].bot, 'AI 가 올인을 받는 자리');
+    rm.hand.players[seat].hole = C(hole);
+    const out = {};
+    const a = R.botAction(rm, seat, () => 0.5, { out, ...(opts || {}) });
+    return { a, out, rm, seat, me };
+  };
+  // A 9 (다른 무늬): 올인 한 번에는 누구도 받지 않는 패
+  for (let st = 0; st < STYLES.length; st++) {
+    assert.equal(face(st, 'As 9h', 0).a.type, 'fold', STYLES[st].key + ': 처음 보는 올인에는 접는다');
+    assert.equal(face(st, 'As 9h', 2).a.type, 'fold', STYLES[st].key + ': 두 번 본 것으로는 달라지지 않는다');
+    const six = face(st, 'As 9h', 6);
+    assert.equal(six.a.type, 'call', STYLES[st].key + ': 여섯 번 거듭 올인한 사람에게는 받는다');
+    assert.ok(six.out.adapt > 0.9 && six.out.range > 0.2);
+    assert.equal(face(st, 'As 9h', 6, { read: null }).a.type, 'fold', STYLES[st].key + ': 기억이 없으면 예전처럼 접는다');
+    assert.equal(face(st, '7s 2h', 6).a.type, 'fold', STYLES[st].key + ': 그래도 아무 패로나 받지는 않는다');
+  }
+  // 성향마다 빠르기가 다르다: 세 번 본 뒤 K T 같은 무늬는 곰만 받고, 여섯 번 뒤의 넓이는 곰 > 불 > 여우 > 보통 > 바위
+  const after3 = STYLES.map((_, st) => face(st, 'Ks Ts', 3).out.range);
+  assert.ok(after3[3] > 2 * after3[0] && after3[3] > after3[4] && after3[4] > after3[2] && after3[2] > after3[1] && after3[1] > after3[0], '세 번 본 뒤: ' + after3.map((x) => x.toFixed(3)).join(' '));
+  const after6 = STYLES.map((_, st) => face(st, 'Ks Ts', 6).out.range);
+  assert.ok(after6[3] > after6[4] && after6[4] > after6[2] && after6[2] > after6[1] && after6[1] > after6[0], '여섯 번 본 뒤: ' + after6.map((x) => x.toFixed(3)).join(' '));
+  assert.ok(after6[0] > 0.2 && after6[0] < 0.35 && after6[3] > 0.45 && after6[3] <= 0.7);
+  // 이미 다른 사람이 받았으면 훨씬 조심한다
+  {
+    const f = face(1, 'As 9h', 6);
+    R.action(f.rm, f.seat, { type: 'call' });
+    if (R.active(f.rm) && f.rm.seats[R.toAct(f.rm)].bot) {
+      const t = R.toAct(f.rm), out = {};
+      f.rm.hand.players[t].hole = C('Ad 9c');
+      const a = R.botAction(f.rm, t, () => 0.5, { out });
+      assert.ok(out.range < f.out.range * 0.75, '받은 사람이 있으면 좁힌다: ' + out.range + ' < ' + f.out.range);
+      assert.equal(a.type, 'fold');
+    }
+  }
+  // 새로 앉은 AI 는 앉기 전의 판을 모른다
+  {
+    const f = face(3, 'As 9h', 6);
+    f.rm.seats[f.seat].sat = f.rm.handNo - 1; // 이번 판 바로 전에 앉았다
+    const out = {};
+    assert.equal(R.botAction(f.rm, f.seat, () => 0.5, { out }).type, 'fold', '방금 앉은 AI 는 처음 보는 올인이다');
+    assert.ok(!out.adapt);
+    assert.equal(R.readOf(f.rm, f.seat, f.me), null);
+    assert.equal(R.readOf(f.rm, f.me, f.seat), null, '사람 자리는 기억으로 두지 않는다');
+  }
+  // Claude 의 수 다듬기: 기억으로 넓혀서 규칙이 받자고 하면, 큰 금액이어도 받는다. 기억이 없으면 예전처럼 Claude 대로 접는다.
+  {
+    const f = face(1, 'As 9h', 6);
+    assert.deepEqual(R.steady(f.rm, { type: 'fold' }, f.a, f.out), { type: 'call' }, '거듭 올인한 사람: 규칙대로 받는다');
+    assert.deepEqual(R.steady(f.rm, { type: 'fold' }, { type: 'call' }, {}), { type: 'fold' }, '기억이 없으면 Claude 대로 접는다');
+    f.rm.hand.players[f.seat].hole = C('Qs 7h'); // 규칙은 접는 패 (상위 절반 조금 아래): 기억이 있으면 Claude 가 받겠다는 것을 막지 않는다
+    const q = preflopPct(C('Qs 7h'));
+    assert.ok(q < 0.5 && q > 0.36, 'Q 7: ' + q);
+    assert.deepEqual(R.steady(f.rm, { type: 'call' }, { type: 'fold' }, { adapt: 1 }), { type: 'call' });
+    assert.deepEqual(R.steady(f.rm, { type: 'call' }, { type: 'fold' }, {}), { type: 'fold' });
+  }
+  // 일어났다가 같은 테이블에 다시 앉아도 기억은 남는다 (그 사이 판이 지나도 그 사람의 마지막 판들을 기억한다)
+  {
+    const f = face(1, 'As 9h', 6);
+    let g = 0; while (R.active(f.rm) && g++ < 20) R.action(f.rm, R.toAct(f.rm), { type: 'fold' });
+    const before = f.rm.seats[f.me].rec.slice();
+    assert.ok(before.filter((e) => e[1] === 1).length >= 6);
+    const out = R.leave(f.rm, 'h');
+    assert.ok(out.done && R.seatOf(f.rm, 'h') < 0 && f.rm.memo && f.rm.memo.h);
+    assert.ok(!/"memo"|"rec"/.test(JSON.stringify(R.view(f.rm, -1))));
+    const j = R.join(f.rm, { uid: 'h', name: 'h', stack: f.rm.bb * 100 });
+    assert.ok(j && !j.queued);
+    assert.deepEqual(f.rm.seats[R.seatOf(f.rm, 'h')].rec, before, '다시 앉으면 그 기록이 따라온다');
+    assert.ok(!f.rm.memo.h);
+    // 큰 수를 둔 적이 없는 사람은 남기지 않는다 · 여섯 사람까지만 남긴다
+    const rm = R.createRoom('memo', { league: 0 });
+    for (let i = 0; i < 8; i++) { R.join(rm, { uid: 'p' + i, name: 'p' + i, stack: rm.bb * 50 }); rm.seats[R.seatOf(rm, 'p' + i)].rec = [[1, i === 7 ? 0 : 1, 0]]; R.leave(rm, 'p' + i); }
+    assert.deepEqual(Object.keys(rm.memo), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], '여섯 사람까지, 큰 수를 둔 사람만');
+  }
+  ok('테이블 기억: 큰 수를 판마다 적음 · 한두 번은 그대로 · 거듭 올인하면 넓게 받음 · 성향마다 다름 · 다시 앉아도 기억 · 화면에 안 보냄');
 }
 console.log(n + ' groups passed');

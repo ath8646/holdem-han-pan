@@ -11,3 +11,4 @@ test/.net-mock.mjs
 test/.net.bundle.mjs
 test/.chips-entry.mjs
 test/.chips.bundle.mjs
+test/.online.bundle.mjs

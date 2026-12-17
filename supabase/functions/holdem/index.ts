@@ -6,6 +6,7 @@ import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
 import { SKINS, DECKS, CROWN, ownedDecks, canWearDeck } from '../../../src/core/skins.js';
+import { GEAR, SLOTS, gearOf, wornGear, ownedGear } from '../../../src/core/gear.js';
 import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS, WIN_GEMS_MAX, ATTEND } from '../../../src/core/leagues.js';
 import { GIFT, FRIEND_MAX, newCode, normCode, dayStart, normNick, newRecovery, normRecovery, showRecovery } from '../../../src/core/social.js';
 import { pickBotName } from '../../../src/core/names.js';
@@ -73,7 +74,7 @@ async function champion() {
 }
 
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery,tut,att_day,att_n').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,gear,gears,league,role,crown,free_day,free_n,win_day,recovery,tut,att_day,att_n').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
   // 리그에 처음 오르면 자수정을 받는다 (이미 오른 리그의 몫도 한 번).
@@ -89,7 +90,10 @@ async function profileOf(uid: string) {
 // 리그 세트는 그 리그에 올라 있을 때만
 const baseOf = (p: any) => (p.deck && p.deck !== CROWN && canWearDeck(p.deck, p.league) ? p.deck : 'classic');
 const deckIn = (p: any) => (p.role === 'admin' ? p.deck || 'classic' : p.champ && p.crown !== false ? CROWN : baseOf(p));
-const ALL_SKINS = SKINS.map((x) => x.id), ALL_DECKS = DECKS.map((x) => x.id);
+const ALL_SKINS = SKINS.map((x) => x.id), ALL_DECKS = DECKS.map((x) => x.id), ALL_GEAR = GEAR.map((x) => x.id);
+// 꾸미기: 가진 것(관리자는 전부)과 지금 쓰는 것 { head, face, neck }. 가지지 않은 것 · 모르는 것 · 칸이 다른 것은 쓴 것으로 치지 않는다.
+const gearsOf = (p: any) => (p.role === 'admin' ? ALL_GEAR : ownedGear(p.gears));
+const gearIn = (p: any) => wornGear(p.gear, gearsOf(p));
 // 무료 골드는 한국 시간으로 하루에 정해진 번만 받는다: 오늘 날짜(YYYY-MM-DD)와 오늘 남은 번
 const kstDay = () => new Date(dayStart(Date.now()) + 9 * 3600000).toISOString().slice(0, 10);
 const freeLeft = (p: any) => Math.max(0, R.RULES.freeMax - (p.free_day === kstDay() ? Number(p.free_n) || 0 : 0));
@@ -100,6 +104,7 @@ const pub = (p: any) => {
     name: p.nickname, id: p.username, gold: Number(p.gold), gems: Number(p.gems) || 0, league: p.league || 0, role: boss ? 'admin' : 'player', stats: p.stats, settings: p.settings,
     skin: p.skin || 'potato', skins: boss ? ALL_SKINS : p.skins || ['potato'],
     deck: deckIn(p), decks: boss ? ALL_DECKS : ownedDecks(p.decks, p.league, p.champ ? [CROWN] : []), // 산 세트 + 오른 리그까지의 리그 세트 (+ 1등이면 왕관)
+    gear: gearIn(p) || {}, gears: gearsOf(p), // 쓰고 있는 꾸미기 · 가진 꾸미기
     champ: !!p.champ, rank: p.rank ?? null, free: freeLeft(p), ...(p.gemGot ? { gemGot: p.gemGot } : {}),
     firstWin: p.win_day !== kstDay(), recovery: !!p.recovery, // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
     att: { n: Number(p.att_n) || 0, today: p.att_day === kstDay() }, // 출석 체크: 지금까지 받은 칸 수 · 오늘 받았는지
@@ -266,6 +271,17 @@ const LEVEL = [
   '동네에서 잘 친다는 소리를 듣는 사람이다. 탄탄하게 두지만 프로처럼 정밀하지는 않고, 드물게 실수한다.',
 ];
 
+// 지금 걸어 온 사람에 대해 이 AI 가 같은 테이블에서 본 것 (room.js 의 테이블 기억). 눈에 띄는 것이 두 번은 있어야 말해 준다.
+// 모두에게 보였던 것만 담긴다 (누가 올인했는지 · 크게 올렸는지 · 쇼다운에서 보인 패의 세기).
+function seenOf(room: any, seat: number): string[] {
+  const h = room.hand, foe = h.aggr ?? -1;
+  const rd: any = foe >= 0 && foe !== seat ? R.readOf(room, seat, foe) : null;
+  if (!rd || rd.jam + rd.big + rd.post < 2) return [];
+  const did = [rd.jam ? `프리플랍 올인 ${rd.jam}번` : '', rd.big ? `프리플랍에 크게 올린 것 ${rd.big}번` : '', rd.post ? `플랍 이후 올인이나 팟만큼 큰 베팅 ${rd.post}번` : ''].filter(Boolean).join(', ');
+  const shown = rd.weak || rd.strong ? ` 그때 쇼다운에서 약한 패를 보인 것 ${rd.weak}번, 좋은 패를 보인 것 ${rd.strong}번.` : ' 그때 패를 보인 적은 없다.';
+  return [`지금 걸어 온 사람에 대해 내가 본 것: 최근 ${rd.n}판 중 ${did}.${shown}`];
+}
+
 // Claude 에게 한 수를 묻는다. 키가 없거나, 늦거나, 답이 이상하면 null 을 돌려주고 규칙 AI 가 대신 둔다.
 async function brain(room: any, seat: number) {
   if (!CLAUDE_KEY) return null;
@@ -273,7 +289,7 @@ async function brain(room: any, seat: number) {
   // 뻔한 프리플랍 폴드는 묻지 않는다 (호출 수를 줄인다)
   if (h.street === 0 && L.toCall > 0 && preflopPct(p.hole) < 0.3 && !(seat === h.bbSeat && L.toCall <= h.bb)) return null;
   const left = h.players.filter((q: any) => q.inHand && !q.folded).length;
-  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 게임 머니로 가볍게 노는 테이블이라 쉽게 접지 않는다: 프리플랍에서는 그럭저럭 괜찮은 패(작은 페어, 에이스, 그림 카드 둘, 같은 무늬로 이어진 패)면 콜해서 플랍을 보는 편이고, 받을 금액이 팟에 비해 작으면 약한 패로도 대개 따라간다. 앤티가 있는 판은 팟이 커서 더 넓게 참여한다. 패가 정말 아무것도 없는데 큰 베팅을 받았을 때 접는다. 드로우(플러시·스트레이트가 될 수 있는 패)가 있으면 가끔 걸어도 된다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
+  const system = `너는 게임 머니로 노는 텍사스 홀덤 테이블의 취미 플레이어다. 성향: ${PERSONA[s.style ?? 1]} 사람. 실력: ${LEVEL[int(room.league, 0, LEVEL.length - 1)]} 확률을 정밀하게 계산하지는 않는다. 사람처럼 자연스럽게 두되, 말도 안 되는 수는 두지 않는다. 게임 머니로 가볍게 노는 테이블이라 쉽게 접지 않는다: 프리플랍에서는 그럭저럭 괜찮은 패(작은 페어, 에이스, 그림 카드 둘, 같은 무늬로 이어진 패)면 콜해서 플랍을 보는 편이고, 받을 금액이 팟에 비해 작으면 약한 패로도 대개 따라간다. 앤티가 있는 판은 팟이 커서 더 넓게 참여한다. 패가 정말 아무것도 없는데 큰 베팅을 받았을 때 접는다. 드로우(플러시·스트레이트가 될 수 있는 패)가 있으면 가끔 걸어도 된다. 같은 테이블에서 본 것은 기억한다: 같은 사람이 여러 판 거듭 올인하거나 크게 올렸다면 매번 좋은 패일 수는 없으니, 그 사람이 또 걸어 오면 좋은 패만 기다리지 말고 괜찮은 패(페어, 에이스가 낀 패, 그림 카드 둘)로 받아 준다. 그 사람이 쇼다운에서 약한 패를 보였으면 더 그렇고, 좋은 패만 보였으면 덜 그렇다. 한두 번 본 것만으로는 그렇게 보지 않는다. 답은 JSON 한 줄만 쓴다: ${JSON.stringify({ a: 'fold|check|call|raise', to: 0 })} 형식. to 는 raise 일 때만 숫자로 넣고, 이번 라운드에 내가 내는 총액이다.`;
   const content = [
     `내 패: ${p.hole.map(cardText).join(' ')}`,
     `바닥: ${h.board.length ? h.board.map(cardText).join(' ') : '아직 없음'} (${['프리플랍', '플랍', '턴', '리버'][h.street]})`,
@@ -281,6 +297,7 @@ async function brain(room: any, seat: number) {
     `내 스택: ${p.stack} · 이번 라운드에 이미 낸 칩: ${p.bet}`,
     L.canCheck ? '받을 금액이 없다(체크 가능).' : `콜하려면 ${L.toCall} 을 더 내야 한다.`,
     L.canRaise ? `레이즈하면 총액 ${L.minTo} 이상 ${L.maxTo} 이하(${room.unit} 단위).` : '레이즈는 할 수 없다.',
+    ...seenOf(room, seat),
   ].join(' | ');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -503,7 +520,7 @@ async function match(user: any, b: any) {
   if (left == null) throw new Fail((await pendingChips(user.id)) > 0 ? 'pending' : 'gold', 409); // 앞 판에 걸린 칩이 아직 안 돌아왔다
   const wallet = { gold: Number(left) };
   // set = 지금 끼는 세트. base·crown·free 는 판 사이에 왕관(랭킹 1등 전용)을 다시 정할 때 쓴다 (R.crownTo)
-  const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', set: deckIn(p), base: p.role === 'admin' ? p.deck || 'classic' : baseOf(p), crown: p.crown !== false, free: p.role === 'admin', stack: buyIn, at: Date.now() };
+  const who = { uid: user.id, name: p.nickname, skin: p.skin || 'potato', gear: gearIn(p), set: deckIn(p), base: p.role === 'admin' ? p.deck || 'classic' : baseOf(p), crown: p.crown !== false, free: p.role === 'admin', stack: buyIn, at: Date.now() };
   try {
     if (target) {
       const out = await sitDown(target.id, who, wallet);
@@ -578,7 +595,7 @@ async function handle(op: string, user: any, b: any) {
       // 랭킹 50위까지와 내 순위. 관리자는 랭킹에 없다.
       const r = await ranking(user.id, 50);
       return {
-        top: r.top.map((x: any) => ({ rank: Number(x.rank), name: String(x.name), skin: x.skin || 'potato', league: Number(x.league) || 0, gold: Number(x.gold), me: x.id === user.id })),
+        top: r.top.map((x: any) => { const g = wornGear(x.gear); return { rank: Number(x.rank), name: String(x.name), skin: x.skin || 'potato', ...(g ? { gear: g } : {}), league: Number(x.league) || 0, gold: Number(x.gold), me: x.id === user.id }; }),
         me: r.me ? { rank: Number(r.me.rank), gold: Number(r.me.gold) } : null,
       };
     }
@@ -614,8 +631,18 @@ async function handle(op: string, user: any, b: any) {
       return { list: (data || []).map((g: any) => ({ at: Date.parse(g.ended_at), league: g.league || 0, friends: !!g.friends, hands: g.hands, net: Number(g.net), best: g.best_name || '' })) };
     }
     case 'buy': {
-      // kind: skin(캐릭터, 골드로) · deck(세트, 자수정으로).
-      const deck = String(b.kind || 'skin') === 'deck', id = String(b.id ?? b.skin ?? '');
+      // kind: skin(캐릭터, 골드로) · deck(세트, 자수정으로) · gear(꾸미기, 자수정으로).
+      const kind = String(b.kind || 'skin'), deck = kind === 'deck', id = String(b.id ?? b.skin ?? '');
+      if (kind === 'gear') {
+        const g = gearOf(id);
+        if (!g) throw new Fail('bad_item');
+        if ((await profileOf(user.id)).role === 'admin') throw new Fail('owned', 409); // 관리자는 이미 모두 가졌다
+        // 자수정을 내고 가진 목록에 더하고 바로 쓴다 (한 문장: 두 번 눌러도 한 번만 산다)
+        const { data } = await admin.rpc('holdem_buy_gear', { p_uid: user.id, p_id: g.id, p_slot: g.slot, p_price: g.price });
+        const p = await profileOf(user.id);
+        if (data == null) throw new Fail(ownedGear(p.gears).includes(g.id) ? 'owned' : 'gems', 409);
+        return { profile: pub(p) };
+      }
       const s: any = (deck ? DECKS : SKINS).find((x: any) => x.id === id);
       if (!s) throw new Fail('bad_item');
       if (s.top || s.league != null) throw new Fail('not_for_sale', 409); // 왕관은 랭킹 1등만, 리그 세트는 그 리그에 오르면 받는다
@@ -627,8 +654,19 @@ async function handle(op: string, user: any, b: any) {
       return { profile: pub(p) };
     }
     case 'wear': {
-      const deck = String(b.kind || 'skin') === 'deck', id = String(b.id ?? b.skin ?? '');
+      const kind = String(b.kind || 'skin'), deck = kind === 'deck', id = String(b.id ?? b.skin ?? '');
       const p = await profileOf(user.id), mine = pub(p);
+      if (kind === 'gear') {
+        // 꾸미기 쓰기 · 벗기: id 가 있으면 그 꾸미기를 제 칸에 쓰고, 없으면 slot 칸을 비운다. 가진 것만 쓴다.
+        const g = id ? gearOf(id) : null, slot = g ? g.slot : String(b.slot || '');
+        if (id && !g) throw new Fail('bad_item');
+        if (!SLOTS.includes(slot)) throw new Fail('bad_item');
+        if (g && !mine.gears.includes(g.id)) throw new Fail('not_owned', 409);
+        const next: any = { ...(wornGear(p.gear, mine.gears) || {}) };
+        if (g) next[slot] = g.id; else delete next[slot];
+        await admin.from('profiles').update({ gear: next }).eq('id', user.id);
+        return { ok: true, profile: pub({ ...p, gear: next }) };
+      }
       if (!(deck ? mine.decks : mine.skins).includes(id)) throw new Fail('not_owned', 409);
       // 왕관은 1등만 낀다 (끼고 벗는 것은 crown 으로 적는다). 1등이 다른 세트를 고르면 왕관을 벗고, 1등이 아닐 때 고르면 다음에 1등이 되었을 때 다시 낀다.
       const up: any = !deck ? { skin: id } : p.role === 'admin' ? { deck: id } : id === CROWN ? { crown: true } : { deck: id, crown: !p.champ };
@@ -639,7 +677,7 @@ async function handle(op: string, user: any, b: any) {
       const links = await linksOf(user.id);
       const other = (l: any) => (l.a === user.id ? l.b : l.a);
       const ids = links.map(other);
-      const { data: ps } = ids.length ? await admin.from('profiles').select('id,username,nickname,skin,gold,league,stats').in('id', ids) : { data: [] as any[] };
+      const { data: ps } = ids.length ? await admin.from('profiles').select('id,username,nickname,skin,gear,gold,league,stats').in('id', ids) : { data: [] as any[] };
       const rooms = await friendRooms(links.filter((l) => l.status === 'accepted').map(other));
       const list = links.map((l) => {
         const id = other(l), p = (ps || []).find((q: any) => q.id === id);
@@ -647,6 +685,8 @@ async function handle(op: string, user: any, b: any) {
         const state = l.status === 'accepted' ? 'friend' : l.asker === user.id ? 'out' : 'in';
         // id: 아이디(친구 동작에 쓴다) · name: 닉네임(화면에 보인다)
         const row: any = { id: p.username, name: p.nickname || p.username, skin: p.skin || 'potato', state, room: !!(rooms[id] && !rooms[id].full) };
+        const gear = wornGear(p.gear); // 꾸민 모습 그대로 (가진 것인지는 살 때 · 쓸 때 이미 확인했다)
+        if (gear) row.gear = gear;
         // 가장 높이 올라간 리그와 전적은 친구가 된 뒤에만 보여 준다
         if (state === 'friend') { row.league = rankFor(Number(p.gold), p.league); row.stats = publicStats(p.stats); }
         return row;

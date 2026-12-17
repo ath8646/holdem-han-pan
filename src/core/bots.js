@@ -22,6 +22,32 @@ export const preflopPct = (hole) => 1 - IDX.get(handKey(hole)) / (ORDER.length -
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// 테이블 기억 (2026-12-17 사용자: "기억력 … ai가 사람답지 않다. 계속 올인만 해본 결과 ai들은 전부 자기가 높은 패 안나올때까지 거절만 해"):
+// AI 는 같은 테이블에서 본 것을 기억한다. 누가 최근 몇 판 중 몇 판을 올인했는지 · 크게 올렸는지, 쇼다운에서 그때 어떤 패를 보였는지.
+// list: 그 사람의 최근 판 기록 [[판 번호, 표시, 보인 패], …] (room.js 가 판마다 적는다), since: 내가 앉은 판 번호 (그 뒤에 본 것만 안다)
+//   표시: 1 프리플랍 올인(올인에 가까운 레이즈 포함) · 2 프리플랍에 크게 올림 · 4 플랍 이후 올인이나 팟만큼 큰 베팅
+//   보인 패: 0 안 보임 · 1 약한 패 · 2 보통 · 3 좋은 패
+export const MEM_SEEN = 10; // 최근 몇 판까지 떠올리는지
+export function recall(list, since) {
+  if (!list || !list.length) return null;
+  const seen = list.filter((e) => e[0] > (since || 0)).slice(-MEM_SEEN);
+  if (!seen.length) return null;
+  const r = { n: seen.length, jam: 0, big: 0, post: 0, weak: 0, strong: 0 };
+  for (const e of seen) {
+    if (e[1] & 1) r.jam++;
+    if (e[1] & 2) r.big++;
+    if (e[1] & 4) r.post++;
+    if (e[2] === 1) r.weak++; else if (e[2] === 3) r.strong++;
+  }
+  return r;
+}
+// 본 것을 얼마나 믿고 달리 둘지 (0~1). e: 본 횟수(약한 패를 보였으면 더, 좋은 패를 보였으면 덜).
+// 한두 번 본 걸로는 아무도 달라지지 않는다. 세 번째부터 잘 안 접는 성향이 먼저 의심하고(곰 0.47 · 불 0.23 · 여우 0.15 · 보통 0.10 · 바위 0.08),
+// 네 번이면 곰은 다 믿고 나머지는 반쯤(0.42~0.65), 여섯 번이면 모두가 믿는다.
+export const trust = (e, st) => clamp((e - (2 + (1 - st.sticky))) / (1.5 + 2 * (1 - st.sticky)), 0, 1);
+// 그 사람이 그 수를 얼마나 자주 두는지. 본 판이 몇 판 안 되면 너무 크게 보지 않는다 (한 판 보고 '매번'이라고 하지 않게).
+const often = (k, n) => k / Math.max(4, n);
+
 // 다섯 칸 안에 들어오는 서로 다른 숫자가 가장 많을 때 몇 개인지 (A 는 1 로도 친다): 3 이면 두 장으로, 4 면 한 장으로 스트레이트가 된다
 const span = (rs) => { const u = new Set(rs); if (u.has(14)) u.add(1); let m = 0; for (let lo = 1; lo <= 10; lo++) { let c = 0; for (let r = lo; r < lo + 5; r++) if (u.has(r)) c++; if (c > m) m = c; } return m; };
 // 사람이 보드를 보는 정도의 읽기: 내 드로우(플러시·양쪽이 열린 스트레이트), 마른 보드인지, 방금 떨어진 카드가 무서운지
@@ -62,6 +88,9 @@ export function decide(h, seat, style, rng, opts = {}) {
   const pot = L.pot, toCall = L.toCall;
   const live = h.players.filter((q) => q.inHand && !q.folded);
   const nOpp = live.length - 1;
+  // 지금 걸어 온 사람(이번 라운드에 마지막으로 걸거나 올린 사람)에 대해 기억하는 것. opts.read 가 없으면(기억 없이 두는 시험 등) 예전처럼 둔다.
+  const foe = h.aggr != null && h.aggr >= 0 && h.aggr !== seat ? h.aggr : -1;
+  const rd = foe >= 0 && opts.read ? opts.read(foe) : null;
   const passive = () => (L.canCheck ? { type: 'check' } : { type: 'fold' });
   const call = () => (L.canCheck ? { type: 'check' } : { type: 'call' });
   const raise = (to) => {
@@ -103,7 +132,19 @@ export function decide(h, seat, style, rng, opts = {}) {
       // 올인에 가까운 금액을 받아야 할 때
       const odds = toCall / (pot + toCall);
       const short = clamp(1 - toCall / bb / 20, 0, 1);
-      const range = clamp((0.03 + (0.5 - odds) * 0.35 + 0.06 * st.sticky + 0.2 * short) * (1 + 0.15 * anteBB), 0.02, 0.6);
+      let range = clamp((0.03 + (0.5 - odds) * 0.35 + 0.06 * st.sticky + 0.2 * short) * (1 + 0.15 * anteBB), 0.02, 0.6);
+      // 기억: 같은 사람이 올인을 거듭했으면 매번 좋은 패일 수 없다. 그 사람이 올인한 비율만큼 그 사람의 패를 넓게 보고, 그 넓이의 일부(성향마다 다르다)를 받아 준다.
+      //   이미 받은 사람이 있으면 그 사람 패가 좋을 테니 훨씬 조심하고, 뒤에 아직 정하지 않은 사람이 많아도 조금 조심한다.
+      let adapt = 0;
+      if (rd && rd.jam) {
+        const c = trust(rd.jam + 1.5 * rd.weak - rd.strong, st);
+        const rest = live.filter((q) => q.seat !== seat && q.seat !== foe);
+        const called = rest.filter((q) => q.bet >= h.currentBet || (q.allIn && q.acted)).length;
+        const behind = rest.filter((q) => !q.allIn && q.bet < h.currentBet).length;
+        const want = Math.min(0.7, often(rd.jam, rd.n) * (0.18 + 0.35 * st.sticky + 0.08 * st.loose)) * Math.pow(0.5, called) * (1 - 0.05 * Math.min(4, behind));
+        if (c > 0 && want > range) { range += c * (want - range); adapt = c; }
+      }
+      if (opts.out) { opts.out.range = range; opts.out.adapt = adapt; }
       return pct >= 1 - range ? { type: 'call' } : passive();
     }
 
@@ -117,6 +158,12 @@ export function decide(h, seat, style, rng, opts = {}) {
       const more = h.ante ? 1.08 : 1.25;
       let rc = (0.12 + 0.14 * late) * more * st.loose * (1 + 0.6 * st.sticky) * clamp(3 / sizeBB, 0.5, 1.15) * wide;
       if (seat === h.bbSeat) rc *= h.ante ? 1.65 : 1.8;
+      // 기억: 판마다 크게 올리는 사람에게는 크기에 덜 눌린다 (보통 사람은 열 판에 한두 번도 그렇게 올리지 않는다)
+      if (rd && rd.big + rd.jam) {
+        const much = clamp((often(rd.big + rd.jam, rd.n) - 0.15) / 0.35, 0, 1);
+        const c = trust(rd.big + rd.jam + 1.5 * rd.weak - rd.strong, st) * much;
+        if (c > 0) { rc *= 1 + 0.9 * c; if (opts.out) opts.out.adapt = c; }
+      }
       return pct >= 1 - Math.min(0.85, rc) ? call() : passive();
     }
 
@@ -163,16 +210,23 @@ export function decide(h, seat, style, rng, opts = {}) {
   }
   const odds = toCall / (pot + toCall);
   const frac = toCall / Math.max(1, pot - toCall);
-  const disc = (0.1 + 0.1 * Math.min(1.5, frac) + (river ? 0.04 : 0) + 0.05 * Math.max(0, h.raises - 1)) * (1 - 0.5 * st.sticky);
-  const e = eq - disc;
   const commit = toCall >= 0.45 * p.stack;
+  // 기억: 플랍 이후에도 올인이나 팟만큼 큰 베팅을 거듭하는 사람이면, 큰 베팅을 받았을 때 '세게 나오니 좋은 패겠지' 하고 깎는 폭을 줄인다
+  let ease = 0;
+  if (rd && rd.post + rd.jam && (commit || frac >= 0.6)) {
+    const much = clamp((often(rd.post + rd.jam, rd.n) - 0.2) / 0.4, 0, 1);
+    ease = trust(rd.post + rd.jam + 1.5 * rd.weak - rd.strong, st) * much;
+    if (ease > 0 && opts.out) opts.out.adapt = ease;
+  }
+  const disc = (0.1 + 0.1 * Math.min(1.5, frac) + (river ? 0.04 : 0) + 0.05 * Math.max(0, h.raises - 1)) * (1 - 0.5 * st.sticky) * (1 - 0.7 * ease);
+  const e = eq - disc;
   if (e >= 0.66 || eq >= 0.9) {
     if (L.canRaise && rng() < 0.35 + 0.6 * st.aggr) return raise(h.currentBet + (pot + toCall) * (0.55 + 0.35 * rng()));
     return call();
   }
   // 드로우가 있을 때 가끔 올려서 받는다 (체크 레이즈 세미 블러프) — 상대가 한 명이고 리버 전일 때만
   if (drawing && L.canRaise && nOpp === 1 && !commit && h.raises <= 1 && rng() < st.bluff * 0.35) return bluff(h.currentBet + (pot + toCall) * (0.6 + 0.2 * rng()), 'semi');
-  if (e >= odds + (commit ? 0.06 : 0) - 0.05 * st.sticky) return call();
+  if (e >= odds + (commit ? 0.06 * (1 - ease) : 0) - 0.05 * st.sticky) return call();
   // 아무것도 없는 레이즈 뻥카는 아주 드물게: 상대 한 명, 리버 전, 무서운 카드가 떴을 때
   if (L.canRaise && !river && nOpp === 1 && !commit && h.raises <= 1 && tx.scare && rng() < st.bluff * 0.1) return bluff(h.currentBet + (pot + toCall) * 0.7, 'raise');
   if (!commit && frac <= 0.4 && e >= odds - 0.1 && rng() < 0.12 + 0.25 * st.sticky) return call();

@@ -716,7 +716,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .shop{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .sk{border:1.5px solid var(--line);background:none;border-radius:20px;padding:10px 2px 8px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .sk svg{width:48px;height:48px;border-radius:50%;margin-bottom:4px}
-.sk b{font:600 14px/18px var(--font)}
+.sk b{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;font:600 14px/18px var(--font)}
 .sk span{font:400 12px/16px var(--font);color:var(--ink-sub);font-variant-numeric:tabular-nums}
 .sk[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .shop.decks .sk{padding:10px 2px 8px}
@@ -732,6 +732,43 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
 .code{font:700 26px/34px var(--font);font-variant-numeric:tabular-nums;letter-spacing:.06em;text-align:center;padding:16px 8px;border-radius:20px;background:var(--bg);-webkit-user-select:all;user-select:all}
 .dstage{position:relative;display:block;width:100%;height:140px;flex:none;border:0;padding:0;border-radius:20px;overflow:hidden;cursor:pointer;background:var(--felt-tex,none),var(--accent);box-shadow:inset 0 0 0 1.5px var(--rail-hi),inset 0 0 0 5px var(--rail)}
 .dstage>span{position:absolute;inset:0;display:block}
+/* 상점의 고정 칸: 미리보기 · 설명 두 줄 · 묶음 고르기는 위에 붙어 있고 목록만 그 아래로 지나간다 (세트가 늘어도 미리보기를 보러 올라가지 않는다) */
+.sheet .pin{position:sticky;top:-24px;z-index:3;display:flex;flex-direction:column;gap:10px;margin:-8px 0;padding:8px 0;background:var(--surface);box-shadow:-24px 0 0 var(--surface),24px 0 0 var(--surface)}
+.sheet .pin::after{content:"";position:absolute;left:-24px;right:-24px;top:100%;height:14px;background:linear-gradient(to bottom,var(--surface),transparent);pointer-events:none}
+.pvw{position:relative}
+.pin .dstage{height:128px}
+.look{display:grid;place-items:center;height:128px;border-radius:20px;background:var(--bg)}
+.look svg{width:96px;height:96px}
+/* 앞 · 뒤로 넘기는 단추: 미리보기 양옆. 누르는 자리는 44, 보이는 동그라미는 32 */
+.pvn{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border:0;padding:0;background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;z-index:2}
+.pvn.l{left:2px}
+.pvn.r{right:2px}
+.pvn::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--surface);opacity:.92}
+.pvn svg{position:relative;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pvn[hidden]{display:none}
+/* 설명: 두 줄까지만 보이고, 넘치면 「더 보기」가 붙어 누르면 다 보인다 (목록을 밀어내지 않게 높이를 잡아 둔다) */
+.note{position:relative;display:block;width:100%;min-height:40px;border:0;padding:0;background:none;text-align:left;color:var(--ink-sub);font:400 14px/20px var(--font);cursor:default}
+.note>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.note>i{display:none;position:absolute;right:0;bottom:0;padding-left:26px;background:linear-gradient(to right,transparent,var(--surface) 20px);color:var(--ink);font:600 13px/20px var(--font);font-style:normal}
+.note.cut{cursor:pointer}
+.note.cut>i{display:block}
+.note[aria-expanded="true"]>span{display:block}
+.note[aria-expanded="true"]>i{display:none}
+/* 묶음 고르기 (세트: 자수정 세트 · 받는 세트 · 내 세트 / 꾸미기: 머리 · 얼굴 · 목): 탭보다 한 단계 작게 */
+.grp{display:flex;gap:6px}
+.grp[hidden]{display:none}
+.grp button{position:relative;min-height:36px;padding:0 13px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink-sub);font:600 13px/1 var(--font);white-space:nowrap;cursor:pointer}
+.grp button::after{content:"";position:absolute;inset:-4px 0}
+.grp button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.grp button small{margin-left:4px;font:400 12px/1 var(--num)}
+.sk{position:relative}
+.sk .new{position:absolute;top:-9px;left:50%;transform:translateX(-50%);padding:0 7px;border-radius:999px;background:var(--ink);color:var(--surface);font:600 10px/16px var(--font);font-style:normal;white-space:nowrap}
+.avt{border-radius:50%}
+@media (max-width:360px){#shopTab{gap:4px}#shopTab button{padding:0 12px}}
+@media (max-width:340px){html:lang(en) #shopTab button{padding:0 10px;font-size:13px}}
+@media (max-width:340px){.grp button{padding:0 10px}.grp button small{display:none}}
+/* 키가 작은 화면: 고정 칸을 낮게 (미리보기를 줄이고 설명은 한 줄) — 목록이 두 줄은 보이게 */
+@media (max-height:640px){.pin .dstage,.look{height:84px}.look svg{width:64px;height:64px}.note{min-height:20px}.note>span{-webkit-line-clamp:1}}
 .pv{position:relative;display:block;width:74px;height:52px;margin-bottom:6px;pointer-events:none}
 .pv>.chip{left:auto;top:auto;right:-6px;bottom:-4px;transform:scale(.5);transform-origin:100% 100%}
 .pv .card{left:0;top:0;transform-origin:0 0;transform:translate(0,7px) rotate(-7deg) scale(.32);will-change:auto}
@@ -854,10 +891,18 @@ html:lang(en) .shop.decks .sk b{white-space:normal;text-align:center;font-size:1
   <button class="pill press" data-close data-i18n="act.got_it"></button>
 </div>
 <div class="sheet" id="shShop" hidden role="dialog" data-i18n-aria-label="shop.title">
-  <h2 id="shopSay" data-i18n="shop.title"></h2>
-  <div class="segrow"><div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true" data-i18n="shop.tab_skin"></button><button data-v="deck" aria-pressed="false" data-i18n="shop.tab_deck"></button></div><span class="bal num" id="shopBal"></span></div>
-  <p id="shopSub"></p>
-  <button class="dstage" id="deckStage" hidden data-i18n-aria-label="a11y.replay"><span></span><span></span></button>
+  <div class="segrow"><h2 id="shopSay" data-i18n="shop.title"></h2><span class="bal num" id="shopBal"></span></div>
+  <div class="seg" id="shopTab"><button data-v="skin" aria-pressed="true" data-i18n="shop.tab_skin"></button><button data-v="gear" aria-pressed="false" data-i18n="shop.tab_gear"></button><button data-v="deck" aria-pressed="false" data-i18n="shop.tab_deck"></button></div>
+  <div class="pin" id="shopPin">
+    <div class="pvw">
+      <button class="dstage" id="deckStage" hidden data-i18n-aria-label="a11y.replay"><span></span><span></span></button>
+      <div class="look" id="lookStage" hidden></div>
+      <button class="pvn l press" id="shopPrev" data-i18n-aria-label="a11y.shop_prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 6l-6 6 6 6"/></svg></button>
+      <button class="pvn r press" id="shopNext" data-i18n-aria-label="a11y.shop_next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.500 6l6 6-6 6"/></svg></button>
+    </div>
+    <button class="note" id="shopSub" aria-expanded="false"><span></span><i aria-hidden="true" data-i18n="shop.more_text"></i></button>
+    <div class="grp" id="shopGrp" hidden></div>
+  </div>
   <div class="shop" id="shop"></div>
   <div class="row2 stick"><button class="pill press" id="shopGo" data-i18n="shop.in_use"></button><span class="tx2"><button class="txt press" id="shopMore" hidden data-i18n="shop.more"></button><button class="txt press" data-close data-i18n="act.close"></button></span></div>
 </div>

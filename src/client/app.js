@@ -1,6 +1,6 @@
 // 화면 흐름: 홈(점) → 칩 교환 → 매칭(또는 친구 방) → 테이블, 내 차례의 조작(내 칩을 눌러 건다),
 // 리그·상점(캐릭터·카드)·친구(프로필·선물·친구 방)·기록·설정(닉네임·아이디·복구 코드·개발자 도구). 로그인 전에는 첫 화면 → 아이디 → 닉네임 → 비밀번호.
-import { tr, lang, setLang, onLang, initLang, applyStatic, LANG_LIST, lgName, skinName, deckName, deckDesc, handT, dateShort, isMeDefault } from './i18n.js';
+import { tr, lang, setLang, onLang, initLang, applyStatic, LANG_LIST, lgName, skinName, deckName, deckDesc, gearName, handT, dateShort, isMeDefault } from './i18n.js';
 import * as A from './anim.js';
 import * as C from './chips.js';
 import { Snd } from './sound.js';
@@ -12,6 +12,7 @@ import * as D from './decks.js';
 import * as SE from './sets.js';
 import { RULES } from '../core/room.js';
 import { SKINS, skinOf, DECKS, deckOf } from '../core/skins.js';
+import { SLOTS, gearOf, gearIn, wornGear } from '../core/gear.js';
 import { LEAGUES, FIRST_WIN_GEMS, ATTEND } from '../core/leagues.js';
 import { GIFT, normCode, normNick, normRecovery, dayStart } from '../core/social.js';
 import { suggestNick } from '../core/names.js';
@@ -31,6 +32,8 @@ const unit = () => T.rules.unit || 100;
 const downU = (n) => Math.floor(n / unit()) * unit();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const online = () => conn.mode === 'online';
+// 테이블의 내 자리에 그릴 내 모습: 캐릭터와 쓰고 있는 꾸미기
+const myLook = () => { T.skin = conn.me.skin; T.gear = wornGear(conn.me.gear, conn.me.gears); };
 // 칩은 골드로 바꾼다 (자수정은 세트를 살 때만 쓴다)
 const purse = () => conn.me.gold; //                 칩으로 바꾸는 돈
 const backOf = () => conn.me.pending || 0; //        판 도중에 일어나 돌아올 칩
@@ -108,7 +111,7 @@ function renderHome(msg) {
   $('#hGemsHint').textContent = me.firstWin !== false ? tr('home.first_win', { n: FIRST_WIN_GEMS }) : ''; // 이름 아래에 (숫자 옆에 두면 「+20 340」으로 읽힌다)
   $('#hGems').textContent = fmtFull(me.gems || 0);
   $('#hLeague').innerHTML = swatch(S.league) + lgName(S.league) + ' <small class="act">' + tr('act.change') + '</small>';
-  $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinName(me.skin) + ' <small>' + tr('home.set_of', { name: deckName(me.deck) }) + '</small></span>';
+  $('#hSkin').innerHTML = avatar(me.skin, wornGear(me.gear, me.gears)) + '<span>' + skinName(me.skin) + ' <small>' + tr('home.set_of', { name: deckName(me.deck) }) + '</small></span>';
   $('#hRank').innerHTML = (me.role === 'admin' ? tr('home.admin') + ' ' : me.rank ? (me.rank === 1 ? crownIcon() : '') + tr('rank.nth', { n: fmt(me.rank) }) + ' ' : '') + '<small class="act">' + tr('act.view') + '</small>';
   // 출석: 오늘 받을 칸이 있으면 「3일차 받기」, 받았으면 「오늘 받음 보기」
   { const v = attView(); $('#hAtt').innerHTML = (v.today ? tr('att.row_done') : tr('att.day', { n: v.slot + 1 })) + ' <small class="act">' + tr(v.today ? 'act.view' : 'act.claim') + '</small>'; }
@@ -519,12 +522,12 @@ function buildGuide() {
 const crownIcon = () => '<svg class="crn" viewBox="22 34 56 54" role="img" aria-label="' + tr('rank.first') + '">' + D.CROWN_G + '</svg>';
 const RK = { data: null, err: null, busy: false };
 const rankOpen = () => !!sheet && sheet.id === 'shRank';
-const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? crownIcon() : fmt(x.rank)) + '</span>' + avatar(x.skin)
+const rankRow = (x) => '<li class="' + (x.rank === 1 ? 'top' : '') + (x.me ? ' me' : '') + '"><span class="no">' + (x.rank === 1 ? crownIcon() : fmt(x.rank)) + '</span>' + avatar(x.skin, x.gear)
   + '<span class="fn"><b>' + esc(x.name) + (x.me && !isMeDefault(x.name) ? '<small class="tag">' + tr('me.tag') + '</small>' : '') + '</b><small class="tier">' + swatch(x.league) + lgName(x.league) + '</small></span><b class="res">' + fmtFull(x.gold) + '</b></li>';
 function renderRank() {
   const d = RK.data, me = conn.me;
   $('#rankSub').textContent = RK.err ? errText(RK.err) : tr('rank.sub', { demo: !!(d && d.demo), admin: me.role === 'admin', rank: d && d.me ? fmt(d.me.rank) : '' });
-  const out = d && d.me && !d.top.some((x) => x.me) ? '<li class="gap">⋯</li>' + rankRow({ rank: d.me.rank, gold: d.me.gold, name: me.name, skin: me.skin, league: me.league, me: true }) : '';
+  const out = d && d.me && !d.top.some((x) => x.me) ? '<li class="gap">⋯</li>' + rankRow({ rank: d.me.rank, gold: d.me.gold, name: me.name, skin: me.skin, gear: wornGear(me.gear, me.gears), league: me.league, me: true }) : '';
   fill($('#rankList'), d ? (d.top.length ? d.top.map(rankRow).join('') + out : '<li class="none">' + tr('rank.none') + '</li>') : RK.err ? '' : skel(6, true));
 }
 async function loadRank() {
@@ -546,13 +549,37 @@ function openRank() {
   return loadRank();
 }
 
-/* ───────── 상점 (골드로 캐릭터와 카드 스킨 사기) ───────── */
+/* ───────── 상점 (골드로 캐릭터 · 자수정으로 꾸미기와 카드 세트) ───────── */
 
-// mine: 홈의 「내 캐릭터」에서 열었다 — 가진 캐릭터·세트만 보여 주고 바꿔 끼게 한다 (사는 곳은 상점)
-const SH = { tab: 'skin', sel: { skin: 'potato', deck: 'classic' }, busy: false, mine: false };
-const shopItems = () => { const all = SH.tab === 'skin' ? SKINS : DECKS; if (!SH.mine) return all; const own = shopOwned(); return all.filter((x) => own.includes(x.id)); };
-const shopOwned = () => (SH.tab === 'skin' ? conn.me.skins : conn.me.decks);
-const shopUsing = () => (SH.tab === 'skin' ? conn.me.skin : conn.me.deck);
+// mine: 홈의 「내 캐릭터」에서 열었다 — 가진 것만 보여 주고 바꿔 쓰게 한다 (사는 곳은 상점)
+// tab: skin(캐릭터) · gear(꾸미기) · deck(세트).  grp: 세트 묶음 (buy 자수정 세트 · gift 받는 세트 · own 내 세트).  slot: 꾸미기 칸 (head · face · neck)
+// sel: 탭마다 고른 것. 꾸미기는 칸마다 고른다 ('' = 없음). 고르기만 해서는 바뀌지 않고, 아래 단추를 눌러야 사거나 바꾼다.
+const SH = { tab: 'skin', grp: 'buy', slot: 'head', sel: { skin: 'potato', deck: 'classic', gear: { head: '', face: '', neck: '' } }, busy: false, mine: false };
+const DECK_GROUPS = ['buy', 'gift', 'own'];
+const NEW_DAYS = 14; // 새로 나온 세트에 「새 세트」를 붙여 두는 날 수
+const deckGroup = (d) => (d.top || d.league != null || !d.price ? 'gift' : 'buy');
+const isNew = (d) => !!d.since && Date.now() - Date.parse(d.since + 'T00:00:00+09:00') < NEW_DAYS * 86400000;
+const myGears = () => conn.me.gears || [];
+const worn = () => wornGear(conn.me.gear, myGears()) || {}; // 지금 쓰고 있는 꾸미기
+const NONE = { id: '', none: true, price: 0 }; // 꾸미기 탭의 「없음」 칸
+function shopItems() {
+  const me = conn.me;
+  if (SH.tab === 'skin') return SH.mine ? SKINS.filter((x) => me.skins.includes(x.id)) : SKINS;
+  if (SH.tab === 'gear') { const l = gearIn(SH.slot); return [NONE].concat(SH.mine ? l.filter((g) => myGears().includes(g.id)) : l); }
+  if (SH.mine || SH.grp === 'own') return DECKS.filter((x) => me.decks.includes(x.id));
+  return DECKS.filter((x) => deckGroup(x) === SH.grp);
+}
+const selId = () => (SH.tab === 'gear' ? SH.sel.gear[SH.slot] : SH.sel[SH.tab]);
+const setSel = (id) => { if (SH.tab === 'gear') SH.sel.gear[SH.slot] = id; else SH.sel[SH.tab] = id; };
+const usingId = () => (SH.tab === 'skin' ? conn.me.skin : SH.tab === 'deck' ? conn.me.deck : worn()[SH.slot] || '');
+const ownsId = (id) => (SH.tab === 'skin' ? conn.me.skins.includes(id) : SH.tab === 'deck' ? conn.me.decks.includes(id) : !id || myGears().includes(id));
+const itemName = (s) => (SH.tab === 'skin' ? skinName(s.id) : SH.tab === 'deck' ? deckName(s.id) : s.none ? tr('shop.none') : gearName(s.id));
+// 꾸미기를 고른 대로 걸쳐 본 모습: 쓰고 있는 것 위에 칸마다 고른 것을 덮는다 ('' 는 그 칸을 비운다)
+function tryOn(slot, id) {
+  const g = { ...worn() };
+  for (const k of SLOTS) { const v = slot === k ? id : SH.tab === 'gear' ? SH.sel.gear[k] : undefined; if (v === '') delete g[k]; else if (v) g[k] = v; }
+  return g;
+}
 // 고른 세트가 실제로 움직이는 모습: 카드를 나눠 뒤집고, 그 세트의 칩을 쌓은 뒤 올인 효과를 보여 준다
 function playDeck() {
   if (SH.tab !== 'deck') return;
@@ -588,27 +615,39 @@ function playDeck() {
     });
   });
 }
-// 세트 목록은 묶음으로 나눈다: 기본·리그 세트 / 자수정으로 사는 세트 / 1등 전용. 칸마다 이름을 적는다 (값만 있으면 눌러 봐야 무엇인지 안다)
-const deckGroup = (d) => (d.top ? 2 : d.league != null || !d.price ? 0 : 1);
-const groupTitle = (k) => tr('shop.g' + k) + ' <small>' + tr('shop.g' + k + '.sub') + '</small>';
+// 칸 하나의 그림: 캐릭터는 내 꾸미기를 쓴 모습으로, 꾸미기는 내 캐릭터가 그것을 써 본 모습으로, 세트는 카드 석 장과 칩으로
+const tileArt = (s) => (SH.tab === 'deck' ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : SH.tab === 'gear' ? avatar(conn.me.skin, tryOn(SH.slot, s.id)) : avatar(s.id, worn()));
+// 묶음 고르기 줄: 세트 탭(상점)에는 세 묶음과 개수, 꾸미기 탭에는 세 칸. 캐릭터 탭과 「내 캐릭터」의 세트 탭에는 없다.
+function buildGroups() {
+  const g = $('#shopGrp'), me = conn.me;
+  let h = '';
+  if (SH.tab === 'gear') h = SLOTS.map((k) => '<button data-v="' + k + '" aria-pressed="' + (k === SH.slot) + '">' + tr('gear.slot.' + k) + '</button>').join('');
+  else if (SH.tab === 'deck' && !SH.mine) {
+    const n = { buy: DECKS.filter((d) => deckGroup(d) === 'buy').length, gift: DECKS.filter((d) => deckGroup(d) === 'gift').length, own: me.decks.length };
+    h = DECK_GROUPS.map((k) => '<button data-v="' + k + '" aria-pressed="' + (k === SH.grp) + '">' + tr('shop.grp_' + k) + '<small>' + n[k] + '</small></button>').join('');
+  }
+  g.innerHTML = h;
+  show(g, !!h);
+}
 function buildShop() {
   const g = $('#shop'), deck = SH.tab === 'deck', items = shopItems();
-  if (!items.some((x) => x.id === SH.sel[SH.tab])) SH.sel[SH.tab] = shopUsing();
+  // 고른 것이 이 목록에 없으면(다른 묶음의 세트를 쓰는 중) 고른 것은 그대로 두고 칸만 눌리지 않은 채로 둔다. 「내 캐릭터」에서는 쓰는 것으로 맞춘다.
+  if (SH.tab !== 'gear' && SH.mine && !items.some((x) => x.id === SH.sel[SH.tab])) SH.sel[SH.tab] = usingId();
+  if (SH.tab === 'gear' && !items.some((x) => x.id === SH.sel.gear[SH.slot])) SH.sel.gear[SH.slot] = usingId();
   const title = SH.mine ? tr('shop.mine') : tr('shop.title');
   $('#shShop').setAttribute('aria-label', title);
   $('#shopSay').textContent = title;
   show($('#shopMore'), SH.mine);
   g.classList.toggle('decks', deck);
-  let last = -1;
-  g.innerHTML = items.map((s) => {
-    const k = deck && !SH.mine ? deckGroup(s) : -1, head = k >= 0 && k !== last ? '<p class="sec">' + groupTitle(k) + '</p>' : '';
-    last = k;
-    return head + '<button class="sk press" data-id="' + s.id + '" aria-label="' + (deck ? deckName(s.id) : skinName(s.id)) + '">' + (deck ? D.deckPreview(s.id, '<i class="' + C.chipClass(C.DENOMS[0], s.id) + '"></i>') : avatar(s.id)) + '<b>' + (deck ? deckName(s.id) : skinName(s.id)) + '</b><span></span></button>';
-  }).join('');
+  g.innerHTML = items.map((s) => '<button class="sk press" data-id="' + s.id + '" aria-label="' + esc(itemName(s)) + '">' + tileArt(s) + '<b>' + esc(itemName(s)) + '</b><span class="lb"></span>' + (deck && !SH.mine && isNew(s) ? '<i class="new">' + tr('shop.new_set') + '</i>' : '') + '</button>').join('');
   for (const b of $('#shopTab').children) b.setAttribute('aria-pressed', String(b.dataset.v === SH.tab));
+  buildGroups();
   show($('#deckStage'), deck);
+  show($('#lookStage'), !deck);
+  // 넘기는 단추는 넘길 것이 둘 이상일 때만
+  show($('#shopPrev'), items.length > 1); show($('#shopNext'), items.length > 1);
   fitNames();
-  SH.subH = 0; // 설명 칸의 높이는 시트가 보인 뒤에 잰다 (renderShop)
+  pinPad();
 }
 // 칸이 좁은 폰에서는 긴 이름(그랜드마스터 등)만 글자를 조금 줄여 잘리지 않게 한다 (시트가 보인 뒤에 잰다)
 function fitNames() {
@@ -619,62 +658,100 @@ function fitNames() {
     }
   });
 }
-// 설명 칸의 높이를 이 탭에서 가장 긴 설명에 맞춘다: 세트·캐릭터를 바꿔 골라도 아래 칸이 들썩이지 않게 (사용자: "카드 선택할 때 조금 깜빡인다")
-// 보이지 않는 복사본에 글을 넣어 재서, 화면의 글은 건드리지 않는다.
-function holdSubHeight() {
-  const p = $('#shopSub');
-  if (SH.subH || !p.offsetParent) return;
-  const m = p.cloneNode(false), w = p.getBoundingClientRect().width;
-  m.removeAttribute('id');
-  m.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;min-height:0;box-sizing:border-box;width:' + w + 'px';
-  p.parentNode.appendChild(m);
-  let h = 0;
-  for (const k of shopItems()) { m.textContent = shopNote(k); h = Math.max(h, m.offsetHeight); }
-  m.remove();
-  SH.subH = h;
-  p.style.minHeight = h + 'px';
+// 위에 붙은 고정 칸과 아래 단추 줄의 높이만큼 목록의 스크롤 여백을 둔다: 넘기는 단추로 고른 칸이 그 밑에 가려지지 않게
+function pinPad() {
+  requestAnimationFrame(() => {
+    const sh = $('#shShop'), pin = $('#shopPin'), foot = sh.querySelector('.stick');
+    if (!pin.offsetParent) return;
+    sh.style.scrollPaddingTop = pin.offsetHeight + 12 + 'px';
+    sh.style.scrollPaddingBottom = (foot ? foot.offsetHeight : 0) + 12 + 'px';
+  });
 }
 // 세트를 설명하는 한 줄: 어떤 그림인지와 대표 효과. 캐릭터와 세트는 모습만 바꾸고 카드에는 아무 영향이 없다.
-// 고른 세트·캐릭터의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
+// 고른 세트·캐릭터·꾸미기의 값: 이미 가졌어도 얼마짜리인지 설명 맨 앞에 적는다 (리그 세트·왕관·기본은 값이 없어서 설명이 대신한다)
 const deckPrice = (s) => (s.top || s.league != null || !s.price ? '' : tr('shop.deck_price', { n: fmt(s.price) }) + ' ');
 const deckNote = (s) => deckPrice(s) + deckDesc(s.id) + ' ' + tr('shop.seen');
 // 캐릭터 값은 칩에 적는 대로 줄여 쓴다 (2천 · 3만 · 150만): 한 목록에 30,000 과 10만 이 섞이지 않게
 const skinNote = (s) => tr('shop.skin_note', { name: skinName(s.id), price: s.price ? C.chipLabel(s.price) : '' });
-const shopNote = (s) => (SH.tab === 'deck' ? deckNote(s) : skinNote(s)); // 내 돈은 설명 문장에 붙이지 않고 탭 줄 오른쪽에 따로 (#shopBal)
-function renderShop(msg) {
-  const me = conn.me, deck = SH.tab === 'deck', owned = shopOwned(), using = shopUsing(), sel = SH.sel[SH.tab];
-  const s = shopItems().find((x) => x.id === sel) || shopItems()[0], own = owned.includes(s.id), go = $('#shopGo');
-  holdSubHeight();
-  const sub = msg || shopNote(s);
-  if ($('#shopSub').textContent !== sub) $('#shopSub').textContent = sub;
-  $('#shopBal').textContent = SH.mine ? '' : deck ? tr('shop.bal_gems', { n: fmtFull(me.gems || 0) }) : tr('shop.bal_gold', { n: fmtFull(me.gold) });
-  // 바뀐 칸만 고친다 (전부 다시 쓰면 휴대폰에서 목록 전체가 다시 그려지며 깜빡인다)
-  for (const b of $('#shop').querySelectorAll('.sk')) {
-    const k = shopItems().find((x) => x.id === b.dataset.id), on = String(k.id === s.id);
-    if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
-    const label = using === k.id ? tr('shop.using') : owned.includes(k.id) ? (SH.mine ? '' : tr('shop.owned')) : k.top ? tr('shop.champ_only') : k.league != null ? tr('shop.league_reward') : deck ? tr('shop.gems_n', { n: fmt(k.price) }) : tr('shop.gold_n', { n: C.chipLabel(k.price) });
-    if (b.lastChild.textContent !== label) b.lastChild.textContent = label;
-  }
-  const money = deck ? me.gems || 0 : me.gold; // 세트는 자수정, 캐릭터는 골드
-  go.textContent = using === s.id ? tr('shop.in_use') : own ? (deck ? tr('shop.use_deck', { name: deckName(s.id) }) : tr('shop.use_skin', { name: skinName(s.id) })) : s.top ? tr('shop.champ_how') : s.league != null ? tr('shop.league_how', { league: lgName(s.league) })
-    : money < s.price ? (deck ? tr('shop.short_gems', { n: fmt(s.price - money) }) : tr('shop.short_gold', { n: fmt(s.price - money) })) : deck ? tr('shop.buy_gems', { n: fmt(s.price) }) : tr('shop.buy_gold', { n: C.chipLabel(s.price) });
-  go.disabled = SH.busy || using === s.id || (!own && (s.top || s.league != null || money < s.price));
+const gearNote = (s) => (s.none ? tr(SH.mine && shopItems().length < 2 ? 'shop.gear_empty' : 'shop.gear_none') : tr('shop.gear_note', { name: gearName(s.id), n: fmt(s.price) }));
+const shopNote = (s) => (SH.tab === 'deck' ? deckNote(s) : SH.tab === 'gear' ? gearNote(s) : skinNote(s)); // 내 돈은 설명 문장에 붙이지 않고 제목 줄 오른쪽에 따로 (#shopBal)
+// 설명은 두 줄까지만 보인다. 넘치면 「더 보기」가 붙고, 누르면 다 보인다 (다른 것을 고르면 다시 접힌다).
+function setNote(text) {
+  const n = $('#shopSub'), sp = n.firstElementChild;
+  if (sp.textContent !== text) { sp.textContent = text; n.setAttribute('aria-expanded', 'false'); }
+  requestAnimationFrame(() => { if (n.getAttribute('aria-expanded') !== 'true') n.classList.toggle('cut', sp.scrollHeight > sp.clientHeight + 1); });
 }
-function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); fitNames(); playDeck(); }
-// 홈의 「내 캐릭터」: 가진 캐릭터와 세트만 보여 주고 둘 다 바꿀 수 있다
-function openMine() { SH.mine = true; SH.tab = 'skin'; SH.sel = { skin: conn.me.skin, deck: conn.me.deck }; SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); holdSubHeight(); }
+// 고른 것(없으면 쓰고 있는 것)의 정보: 목록에 없어도 미리보기와 단추는 그것을 보여 준다
+function shopPicked() {
+  const id = selId();
+  if (SH.tab === 'gear') return (id && gearOf(id)) || NONE;
+  return (SH.tab === 'deck' ? DECKS : SKINS).find((x) => x.id === id) || shopItems()[0];
+}
+function renderShop(msg) {
+  const me = conn.me, deck = SH.tab === 'deck', gear = SH.tab === 'gear', using = usingId(), s = shopPicked(), own = ownsId(s.id), go = $('#shopGo');
+  setNote(msg || shopNote(s));
+  $('#shopBal').textContent = SH.mine ? '' : SH.tab === 'skin' ? tr('shop.bal_gold', { n: fmtFull(me.gold) }) : tr('shop.bal_gems', { n: fmtFull(me.gems || 0) });
+  // 큰 미리보기: 캐릭터 탭은 고른 캐릭터가 내 꾸미기를 쓴 모습, 꾸미기 탭은 내 캐릭터가 고른 꾸미기를 걸쳐 본 모습
+  if (!deck) { const html = gear ? avatar(me.skin, tryOn()) : avatar(s.id, worn()), st = $('#lookStage'); if (st.dataset.h !== html) { st.dataset.h = html; st.innerHTML = html; } }
+  // 바뀐 칸만 고친다 (전부 다시 쓰면 휴대폰에서 목록 전체가 다시 그려지며 깜빡인다)
+  const items = shopItems();
+  for (const b of $('#shop').querySelectorAll('.sk')) {
+    const k = items.find((x) => x.id === b.dataset.id), on = String(k.id === s.id), has = ownsId(k.id);
+    if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    const label = using === k.id ? tr('shop.using') : k.none ? '' : has ? (SH.mine ? '' : tr('shop.owned')) : k.top ? tr('shop.champ_only') : k.league != null ? tr('shop.league_reward') : SH.tab === 'skin' ? tr('shop.gold_n', { n: C.chipLabel(k.price) }) : tr('shop.gems_n', { n: fmt(k.price) });
+    const sp = b.querySelector('.lb');
+    if (sp.textContent !== label) sp.textContent = label;
+    // 꾸미기 탭의 칸은 다른 칸에서 고른 것까지 걸친 모습으로 그린다 (칸을 바꿔 가며 맞춰 볼 수 있게)
+    if (gear) { const html = tileArt(k); if (b.dataset.h !== html) { b.dataset.h = html; b.querySelector('svg').outerHTML = html; } }
+  }
+  const money = SH.tab === 'skin' ? me.gold : me.gems || 0; // 캐릭터는 골드, 꾸미기와 세트는 자수정
+  let text, off = false;
+  if (gear && s.none) { const w = worn()[SH.slot]; text = w ? tr('shop.gear_off', { name: gearName(w) }) : tr('shop.gear_bare'); off = !w; }
+  else if (using === s.id) { text = tr('shop.in_use'); off = true; }
+  else if (own) text = deck ? tr('shop.use_deck', { name: deckName(s.id) }) : gear ? tr('shop.use_gear', { name: gearName(s.id) }) : tr('shop.use_skin', { name: skinName(s.id) });
+  else if (s.top) { text = tr('shop.champ_how'); off = true; }
+  else if (s.league != null) { text = tr('shop.league_how', { league: lgName(s.league) }); off = true; }
+  else if (money < s.price) { text = SH.tab === 'skin' ? tr('shop.short_gold', { n: fmt(s.price - money) }) : tr('shop.short_gems', { n: fmt(s.price - money) }); off = true; }
+  else text = SH.tab === 'skin' ? tr('shop.buy_gold', { n: C.chipLabel(s.price) }) : tr('shop.buy_gems', { n: fmt(s.price) });
+  go.textContent = text;
+  go.disabled = SH.busy || off;
+}
+const shopSeed = () => ({ skin: conn.me.skin, deck: conn.me.deck, gear: { head: worn().head || '', face: worn().face || '', neck: worn().neck || '' } });
+function openShop(tab) { SH.mine = false; if (tab) SH.tab = tab; SH.grp = 'buy'; SH.slot = 'head'; SH.sel = shopSeed(); SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); fitNames(); pinPad(); playDeck(); }
+// 홈의 「내 캐릭터」: 가진 캐릭터 · 꾸미기 · 세트만 보여 주고 바꿔 쓸 수 있다
+function openMine() { SH.mine = true; SH.tab = 'skin'; SH.slot = 'head'; SH.sel = shopSeed(); SH.busy = false; buildShop(); renderShop(); openSheet('shShop'); fitNames(); pinPad(); }
+// 칸을 고른다 (누르거나, 미리보기의 넘기는 단추로). 넘겨서 고른 칸은 목록에서 보이는 곳으로 데려온다.
+function shopPick(id, reveal) {
+  setSel(id);
+  Snd.unlock(); Snd.tap();
+  renderShop(); playDeck();
+  if (reveal) { const b = [...$('#shop').querySelectorAll('.sk')].find((x) => x.dataset.id === id); if (b) b.scrollIntoView({ block: 'nearest', behavior: A.reduced ? 'auto' : 'smooth' }); }
+}
+// 미리보기의 앞 · 뒤 단추: 지금 목록에서 옆의 것으로 넘긴다 (끝에서는 처음으로 돈다)
+function shopStep(d) {
+  const l = shopItems();
+  if (l.length < 2) return;
+  const i = l.findIndex((x) => x.id === selId());
+  shopPick(l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length].id, true);
+}
 async function shopGo() {
-  const me = conn.me, kind = SH.tab, s = shopItems().find((x) => x.id === SH.sel[kind]);
-  if (SH.busy || !s || shopUsing() === s.id) return;
+  const me = conn.me, kind = SH.tab, s = shopPicked();
+  if (SH.busy || !s) return;
+  const takeOff = kind === 'gear' && s.none, was = takeOff ? worn()[SH.slot] : '';
+  if (takeOff ? !was : usingId() === s.id) return;
   SH.busy = true; renderShop();
   let msg = '';
   try {
-    if (shopOwned().includes(s.id)) { await conn.wear(kind, s.id); Snd.tap(); msg = kind === 'skin' ? tr('shop.switched_skin', { name: skinName(s.id) }) : tr('shop.switched_deck', { name: deckName(s.id) }); }
-    else { await conn.buy(kind, s.id); Snd.win(); Snd.buzz([15, 30, 15]); msg = kind === 'skin' ? tr('shop.bought_skin', { name: skinName(s.id), gold: fmtFull(me.gold) }) : tr('shop.bought_deck', { name: deckName(s.id), gems: fmtFull(me.gems || 0) }); }
+    if (takeOff) { await conn.wear('gear', '', SH.slot); Snd.tap(); msg = tr('shop.gear_off_done', { name: gearName(was) }); }
+    else if (ownsId(s.id)) { await conn.wear(kind, s.id); Snd.tap(); msg = kind === 'skin' ? tr('shop.switched_skin', { name: skinName(s.id) }) : kind === 'deck' ? tr('shop.switched_deck', { name: deckName(s.id) }) : tr('shop.switched_gear', { name: gearName(s.id) }); }
+    else {
+      await conn.buy(kind, s.id); Snd.win(); Snd.buzz([15, 30, 15]);
+      msg = kind === 'skin' ? tr('shop.bought_skin', { name: skinName(s.id), gold: fmtFull(me.gold) }) : kind === 'deck' ? tr('shop.bought_deck', { name: deckName(s.id), gems: fmtFull(me.gems || 0) }) : tr('shop.bought_gear', { name: gearName(s.id), gems: fmtFull(me.gems || 0) });
+    }
   } catch (e) { msg = errText(e); Snd.nope(); }
   SH.busy = false;
-  T.skin = me.skin; TB.setDeck(me.deck);
-  if (SH.mine) buildShop();
+  myLook(); TB.setDeck(me.deck);
+  if (SH.mine || kind === 'deck') buildShop(); // 가진 목록 · 묶음의 개수가 바뀐다
   renderShop(msg); renderHome();
 }
 
@@ -689,7 +766,7 @@ function friendRow(f) {
   const n = esc(f.name), id = esc(f.id || f.name);
   const st = f.state === 'in' ? tr('fr.st_in') : f.state === 'out' ? tr('fr.st_out') : f.room ? tr('fr.st_room') : ''; // 그냥 친구는 아랫줄이 없다 (친구 목록에서 「친구」라고 다시 적지 않는다)
   const btn = (act, text, cls) => '<button class="txt press' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-name="' + id + '">' + text + '</button>';
-  const who = avatar(f.skin) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b>' + (st ? '<small>' + st + '</small>' : '') + '</span>';
+  const who = avatar(f.skin, f.gear) + '<span class="fn"><b>' + n + (f.state === 'friend' ? tier(f.league) : '') + '</b>' + (st ? '<small>' + st + '</small>' : '') + '</span>';
   if (f.state !== 'friend') return '<li>' + who + (f.state === 'in' ? btn('accept', tr('act.accept'), 'yes') + btn('remove', tr('act.decline'), 'no') : btn('remove', tr('act.cancel'), 'no')) + '</li>'; // 수락은 채운 단추, 거절·취소는 조용한 글자
   return '<li><button class="fbtn press" data-act="profile" data-name="' + id + '" aria-label="' + tr('a11y.profile', { name: n }) + '">' + who + '</button>' + (f.room ? btn('join', tr('fr.join')) : '') + '</li>';
 }
@@ -755,7 +832,7 @@ function renderProfile(err) {
   const f = friendOf(F.to);
   if (!f) return;
   const st = f.stats || {};
-  $('#fpAv').innerHTML = avatar(f.skin);
+  $('#fpAv').innerHTML = avatar(f.skin, f.gear);
   $('#fpName').textContent = f.name;
   $('#fpTier').innerHTML = tr('fr.best_league') + tier(f.league) + (f.room ? '<br>' + tr('fr.st_room') : ''); // 지금 상태는 제 줄에
   $('#fpStats').innerHTML = statRows(st, f.id || f.name) + '<li class="go"><span>' + tr('fr.recent') + '</span><button class="lbtn" id="fpHist">' + tr('act.view') + '</button></li>';
@@ -1104,7 +1181,7 @@ async function tutStart() {
   if (S.busy || S.screen !== 'home' || TU.run) return;
   Snd.unlock();
   S.busy = true; TU.got = 0;
-  T.skin = conn.me.skin;
+  myLook();
   TB.reset(); TB.setLeague(0); T.me = 0;
   const keep = { send: T.send, onEnd: T.onEnd, timed: T.timed, canThrow: T.canThrow };
   T.onEnd = null; T.timed = false; T.canThrow = () => false;
@@ -1138,7 +1215,7 @@ async function trialEnter() {
   const lg = 0, L = LEAGUES[lg];
   S.busy = true; S.wantX = false; S.startGold = purse(); S.lg = lg; K.miss = 0;
   document.documentElement.classList.add('trial');
-  T.skin = conn.me.skin;
+  myLook();
   TB.reset(); TB.setLeague(lg); T.me = 0;
   await bloom(true, () => TB.layout()); // 테이블이 보이자마자 자리를 잡는다
   S.screen = 'table';
@@ -1278,7 +1355,7 @@ async function enter(target) {
   }
   S.busy = true; S.wantX = false; S.startGold = have; S.lg = lg; K.miss = 0;
   $('#btnX').setAttribute('aria-pressed', 'false');
-  T.skin = conn.me.skin;
+  myLook();
   TB.reset();
   TB.setLeague(lg);
   T.me = 0;
@@ -1474,7 +1551,7 @@ async function authGo() {
     AU.busy = false;
     show($('#auth'), false); show($('#home'), true);
     S.screen = 'home';
-    T.skin = conn.me.skin; S.rank = conn.me.league;
+    myLook(); S.rank = conn.me.league;
     applySettings();
     renderHome(st === 'code' ? tr('auth.pw_changed') : AU.exists ? '' : tr('auth.joined', { n: fmt(conn.me.gold) }));
     if (got) openCode(got, st === 'code' ? tr('code.used') : ''); // 가입하면 받는 복구 코드는 이때 한 번만 보인다
@@ -1511,7 +1588,7 @@ function bind() {
   open('#hLeague', () => { renderLeagues(); openSheet('shLeague'); });
   open('#hRank', openRank);
   open('#hSkin', openMine);
-  tap('#shopMore', () => { Snd.tap(); SH.mine = false; buildShop(); renderShop(); playDeck(); });
+  tap('#shopMore', () => { Snd.tap(); SH.mine = false; SH.grp = 'buy'; buildShop(); renderShop(); playDeck(); });
   tap('#lgList', (e) => { const b = e.target.closest('button[data-lg]'); if (b) { Snd.tap(); chooseLeague(Number(b.dataset.lg)); renderLeagues(); } });
   open('#btnGuide', () => openSheet('shGuide'));
   open('#btnGuide2', () => openSheet('shGuide'));
@@ -1549,9 +1626,24 @@ function bind() {
   tap('#admBack', openSettings);
   tap('#btnLogout', async () => { closeSheet(true); TU.asked = false; await conn.logout(); $('#authId').value = ''; F.data = null; H.list = null; H.dirty = false; AU.trial = false; showAuth(); });
   // 상점
-  tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); playDeck(); } });
-  tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) { SH.sel[SH.tab] = b.dataset.id; Snd.unlock(); Snd.tap(); renderShop(); playDeck(); } });
-  tap('#deckStage', () => { Snd.unlock(); playDeck(); });
+  tap('#shopTab', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== SH.tab) { SH.tab = b.dataset.v; Snd.tap(); buildShop(); renderShop(); $('#shShop').scrollTop = 0; playDeck(); } });
+  // 묶음 고르기: 세트 탭은 묶음(자수정 세트 · 받는 세트 · 내 세트), 꾸미기 탭은 칸(머리 · 얼굴 · 목)
+  tap('#shopGrp', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    if (SH.tab === 'gear') { SH.sel.gear[SH.slot] = worn()[SH.slot] || ''; SH.slot = b.dataset.v; } else SH.grp = b.dataset.v;
+    Snd.tap(); buildShop(); renderShop();
+  });
+  tap('#shop', (e) => { const b = e.target.closest('.sk'); if (b) shopPick(b.dataset.id); });
+  tap('#shopPrev', () => shopStep(-1));
+  tap('#shopNext', () => shopStep(1));
+  // 미리보기를 옆으로 밀어도 넘어간다 (밀고 난 뒤의 누름은 다시 보기로 치지 않는다)
+  { const pv = $('#shopPin .pvw'); let x0 = 0, y0 = 0, swiped = 0;
+    pv.addEventListener('touchstart', (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+    pv.addEventListener('touchend', (e) => { const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = Date.now(); shopStep(dx < 0 ? 1 : -1); } }, { passive: true });
+    tap('#deckStage', () => { if (Date.now() - swiped < 400) return; Snd.unlock(); playDeck(); });
+  }
+  tap('#shopSub', () => { const n = $('#shopSub'); if (n.classList.contains('cut') || n.getAttribute('aria-expanded') === 'true') { n.setAttribute('aria-expanded', String(n.getAttribute('aria-expanded') !== 'true')); pinPad(); } });
   tap('#shopGo', shopGo);
   // 친구 · 프로필 · 선물 · 친구 방
   tap('#frList', (e) => { const b = e.target.closest('button[data-act]'); if (b) friendAct(b.dataset.act, b.dataset.name); });
@@ -1645,7 +1737,7 @@ function bind() {
 // 여기서는 서버에 내 정보를 묻는 일을 화면을 만드는 일보다 먼저 시작하고, 준비되는 대로 홈을 보인다.
 
 const NOTE = 'net.reconnecting';
-function goHome(msg) { T.skin = conn.me.skin; S.rank = conn.me.league; applySettings(); renderHome(msg); }
+function goHome(msg) { myLook(); S.rank = conn.me.league; applySettings(); renderHome(msg); }
 function reveal() { const d = document.documentElement; d.removeAttribute('data-boot'); d.removeAttribute('data-paint'); }
 // 서버에 내 정보를 묻는다. 연결 문제면 홈에 알리고 잠시 뒤에 다시 묻는다 (로그아웃으로 착각하지 않는다).
 async function connect() {

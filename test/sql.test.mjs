@@ -406,6 +406,41 @@ console.log('  ok 홀덤 배우기: 서버만 · 끝까지 하면 한 번 · 건
   assert.deepEqual([Number(r.gold), Number(r.gems)], [g0 + 1700 + 100000, m0 + 5 + 1000], '한 번에 더하는 양에는 상한이 있다');
   console.log('  ok 출석 체크: 서버만 · 하루 한 번 · 칸이 맞을 때만 · 빠져도 이어서 · 일곱 칸 뒤 처음 칸 · 상한');
 }
+// 꾸미기 (2026-12-17): 서버만 · 자수정으로 사서 바로 쓴다 · 두 번 못 산다 · 모자라면 못 산다 · 칸은 셋뿐 · 직접 못 고친다 · 랭킹 줄에 실린다
+{
+  await as('postgres');
+  const role1 = await one('select role from public.profiles where id = $1', [U[1]]);
+  await db.query(`update public.profiles set gems = 100, gear = '{}', gears = '[]', role = 'player' where id = $1`, [U[1]]);
+  const d0 = (await q('select gear, gears from public.profiles where id = $1', [U[2]]))[0];
+  assert.deepEqual([d0.gear, d0.gears], [{}, []], '처음에는 아무것도 없다');
+  await as('authenticated', U[1]);
+  await fails(`select public.holdem_buy_gear('${U[1]}', 'cap', 'head', 0)`, /permission denied/);
+  assert.equal((await db.query(`update public.profiles set gears = '["cowboy"]', gear = '{"head":"cowboy"}' where id = '${U[1]}'`)).affectedRows, 0, '꾸미기를 직접 고칠 수 없다 (RLS)');
+  await as('postgres');
+  await fails(`select public.holdem_buy_gear('${U[1]}', 'cap', 'head', 0)`, /forbidden/);
+  await as('service_role');
+  assert.equal(Number(await one(`select public.holdem_buy_gear('${U[1]}', 'cap', 'head', 15)`)), 85);
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', 'cap', 'head', 15)`), null, '이미 가진 꾸미기');
+  assert.equal(Number(await one(`select public.holdem_buy_gear('${U[1]}', 'sun', 'face', 40)`)), 45);
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', 'cowboy', 'head', 150)`), null, '자수정이 모자라면 못 산다');
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', 'bow', 'tail', 20)`), null, '칸은 머리 · 얼굴 · 목뿐');
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', 'bow', null, 20)`), null);
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', '', 'neck', 20)`), null);
+  assert.equal(await one(`select public.holdem_buy_gear('${U[1]}', 'bow', 'neck', -5)`), null, '값이 음수면 안 된다');
+  assert.equal(Number(await one(`select public.holdem_buy_gear('${U[1]}', 'beanie', 'head', 20)`)), 25, '같은 칸의 새것을 사면 그것으로 바꿔 쓴다');
+  const d1 = (await q('select gear, gears, gems from public.profiles where id = $1', [U[1]]))[0];
+  assert.deepEqual([d1.gear, d1.gears, Number(d1.gems)], [{ head: 'beanie', face: 'sun' }, ['cap', 'sun', 'beanie'], 25]);
+  assert.equal(await one(`select public.holdem_buy_gear('99999999-9999-4999-8999-999999999999', 'cap', 'head', 0)`), null, '없는 사람');
+  // 랭킹 줄에 꾸미기가 실린다 (순위 · 골드 · 캐릭터는 그대로)
+  const rk = await one(`select public.holdem_ranking('${U[1]}', 50)`);
+  assert.ok(rk.top.length > 0 && rk.top.every((x) => x.gear && typeof x.gear === 'object' && 'skin' in x && 'rank' in x && 'gold' in x && 'name' in x));
+  assert.deepEqual(rk.top.find((x) => x.id === U[1]).gear, { head: 'beanie', face: 'sun' });
+  assert.ok(rk.me && Number(rk.me.rank) >= 1);
+  await as('postgres');
+  await db.query('update public.profiles set role = $2 where id = $1', [U[1], role1]);
+  console.log('  ok 꾸미기: 서버만 · 사서 바로 쓰기 · 두 번 못 삼 · 모자라면 못 삼 · 칸은 셋 · 직접 못 고침 · 랭킹 줄에 실림');
+}
+
 // 계정 삭제: 서버가 계정(auth.users)을 지우면 프로필과 친구 · 선물 · 경기 기록 · 방 멤버가 외래 키로 함께 지워지고, 다른 사람의 것은 남는다
 {
   await as('postgres');

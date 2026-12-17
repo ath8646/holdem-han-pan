@@ -36,6 +36,7 @@ export const lgName = (i) => tr('league.' + (i || 0));
 export const skinName = (id) => tr('skin.' + id);
 export const deckName = (id) => tr('deck.' + id);
 export const deckDesc = (id) => tr('deck.' + id + '.desc');
+export const gearName = (id) => tr('gear.' + id);
 // 연습 모드에서 이름을 정하지 않았을 때의 내 이름 (「나」· You): 어느 언어로 저장됐든 알아본다
 export const isMeDefault = (name) => Object.values(LANGS).some((L) => L['me.default'] === name);
 // 족보: 서버와 엔진은 한국어 이름을 준다 (기록에도 그렇게 남아 있다). 그 이름으로 번호를 찾아 지금 언어로 읽는다.

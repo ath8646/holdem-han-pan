@@ -1,8 +1,9 @@
 // 테이블 하나의 자리와 판 진행. 시계·저장·통신이 없는 순수 로직이라 브라우저(데모)와 서버(Supabase)가 같은 코드를 쓴다.
 // room 은 그대로 JSON 으로 저장된다. bot 여부·덱·남의 패는 view()/mask() 를 거치면 빠진다.
 import * as E from './engine.js';
-import { decide, STYLES, preflopPct } from './bots.js';
+import { decide, STYLES, preflopPct, recall } from './bots.js';
 import { SKINS, CROWN, SHOP_DECKS, leagueDeck } from './skins.js';
+import { wornGear, botGear } from './gear.js';
 import { LEAGUES, leagueAt, winGems } from './leagues.js';
 
 const L0 = LEAGUES[0];
@@ -44,11 +45,15 @@ export function gameOf(room, s, credit) {
 function sit(room, seat, who) {
   // set: 그 사람이 낀 세트. 그 사람의 패·칩·행동 효과가 모두에게 그 세트대로 보인다 (테이블 가운데 카드는 보는 사람의 세트).
   // 사람 자리에는 왕관(랭킹 1등 전용 세트)을 판 사이에 다시 정할 때 쓰는 값을 같이 둔다: base(왕관이 아닐 때 낄 세트), crown(1등일 때 왕관을 낄지), free(관리자: 무엇이든 그대로)
-  room.seats[seat] = { uid: who.uid || null, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', bot: !!who.bot, style: who.style ?? null, stack: who.stack, away: 0, idle: 0, leaving: false, out: false,
+  // gear: 그 사람이 쓴 꾸미기 { head, face, neck } (없으면 null). 캐릭터와 함께 모두에게 보인다.
+  const gear = wornGear(who.gear);
+  room.seats[seat] = { uid: who.uid || null, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', gear, bot: !!who.bot, style: who.style ?? null, stack: who.stack, away: 0, idle: 0, leaving: false, out: false,
     ...(who.bot ? {} : { base: who.base || (who.set !== CROWN && who.set) || 'classic', crown: who.crown !== false, free: !!who.free }),
     // 사람 자리에는 앉아 있는 동안의 기록을 붙여 둔다: 가져온 칩(buy)·중간에 돌려보낸 칩(back)·판 수·딴 판·가장 큰 팟·최고 족보
     sess: who.bot ? null : { at: who.at || 0, buy: who.stack, back: 0, hands: 0, wins: 0, big: 0, best: 0, bestName: '' } };
-  const ev = [{ t: 'join', seat, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', stack: who.stack }];
+  // 같은 테이블에 다시 앉은 사람: AI 가 기억하던 그 사람의 기록을 다시 붙인다 (일어났다 앉는 것으로 기억을 지울 수 없게)
+  if (who.uid && room.memo && room.memo[who.uid]) { room.seats[seat].rec = room.memo[who.uid]; delete room.memo[who.uid]; }
+  const ev = [{ t: 'join', seat, name: who.name, skin: who.skin || 'potato', set: who.set || 'classic', ...(gear ? { gear } : {}), stack: who.stack }];
   if (who.uid) ev.push({ t: 'you', seat, only: who.uid });
   return ev;
 }
@@ -56,7 +61,7 @@ function sit(room, seat, who) {
 // 사람을 앉힌다. 판이 진행 중이면 기다렸다가 다음 판 사이에 앉는다(queued).
 export function join(room, who) {
   if (seatOf(room, who.uid) >= 0 || room.queue.some((q) => q.uid === who.uid)) return { events: [], queued: false, already: true };
-  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); bumpArrive(room); return { events: [], queued: true }; }
+  if (active(room)) { room.queue.push({ uid: who.uid, name: who.name, skin: who.skin, set: who.set, gear: who.gear || null, base: who.base, crown: who.crown, free: who.free, stack: who.stack, at: who.at || 0 }); bumpArrive(room); return { events: [], queued: true }; }
   let seat = room.seats.findIndex((s) => !s);
   const ev = [];
   if (seat < 0) { seat = readyBot(room); if (seat < 0) return null; ev.push({ t: 'leave', seat }); }
@@ -88,10 +93,10 @@ export function crownTo(room, champ) {
 }
 
 // AI 를 앉힌다. 사람처럼 이만큼 하다가 일어날 생각(plan, 판 수)을 갖고 앉는다: 가운데 50판쯤, 짧으면 12판, 길면 160판.
-export function addBot(room, name, style, stack, skin, set, at, rng) {
+export function addBot(room, name, style, stack, skin, set, at, rng, gear) {
   const seat = at != null && !room.seats[at] ? at : room.seats.findIndex((s) => !s);
   if (seat < 0) return [];
-  const ev = sit(room, seat, { name, skin, set, bot: true, style, stack: stack ?? room.botBuy });
+  const ev = sit(room, seat, { name, skin, set, gear, bot: true, style, stack: stack ?? room.botBuy });
   const s = room.seats[seat];
   s.plan = Math.max(12, Math.min(160, Math.round(50 * Math.exp(0.55 * gauss(rng || Math.random)))));
   s.sat = room.handNo;
@@ -140,7 +145,7 @@ function newBot(room, ctx, i) {
   let t = w.reduce((a, b) => a + b, 0) * ctx.rng(), style = 0;
   while (style < w.length - 1 && (t -= w[style]) >= 0) style++;
   const stack = Math.round((room.botBuy * (0.7 + 0.6 * ctx.rng())) / step) * step;
-  return addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i, ctx.rng);
+  return addBot(room, ctx.name(room), style, stack, botSkin(room.league, ctx.rng), botSet(room.league, ctx.rng), i, ctx.rng, botGear(room.league, ctx.rng));
 }
 // 공개 방에 사람이 들어오는 간격(ms): 8초 + 평균 12초쯤(지수 분포), 길어도 50초. 가운데 16초쯤, 가끔 둘이 잇달아 오고 가끔 한참 안 온다.
 export const arriveGap = (rng) => Math.round(Math.min(50000, 8000 - 12000 * Math.log(1 - rng() * 0.98)));
@@ -213,6 +218,7 @@ export function maintain(room, ctx) {
     if (s.leaving || s.away >= 1 || s.idle > 4) {
       left++;
       credits.push({ uid: s.uid, amount: s.stack, reason: s.leaving && !s.away ? 'leave' : 'away', game: gameOf(room, s, s.stack) });
+      keepRec(room, s);
       room.seats[i] = null;
       vacate(room, i, (ctx && ctx.rng) || Math.random);
       ev.push({ t: 'leave', seat: i }, { t: 'kick', only: s.uid, amount: s.stack });
@@ -279,10 +285,60 @@ export function maintain(room, ctx) {
   return { events: ev, credits, dead: false };
 }
 
+// 테이블 기억 (bots.js 의 recall 이 읽는다). AI 가 같은 테이블에서 본 것만 기억하게, 모두에게 보인 큰 수만 자리마다 적는다.
+//   판 도중: h.note[자리] = 표시 (1 프리플랍 올인이나 올인에 가까운 레이즈 · 2 프리플랍에 크게 올림 · 4 플랍 이후 올인이나 팟만큼 큰 베팅)
+//   판이 끝나면: 자리의 rec 에 [판 번호, 표시, 쇼다운에서 보인 패(0 안 보임 · 1 약함 · 2 보통 · 3 좋음)] 를 붙인다. 최근 MEM 판만 둔다.
+//   AI 가 떠나면 그 AI 의 기록도 사라지고, 새로 앉은 AI 는 앉은 뒤(sat)의 판만 안다. 사람이 일어나면 기록을 테이블에 남겨 뒀다가(room.memo) 다시 앉을 때 붙인다.
+//   화면으로는 보내지 않는다 (view 는 이 값들을 싣지 않는다).
+const MEM = 12;
+// 사람이 자리를 비울 때 그 사람의 기록을 테이블에 남겨 둔다 (최근에 떠난 여섯 사람까지). 다시 앉으면 sit 이 돌려 붙인다.
+function keepRec(room, s) {
+  if (!s || !s.uid || !s.rec || !s.rec.some((e) => e[1])) return;
+  const m = { ...(room.memo || {}) };
+  delete m[s.uid];
+  m[s.uid] = s.rec;
+  const ks = Object.keys(m);
+  for (let i = 0; i < ks.length - 6; i++) delete m[ks[i]];
+  room.memo = m;
+}
+function note(h, was, e) {
+  if (!e || e.t !== 'act' || (e.kind !== 'bet' && e.kind !== 'raise')) return;
+  let f = 0;
+  if (was.street === 0) {
+    if (e.allIn || e.to >= 0.5 * was.chips) f = 1;
+    else if (was.cur <= h.bb ? e.to >= 6 * h.bb : e.to >= 4.5 * was.cur) f = 2;
+  } else if (e.allIn ? e.add >= 0.5 * was.pot : e.add >= 0.9 * was.pot) f = 4;
+  if (f) { h.note = h.note || {}; h.note[e.seat] = (h.note[e.seat] || 0) | f; }
+}
+// 쇼다운에서 보인 패가 그 큰 수에 어울렸나: 프리플랍에 건 사람은 손에 든 두 장으로, 플랍 이후에 건 사람은 만든 족보로 본다
+function shownAs(f, hand) {
+  if (f & 3) { const q = preflopPct(hand.cards); return q >= 0.8 ? 3 : q < 0.45 ? 1 : 2; }
+  const cat = E.decode(hand.score).cat;
+  return cat >= 2 ? 3 : cat === 0 ? 1 : 2;
+}
+function remember(room, h, ev) {
+  const sd = ev.find((e) => e.t === 'showdown');
+  for (const p of h.players) {
+    const s = p.inHand ? room.seats[p.seat] : null;
+    if (!s) continue;
+    const f = (h.note && h.note[p.seat]) || 0;
+    const sh = f && sd ? sd.hands.find((x) => x.seat === p.seat) : null;
+    const rec = s.rec || (s.rec = []);
+    rec.push([h.handNo, f, sh ? shownAs(f, sh) : 0]);
+    if (rec.length > MEM) rec.splice(0, rec.length - MEM);
+  }
+}
+// seat 자리의 AI 가 target 자리의 사람에 대해 기억하는 것 (없으면 null). 사람 자리(나가려는 사람)는 기억으로 두지 않는다.
+export function readOf(room, seat, target) {
+  const s = room.seats[seat], x = room.seats[target];
+  return s && s.bot && x && target !== seat ? recall(x.rec, s.sat || 0) : null;
+}
+
 function after(room, ev) {
   const h = room.hand;
   if (h.done) {
     const sm = summarize(h, ev), gems = [];
+    remember(room, h, ev);
     for (const p of h.players) {
       const s = p.inHand ? room.seats[p.seat] : null;
       if (!s) continue;
@@ -321,7 +377,10 @@ export function begin(room, rng, deck) {
 // 차례인 자리의 행동을 반영한다. 차례가 아니면 null.
 export function action(room, seat, a, extra) {
   if (!active(room) || room.hand.toAct !== seat) return null;
-  const ev = E.act(room.hand, a);
+  const h = room.hand, p = h.players[seat];
+  const was = { street: h.street, cur: h.currentBet, chips: p.stack + p.bet, pot: E.potTotal(h) };
+  const ev = E.act(h, a);
+  note(h, was, ev[0]);
   if (extra && ev[0]) Object.assign(ev[0], extra);
   return after(room, ev);
 }
@@ -338,7 +397,7 @@ export function botAction(room, seat, rng, opts) {
   const s = room.seats[seat];
   if (!s || !s.bot) return { type: 'fold' }; // 나가려는 사람: 체크할 수 있으면 엔진이 체크로 바꾼다
   const B = leagueAt(room.league).bot;
-  const a = decide(room.hand, seat, STYLES[s.style ?? 1], rng, { iters: B.iters, ...(opts || {}) });
+  const a = decide(room.hand, seat, STYLES[s.style ?? 1], rng, { iters: B.iters, read: (t) => readOf(room, seat, t), ...(opts || {}) });
   // 가끔은 엉뚱하게 소극적인 수를 둔다: 걸 자리에서 그냥 넘기거나, 접을 자리에서 따라간다. 리그가 낮을수록 잦다.
   if (rng() < B.noise) {
     const lg = E.legal(room.hand);
@@ -353,17 +412,21 @@ export function botAction(room, seat, rng, opts) {
 //   그래서 AI 는 규칙 AI 보다 자주 접지 않는다 (2026-12-16 친구 의견: "AI 들이 너무 폴드만 한다" — 프리플랍 레이즈에도 Claude 가 접던 것을 막는다).
 // 따라가는 수: 내 칩의 큰 몫을 아무것도 없는 패로 따라가려 하면(규칙은 접는데) 규칙대로 접는다 (과하지 않게).
 // seen: 규칙 AI 가 잰 플랍 이후 승률 ({ eq })
+// 기억(seen.adapt): 걸어 온 사람이 올인이나 큰 베팅을 거듭해 온 사람이면(규칙 AI 가 그 기억으로 넓혀서 따라가자고 하면), 큰 금액이어도 규칙대로 따라간다.
+//   Claude 도 같은 기억을 듣지만, 큰 금액 앞에서는 접는 쪽으로 기울어서 "좋은 패가 올 때까지 다 접는" 테이블이 되기 때문이다 (2026-12-17 사용자 의견).
+//   그런 사람을 상대로는 Claude 가 따라가려는 패의 문턱도 조금 낮춘다.
 export function steady(room, a, rule, seen) {
   if (!a || !active(room)) return a;
   const h = room.hand, L = E.legal(h);
   const big = L.toCall >= 0.4 * L.stack;
+  const adapt = (seen && seen.adapt) || 0;
   if (a.type === 'fold') {
     if (L.canCheck) return { type: 'check' };
-    if (rule && rule.type !== 'fold' && !big) return rule;
+    if (rule && rule.type !== 'fold' && (!big || adapt > 0)) return rule;
     return a;
   }
   if (a.type === 'call' && big && rule && rule.type === 'fold') {
-    const weak = h.street === 0 ? preflopPct(h.players[h.toAct].hole) < 0.5 : !!(seen && seen.eq != null && seen.eq < 0.25);
+    const weak = h.street === 0 ? preflopPct(h.players[h.toAct].hole) < 0.5 - 0.15 * adapt : !!(seen && seen.eq != null && seen.eq < 0.25 - 0.07 * adapt);
     if (weak) return rule;
   }
   return a;
@@ -412,6 +475,7 @@ export function leave(room, uid) {
   const credit = p && p.inHand ? p.stack : s.stack;
   if (p && p.inHand) { p.gone = true; if (s.sess) s.sess.hands++; } // 접고 일어난 판도 한 판으로 센다
   const game = gameOf(room, s, credit);
+  keepRec(room, s);
   room.seats[i] = null;
   if (kindOf(room) === 'open' && room.arrive != null) room.arrive = Math.max(room.arrive, Date.now() + arriveGap(Math.random)); // 공개 방: 나간 자리도 한 간격 뒤에 찬다
   return { events: [{ t: 'leave', seat: i }], credit, done: true, game };
@@ -453,7 +517,7 @@ export function view(room, seat) {
     seats: room.seats.map((s, i) => {
       if (!s) return null;
       const p = h && h.players[i].inHand ? h.players[i] : null;
-      return { seat: i, name: s.name, skin: s.skin, set: s.set || 'classic', stack: p ? p.stack : s.stack, bet: p ? p.bet : 0, inHand: !!p, folded: !!(p && p.folded), allIn: !!(p && p.allIn) };
+      return { seat: i, name: s.name, skin: s.skin, set: s.set || 'classic', ...(s.gear ? { gear: s.gear } : {}), stack: p ? p.stack : s.stack, bet: p ? p.bet : 0, inHand: !!p, folded: !!(p && p.folded), allIn: !!(p && p.allIn) };
     }),
     hand: h ? {
       street: h.street, board: h.board.slice(), pot: h.pot, toAct: h.toAct, sbSeat: h.sbSeat, bbSeat: h.bbSeat,
