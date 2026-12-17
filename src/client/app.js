@@ -12,8 +12,8 @@ import * as D from './decks.js';
 import * as SE from './sets.js';
 import { RULES } from '../core/room.js';
 import { SKINS, skinOf, DECKS, deckOf } from '../core/skins.js';
-import { LEAGUES, FIRST_WIN_GEMS } from '../core/leagues.js';
-import { GIFT, normCode, normNick, normRecovery } from '../core/social.js';
+import { LEAGUES, FIRST_WIN_GEMS, ATTEND } from '../core/leagues.js';
+import { GIFT, normCode, normNick, normRecovery, dayStart } from '../core/social.js';
 import { suggestNick } from '../core/names.js';
 import { createTutor } from './tutorial.js';
 
@@ -43,7 +43,7 @@ const ERR = {
   league_locked: 'err.locked', in_room: 'err.seated',
   bad_pw: 'err.pw', too_many: 'err.pw_lock', auth_busy: 'err.pw_wait',
   pending: 'err.settling',
-  free_limit: 'err.free_done', not_broke: 'err.free_broke', seated: 'err.free_seated',
+  free_limit: 'err.free_done', not_broke: 'err.free_broke', seated: 'err.free_seated', attended: 'err.attended',
   no_room: 'err.room_missing', room_full: 'err.room_full', not_friend: 'err.not_friend',
   no_user: 'err.id_missing', self: 'err.id_self', already: 'err.fr_dup', friends_full: 'err.fr_max', no_request: 'err.fr_none',
   cap_send: 'err.gift_sent', cap_recv: 'err.gift_recv', keep: 'err.gift_keep', bad_amount: 'err.amount',
@@ -105,6 +105,8 @@ function renderHome(msg) {
   $('#hLeague').innerHTML = swatch(S.league) + lgName(S.league) + ' <small>' + tr('act.change') + '</small>';
   $('#hSkin').innerHTML = avatar(me.skin) + '<span>' + skinName(me.skin) + ' <small>' + tr('home.set_of', { name: deckName(me.deck) }) + '</small></span>';
   $('#hRank').innerHTML = (me.role === 'admin' ? tr('home.admin') + ' ' : me.rank ? (me.rank === 1 ? crownIcon() : '') + tr('rank.nth', { n: fmt(me.rank) }) + ' ' : '') + '<small>' + tr('act.view') + '</small>';
+  // 출석: 오늘 받을 칸이 있으면 「3일차 받기」, 받았으면 「오늘 받음 보기」
+  { const v = attView(); $('#hAtt').innerHTML = (v.today ? tr('att.row_done') : tr('att.day', { n: v.slot + 1 })) + ' <small>' + tr(v.today ? 'act.view' : 'act.claim') + '</small>'; }
   if (me.champ && !S.champSeen && !msg) { S.champSeen = true; S.msg = tr('home.champ'); } // 1등이 되면 한 번 알려 준다
   if (!me.champ) S.champSeen = false;
   // 무료 골드: 골드가 다 떨어졌을 때 하루 3번까지 (남은 번을 함께 적는다)
@@ -738,7 +740,7 @@ function renderProfile(err) {
   $('#fpAv').innerHTML = avatar(f.skin);
   $('#fpName').textContent = f.name;
   $('#fpTier').innerHTML = tr('fr.best_league') + tier(f.league) + (f.room ? ' · ' + tr('fr.st_room') : '');
-  $('#fpStats').innerHTML = statRows(st, f.id || f.name);
+  $('#fpStats').innerHTML = statRows(st, f.id || f.name) + '<li class="go"><span>' + tr('fr.recent') + '</span><button class="lbtn" id="fpHist">' + tr('act.view') + '</button></li>';
   $('#fpErr').textContent = err || '';
   show($('#fpJoin'), !!f.room);
   $('#fpCut').textContent = F.cut ? tr('fr.cut_again') : tr('fr.cut');
@@ -824,6 +826,80 @@ function openHist() {
 }
 // 기록을 미리 받아 둔다 (시트를 열면 바로 보이게). 온라인에서만: 연습 모드는 기기 안에 있어서 늘 바로 나온다
 function prefetchHist() { if (online() && conn.me.stats.hands) loadHist(); }
+
+/* ───────── 친구의 최근 경기 (친구 프로필 → 최근 경기 보기) ───────── */
+
+// 내 기록 창과 같은 줄을 쓴다. 받는 동안에는 회색 줄, 받은 뒤에는 목록이나 「아직 없어요」.
+const FH = { to: '', list: null, err: null, demo: false };
+const fhOpen = () => !!sheet && sheet.id === 'shFHist';
+function renderFHist() {
+  $('#fhSay').textContent = tr('fh.title', { name: nameOf(FH.to) });
+  const none = !!FH.list && !FH.list.length;
+  $('#fhSub').textContent = FH.err ? errText(FH.err) : none ? tr('fh.none') : FH.demo ? tr('fh.demo') : '';
+  show($('#fhSub'), !!$('#fhSub').textContent);
+  fill($('#fhList'), FH.list ? FH.list.map(histRow).join('') : FH.err ? '' : skel(3));
+}
+async function openFHist() {
+  const to = F.to;
+  FH.to = to; FH.list = null; FH.err = null; FH.demo = false;
+  renderFHist();
+  openSheet('shFHist');
+  try { const r = await conn.friendHistory(to); if (FH.to !== to) return; FH.list = r.list || []; FH.demo = !!r.demo; } catch (e) { if (FH.to !== to) return; FH.err = e; }
+  if (fhOpen()) renderFHist();
+}
+
+/* ───────── 출석 체크 (7일 출석부) ───────── */
+
+// 하루(한국 시간)에 한 번, 다음 칸을 받는다. 빠진 날이 있어도 이어서 받고, 일곱 칸을 채우면 1일차로 돌아간다.
+// 칸과 보상은 서버가 정한다 (src/core/leagues.js 의 ATTEND). 화면은 받은 칸 수(n)와 오늘 받았는지만 안다.
+const AT = { busy: false, got: null, err: '', at: 0 };
+// 오늘 받았는지: 서버가 알려 준 날(day)이 지났으면 다시 받을 수 있다 (자정을 넘겨 켜 둔 화면)
+const attToday = () => { const a = conn.me.att; return !!(a && a.today && (a.day == null || a.day === dayStart(Date.now()))); };
+// 화면에 그릴 한 바퀴: got = 이 바퀴에서 받은 칸 수 · slot = 오늘 칸 (받았든, 받을 차례든)
+function attView() {
+  const n = Math.max(0, Number(conn.me.att && conn.me.att.n) || 0), today = attToday() && n > 0;
+  const got = today ? ((n + ATTEND.length - 1) % ATTEND.length) + 1 : n % ATTEND.length;
+  return { today, got, slot: today ? got - 1 : got };
+}
+const attPrize = (i) => { const p = ATTEND[i % ATTEND.length]; return { gems: !!p.gems, n: fmt(p.gems || p.gold) }; };
+const ATT_ONE = ATTEND.every((p) => p.gems) || ATTEND.every((p) => p.gold); // 보상이 한 가지 재화뿐이면 칸마다 이름을 되풀이하지 않고 안내 줄에서 한 번만 말한다
+const ATT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg>';
+function renderAtt() {
+  const v = attView();
+  $('#attSay').textContent = AT.got ? tr('att.say_got', attPrize(AT.got.slot)) : v.today ? tr('att.say_done') : tr('att.say_go', { n: v.slot + 1 });
+  $('#attSub').textContent = !v.today ? tr(ATT_ONE && ATTEND[0].gems ? 'att.sub_gems' : 'att.sub') : v.got >= ATTEND.length ? tr('att.sub_wrap') : tr('att.sub_next', Object.assign({ day: v.slot + 2 }, attPrize(v.slot + 1)));
+  fill($('#attGrid'), ATTEND.map((_, i) => {
+    const p = attPrize(i), done = i < v.got, now = i === v.slot;
+    return '<li class="' + (done ? 'done' : '') + (now ? ' now' : '') + (AT.got && AT.got.slot === i ? ' just' : '') + '" aria-label="' + esc(tr('att.cell', Object.assign({ day: i + 1, done, now }, p))) + '"><small>' + (done ? ATT_TICK : '') + tr('att.day', { n: i + 1 }) + '</small><b>+' + p.n + '</b>' + (ATT_ONE ? '' : '<span>' + tr(p.gems ? 'att.gems' : 'att.gold') + '</span>') + '</li>';
+  }).join(''));
+  $('#attErr').textContent = AT.err || '';
+  const go = $('#attGo');
+  show(go, !v.today);
+  go.textContent = tr('att.go', attPrize(v.slot));
+  go.disabled = AT.busy;
+  $('#attClose').className = (v.today ? 'pill' : 'txt') + ' press'; // 받은 뒤에는 닫기가 이 창의 하나뿐인 단추다
+}
+// 창 안에서 막 받았을 때는 창의 높이와 안내 줄의 높이를 그대로 붙잡아 둔다: 칸들이 제자리에 있어야 방금 받은 칸의 표시가 눈에 들어온다
+const attHold = (on) => { const sh = $('#shAtt'), sub = $('#attSub'); sh.style.minHeight = on ? sh.offsetHeight + 'px' : ''; sub.style.minHeight = on ? sub.offsetHeight + 'px' : ''; };
+function openAtt() { AT.busy = false; AT.got = null; AT.err = ''; attHold(false); renderAtt(); openSheet('shAtt'); }
+// 닫기: 받자마자 같은 자리에 온 「닫기」가 겹쳐 눌려 결과도 못 보고 닫히지 않게, 받은 직후 잠깐은 듣지 않는다
+function attClose() { if (Date.now() - AT.at < 500) return; closeSheet(); }
+async function attGo() {
+  if (AT.busy || attView().today) return;
+  AT.busy = true; AT.err = ''; renderAtt(); // 누르자마자 눌린 표시 (서버 답을 기다리지 않는다)
+  try {
+    const r = await conn.attend();
+    attHold(true);
+    AT.got = r.got; AT.at = Date.now();
+    Snd.win(); Snd.buzz([15, 30, 15]);
+  } catch (e) {
+    // 다른 기기에서 이미 받았다: 받은 것으로 그리고, 칸 수를 서버에서 다시 받는다
+    if (e.code === 'attended') { if (conn.refresh) await conn.refresh().catch(() => {}); } else { AT.err = errText(e); Snd.nope(); }
+  }
+  AT.busy = false;
+  renderHome();
+  renderAtt();
+}
 
 /* ───────── 설정: 닉네임 · 아이디 · 복구 코드 · 개발자 도구 ───────── */
 
@@ -1438,6 +1514,11 @@ function bind() {
   tap('#fpJoin', () => { Snd.tap(); joinFriend(F.to, '#fpErr'); });
   tap('#fpBack', () => openFriends());
   tap('#fpCut', profileCut);
+  tap('#fpStats', (e) => { if (e.target.closest('#fpHist')) { Snd.tap(); openFHist(); } });
+  tap('#fhBack', () => { renderProfile(); openSheet('shFriend'); });
+  open('#hAtt', openAtt);
+  tap('#attGo', attGo);
+  tap('#attClose', attClose);
   tap('#giftAmt', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { F.amt = Number(b.dataset.v); Snd.tap(); renderGift(); } });
   tap('#giftGo', giftGo);
   tap('#giftBack', () => { renderProfile(); openSheet('shFriend'); });

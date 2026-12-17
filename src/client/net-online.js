@@ -3,6 +3,7 @@
 // 이벤트는 room_events 에 순번(seq)대로 쌓이고, 실시간 구독 + 주기적 확인으로 빠짐없이 순서대로 받는다.
 // 마지막으로 받은 내 정보와 경기 기록은 계정마다 이 기기에 남겨 두고, 다음에 열 때 서버 답을 기다리지 않고 먼저 그린다.
 import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { dayStart } from '../core/social.js';
 
 const AUTH_KEY = 'holdem-auth'; // <head> 의 스크립트도 이 이름과 아래 'holdem-han-pan:me:' 를 읽는다
 const keyMe = (u) => 'holdem-han-pan:me:' + u, keyHist = (u) => 'holdem-han-pan:hist:' + u, keyRank = (u) => 'holdem-han-pan:rank:' + u;
@@ -65,6 +66,7 @@ export function createOnline(cfg, opt) {
     me.skin = p.skin || 'potato'; me.skins = p.skins || ['potato']; me.deck = p.deck || 'classic'; me.decks = p.decks || ['classic'];
     Object.assign(me.stats, { hands: 0, wins: 0, big: 0, best: 0, bestName: '' }, p.stats); Object.assign(me.settings, p.settings);
     me.free = Number.isFinite(p.free) ? p.free : 3; // 오늘 남은 무료 골드
+    me.att = { n: Number(p.att && p.att.n) || 0, today: !!(p.att && p.att.today), day: dayStart(Date.now()) }; // 출석 체크: 받은 칸 수 · 오늘 받았는지 · 그 「오늘」이 언제인지 (자정을 넘기면 다시 받을 수 있다)
   };
   const persist = () => { if (uid) save(keyMe(uid), { me, paint }); };
   const fresh = (p) => { setMe(p); persist(); }; // 서버에서 막 받은 내 정보
@@ -272,6 +274,12 @@ export function createOnline(cfg, opt) {
     async free() {
       try { const r = await call('free'); me.gold = r.gold; me.free = r.free; persist(); return me.gold; } catch (e) { if (e.code === 'free_limit') me.free = 0; throw e; }
     },
+    // 출석 체크: 오늘의 칸을 받는다 → { got: { slot, gold, gems } }
+    async attend() {
+      try { const r = await call('attend'); me.gold = r.gold; me.gems = r.gems; me.att = { n: Number(r.att && r.att.n) || 0, today: true, day: dayStart(Date.now()) }; persist(); return r; }
+      catch (e) { if (e.code === 'attended') me.att = { n: me.att ? me.att.n : 0, today: true, day: dayStart(Date.now()) }; throw e; }
+    },
+    async friendHistory(username) { return call('friend_history', { username }); },
     // kind: 'skin'(캐릭터) 또는 'deck'(카드 스킨)
     async buy(kind, id) { await profiled('buy', { kind, id }); },
     async wear(kind, id) { await profiled('wear', { kind, id }); },

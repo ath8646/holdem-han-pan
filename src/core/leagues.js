@@ -31,6 +31,9 @@ export const GEM_REWARDS = LEAGUES.map((l) => l.gems || 0);
 export const gemsFor = (got, rank) => { let s = 0; for (let k = Math.max(0, Number(got) | 0) + 1; k <= Math.min(RANKS - 1, Number(rank) | 0); k++) s += GEM_REWARDS[k]; return s; };
 // 하루(한국 시간)의 첫 승리 — 판에서 팟을 하나라도 가져가면 — 에 받는 자수정
 export const FIRST_WIN_GEMS = 20;
+// 출석 체크 (2026-12-17 사용자): 7일 출석부의 칸마다 보상. 하루에 한 번, 빠져도 이어서 다음 칸. 일곱 칸을 채우면 처음 칸으로.
+// 보상은 자수정으로만 (같은 날 사용자: "출석 보상 자수정으로만 해줘" → 2·3·5·7·10·15·30, 한 주 72개). 칸마다 { gems } 또는 { gold } 를 적는다.
+export const ATTEND = [{ gems: 2 }, { gems: 3 }, { gems: 5 }, { gems: 7 }, { gems: 10 }, { gems: 15 }, { gems: 30 }];
 // 홀덤 배우기(튜토리얼)를 처음 끝까지 하면 받는 자수정 (건너뛰면 없음) — 2026-12-16 사용자: "끝까지 하면 자수정 20"
 export const TUT_GEMS = 20;
 // 판에서 칩을 따면 받는 자수정 (2026-12-17 사용자: "리그에서 돈 딸 때마다 리그별로 딴 돈에 비례해서 소량의 자수정").

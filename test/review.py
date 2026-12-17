@@ -98,6 +98,8 @@ async def demo(b):
     async def tap(sel, ms=450): await page.click(sel); await adv(ms); await page.wait_for_timeout(60)
     async def close(ms=350):
         await js("() => { const s = document.querySelector('.sheet:not([hidden])'); const c = s && (s.querySelector('[data-close]') || s.querySelector('.txt')); if (c) c.click(); }"); await adv(ms)
+    async def att_close():  # 출석부의 닫기는 받은 직후 0.5초는 듣지 않는다 (겹친 누름 막기)
+        await page.wait_for_timeout(520); await page.click('#attClose'); await adv(350)
     await adv(400)
     await shot(page, 'home-first', '처음 연 홈 (골드 1만, 자수정 0)')
     # 리그가 여럿 열린 상태로 바꿔 목록·상점을 본다 (화면만)
@@ -111,11 +113,18 @@ async def demo(b):
     await js("() => { const s = document.getElementById('shShop'); s.scrollTop = s.scrollHeight; }"); await page.wait_for_timeout(80); await shot(page, 'shop-deck-end', '상점: 세트 끝'); await close()
     await tap('#hSkin', 700); await shot(page, 'mine', '내 캐릭터 · 세트'); await close()
     await tap('#hRank', 700); await shot(page, 'rank', '랭킹'); await close()
+    # 출석부: 받기 전 → 받은 직후 → (화면만) 여섯 칸을 받고 7일차 차례
+    await tap('#hAtt', 600); await shot(page, 'att', '출석부: 1일차 받기 전')
+    await page.click('#attGo'); await adv(400); await page.wait_for_timeout(150); await shot(page, 'att-got', '출석부: 받은 직후'); await att_close()
+    await js("() => { const h = window.__holdem, me = h.conn.me; me.attN = 6; me.attDay = 0; h.renderHome(''); }"); await adv(100)
+    await tap('#hAtt', 600); await shot(page, 'att-day7', '출석부: 7일차 차례'); await att_close()
+    await js("() => { const h = window.__holdem, me = h.conn.me; me.attN = 0; me.attDay = 0; h.renderHome(''); }"); await adv(100)
     await tap('#tabHist', 600); await shot(page, 'hist-empty', '기록: 비어 있음'); await close()
     await tap('#tabFriends', 700); await shot(page, 'friends', '친구')
     await page.click('#frList button[data-act=profile]'); await adv(600); await shot(page, 'friend-profile', '친구 프로필')
     if await js("() => !document.getElementById('shFriend').hidden"):
-        await tap('#fpGift', 500); await shot(page, 'gift', '선물'); await tap('#giftBack', 400); await tap('#fpBack', 400)
+        await tap('#fpGift', 500); await shot(page, 'gift', '선물'); await tap('#giftBack', 400)
+        await page.click('#fpHist'); await adv(700); await page.wait_for_timeout(150); await shot(page, 'friend-hist', '친구의 최근 경기'); await tap('#fhBack', 400); await tap('#fpBack', 400)
     if await js("() => document.getElementById('shFriends').hidden"): await tap('#tabFriends', 600)
     await tap('#frRoom', 500); await shot(page, 'room-open', '방 만들기: 공개'); await tap('#roomKind [data-v=private]', 250); await shot(page, 'room-private', '방 만들기: 비공개'); await tap('#roomBack', 400); await close()
     await tap('#tabSet', 500); await shot(page, 'settings', '설정')

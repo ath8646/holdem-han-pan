@@ -6,7 +6,7 @@ import * as R from '../../../src/core/room.js';
 import * as E from '../../../src/core/engine.js';
 import { preflopPct } from '../../../src/core/bots.js';
 import { SKINS, DECKS, CROWN, ownedDecks, canWearDeck } from '../../../src/core/skins.js';
-import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS, WIN_GEMS_MAX } from '../../../src/core/leagues.js';
+import { LEAGUES, rankFor, GEM_REWARDS, FIRST_WIN_GEMS, TUT_GEMS, WIN_GEMS_MAX, ATTEND } from '../../../src/core/leagues.js';
 import { GIFT, FRIEND_MAX, newCode, normCode, dayStart, normNick, newRecovery, normRecovery, showRecovery } from '../../../src/core/social.js';
 import { pickBotName } from '../../../src/core/names.js';
 
@@ -73,7 +73,7 @@ async function champion() {
 }
 
 async function profileOf(uid: string) {
-  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery,tut').eq('id', uid).maybeSingle();
+  const { data } = await admin.from('profiles').select('username,nickname,gold,gems,gem_league,stats,settings,skin,skins,deck,decks,league,role,crown,free_day,free_n,win_day,recovery,tut,att_day,att_n').eq('id', uid).maybeSingle();
   if (!data) throw new Fail('no_profile', 404);
   // 골드가 모여 다음 리그가 열렸으면 적어 둔다. 한 번 열린 리그는 골드가 줄어도 닫히지 않는다.
   // 리그에 처음 오르면 자수정을 받는다 (이미 오른 리그의 몫도 한 번).
@@ -102,6 +102,7 @@ const pub = (p: any) => {
     deck: deckIn(p), decks: boss ? ALL_DECKS : ownedDecks(p.decks, p.league, p.champ ? [CROWN] : []), // 산 세트 + 오른 리그까지의 리그 세트 (+ 1등이면 왕관)
     champ: !!p.champ, rank: p.rank ?? null, free: freeLeft(p), ...(p.gemGot ? { gemGot: p.gemGot } : {}),
     firstWin: p.win_day !== kstDay(), recovery: !!p.recovery, // 오늘 첫 승리의 자수정을 아직 받을 수 있는지 · 복구 코드를 만들어 뒀는지
+    att: { n: Number(p.att_n) || 0, today: p.att_day === kstDay() }, // 출석 체크: 지금까지 받은 칸 수 · 오늘 받았는지
     tut: p.tut ?? null, // 홀덤 배우기: null 이면 아직 안 물었다 (가입하고 처음) · done · skip · old(이 기능 전에 가입)
   };
 };
@@ -594,6 +595,23 @@ async function handle(op: string, user: any, b: any) {
       const left = Math.max(0, R.RULES.freeMax - Number(data.used));
       if (!data.ok) throw new Fail(left <= 0 && Number(data.gold) < LEAGUES[0].minBuy ? 'free_limit' : 'not_broke', 409);
       return { gold: Number(data.gold), free: left };
+    }
+    case 'attend': {
+      // 출석 체크: 하루(한국 시간)에 한 번, 다음 칸의 보상을 받는다. 칸과 보상은 서버가 정한다 (화면이 보낸 값은 쓰지 않는다).
+      const { data: a } = await admin.from('profiles').select('att_day,att_n').eq('id', user.id).maybeSingle();
+      const day = kstDay(), slot = (Number(a && a.att_n) || 0) % ATTEND.length, prize = ATTEND[slot];
+      if (a && a.att_day === day) throw new Fail('attended', 409);
+      const { data, error } = await admin.rpc('holdem_attend', { p_uid: user.id, p_day: day, p_slot: slot, p_gold: prize.gold || 0, p_gems: prize.gems || 0 });
+      if (error || !data) { console.error('attend', error); throw new Fail('server', 500); }
+      if (!data.ok) throw new Fail('attended', 409);
+      return { gold: Number(data.gold), gems: Number(data.gems), att: { n: Number(data.n), today: true }, got: { slot, gold: prize.gold || 0, gems: prize.gems || 0 } };
+    }
+    case 'friend_history': {
+      // 친구의 최근 경기 목록: 친구 사이에서만 본다 (내 기록 창과 같은 줄)
+      const t = await byName(b.username), l = await linkOf(user.id, t.id);
+      if (!l || l.status !== 'accepted') throw new Fail('not_friend', 403);
+      const { data } = await admin.from('games').select('league,friends,ended_at,hands,net,best_name').eq('user_id', t.id).order('ended_at', { ascending: false }).limit(20);
+      return { list: (data || []).map((g: any) => ({ at: Date.parse(g.ended_at), league: g.league || 0, friends: !!g.friends, hands: g.hands, net: Number(g.net), best: g.best_name || '' })) };
     }
     case 'buy': {
       // kind: skin(캐릭터, 골드로) · deck(세트, 자수정으로).

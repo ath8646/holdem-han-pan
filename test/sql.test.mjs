@@ -379,6 +379,33 @@ console.log('  ok 하루 첫 승리 자수정: 저장과 함께 · 그날 한 �
   await as('postgres');
 }
 console.log('  ok 홀덤 배우기: 서버만 · 끝까지 하면 한 번 · 건너뛰면 보상 없음 · 상한');
+// 출석 체크: 서버만 · 오늘 안 받았고 칸이 맞을 때만 한 번 · 골드 또는 자수정 · 날이 바뀌면 다음 칸 · 상한
+{
+  await as('authenticated', U[0]);
+  await fails(`select public.holdem_attend('${U[0]}', '2026-12-17', 0, 500, 0)`, /permission denied/);
+  await as('postgres');
+  await fails(`select public.holdem_attend('${U[0]}', '2026-12-17', 0, 500, 0)`, /forbidden/);
+  await as('service_role');
+  const att = async (i, day, slot, gold, gems) => (await q('select public.holdem_attend($1, $2, $3, $4, $5) as r', [U[i], day, slot, gold, gems]))[0].r;
+  const g0 = Number(await one('select gold from public.profiles where id = $1', [U[1]])), m0 = Number(await one('select gems from public.profiles where id = $1', [U[1]]));
+  assert.equal(Number(await one('select att_n from public.profiles where id = $1', [U[1]])), 0, '처음에는 0칸');
+  let r = await att(1, '2026-12-17', 0, 500, 0);
+  assert.deepEqual([r.ok, Number(r.gold), Number(r.gems), r.n], [true, g0 + 500, m0, 1], '1일차 골드 500');
+  r = await att(1, '2026-12-17', 1, 700, 0);
+  assert.deepEqual([r.ok, Number(r.gold), r.n], [false, g0 + 500, 1], '같은 날 두 번은 안 된다');
+  r = await att(1, '2026-12-20', 0, 500, 0);
+  assert.deepEqual([r.ok, r.n], [false, 1], '칸이 맞지 않으면(이미 넘어간 칸) 안 된다');
+  r = await att(1, '2026-12-20', 1, 700, 0);
+  assert.deepEqual([r.ok, Number(r.gold), r.n], [true, g0 + 1200, 2], '며칠 빠져도 다음 칸을 이어서');
+  r = await att(1, '2026-12-21', 2, 0, 5);
+  assert.deepEqual([r.ok, Number(r.gold), Number(r.gems), r.n], [true, g0 + 1200, m0 + 5, 3], '자수정 칸');
+  await q('update public.profiles set att_n = 7 where id = $1', [U[1]]);
+  r = await att(1, '2026-12-22', 0, 500, 0);
+  assert.deepEqual([r.ok, r.n], [true, 8], '일곱 칸을 채우면 처음 칸으로');
+  r = await att(1, '2026-12-23', 1, 99999999, 99999999);
+  assert.deepEqual([Number(r.gold), Number(r.gems)], [g0 + 1700 + 100000, m0 + 5 + 1000], '한 번에 더하는 양에는 상한이 있다');
+  console.log('  ok 출석 체크: 서버만 · 하루 한 번 · 칸이 맞을 때만 · 빠져도 이어서 · 일곱 칸 뒤 처음 칸 · 상한');
+}
 // 계정 삭제: 서버가 계정(auth.users)을 지우면 프로필과 친구 · 선물 · 경기 기록 · 방 멤버가 외래 키로 함께 지워지고, 다른 사람의 것은 남는다
 {
   await as('postgres');

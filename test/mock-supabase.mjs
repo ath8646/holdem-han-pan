@@ -130,6 +130,13 @@ export function createClient() {
         db.admin_log.push({ admin_id: a.p_admin, target_id: a.p_target, action: 'gems_' + a.p_mode, amount: a.p_amount, gold_before: g0, gold_after: g1 });
         return { data: { ok: true, before: g0, after: g1 }, error: null };
       }
+      if (fn === 'holdem_attend') { // supabase/migrations 의 holdem_attend 와 같은 셈 (진짜 SQL 은 test/sql.test.mjs 가 시험한다)
+        const p = prof(a.p_uid); if (!p) return { data: { ok: false, gold: 0, gems: 0, n: 0 }, error: null };
+        const n = p.att_n || 0;
+        if (p.att_day === a.p_day || n % 7 !== a.p_slot) return { data: { ok: false, gold: p.gold, gems: p.gems || 0, n }, error: null };
+        p.gold += Math.min(100000, Math.max(0, a.p_gold || 0)); p.gems = (p.gems || 0) + Math.min(1000, Math.max(0, a.p_gems || 0)); p.att_n = n + 1; p.att_day = a.p_day;
+        return { data: { ok: true, gold: p.gold, gems: p.gems, n: p.att_n }, error: null };
+      }
       if (fn === 'holdem_tutorial') { // supabase/migrations 의 holdem_tutorial 과 같은 셈
         const p = prof(a.p_uid); if (!p) return { data: { gems: 0, tut: null, got: 0 }, error: null };
         if (p.tut != null) return { data: { gems: p.gems || 0, tut: p.tut, got: 0 }, error: null };

@@ -829,6 +829,45 @@ console.log('  ok 개발자 도구: 개발자만 · 찾기 · 더하기·빼기�
   assert.equal((await call('anon', 'tutorial', { done: true })).error, 'auth', '로그인해야 한다');
   console.log('  ok 홀덤 배우기: 처음엔 묻고 · 끝까지 하면 자수정 20 한 번 · 건너뛰면 보상 없음');
 }
+
+// 출석 체크: 하루에 한 번 · 칸마다 다른 보상 · 빠져도 이어서 · 일곱 칸 뒤에는 처음 칸 / 친구 기록 보기: 친구 사이에서만
+{
+  const mk3 = async (name) => {
+    assert.equal((await call('anon', 'signup', { username: name, password: 'secret1' })).ok, true);
+    const id = db.profiles.find((p) => p.username === name).id;
+    return { id, tok: 'tok-' + id, row: () => db.profiles.find((p) => p.id === id) };
+  };
+  const a = await mk3('attend1'), f = await mk3('attend2'), x = await mk3('attend3');
+  let me = (await call(a.tok, 'me', {})).profile;
+  assert.deepEqual(me.att, { n: 0, today: false }, '처음에는 받은 칸이 없다');
+  const g0 = me.gold, m0 = me.gems;
+  let r = await call(a.tok, 'attend', {});
+  assert.deepEqual([r.got, r.gold, r.gems, r.att], [{ slot: 0, gold: 0, gems: 2 }, g0, m0 + 2, { n: 1, today: true }], '1일차: 자수정 2');
+  assert.equal((await call(a.tok, 'attend', {})).error, 'attended', '하루에 한 번');
+  assert.equal((await call(a.tok, 'me', {})).profile.att.today, true);
+  // 날이 바뀌었다 (빠진 날이 있어도 다음 칸): 받은 날을 옛날로 돌려 놓고 다시
+  const want = [[0, 3], [0, 5], [0, 7], [0, 10], [0, 15], [0, 30], [0, 2]]; // 2일차부터 7일차, 그리고 다시 1일차 (자수정만)
+  let gold = g0, gems = m0 + 2;
+  for (let i = 0; i < want.length; i++) {
+    a.row().att_day = i % 2 ? '2020-01-0' + (i + 1) : '2019-12-1' + i; // 어제였든 한참 전이었든 이어서 받는다
+    r = await call(a.tok, 'attend', {});
+    gold += want[i][0]; gems += want[i][1];
+    assert.deepEqual([r.got.slot, r.got.gold, r.got.gems, r.gold, r.gems], [(i + 1) % 7, want[i][0], want[i][1], gold, gems], (i + 2) + '번째 출석');
+  }
+  assert.equal(a.row().att_n, 8, '여덟 번 받았다 (일곱 칸을 채우고 다시 처음 칸)');
+  assert.equal((await call('anon', 'attend', {})).error, 'auth', '로그인해야 한다');
+  // 친구 기록: 친구가 아니면 못 본다 · 친구면 최근 경기 목록
+  db.games.push({ user_id: f.id, league: 1, friends: false, ended_at: '2026-12-16T10:00:00.000Z', hands: 14, net: 320, best_name: '풀하우스' }, { user_id: f.id, league: 0, friends: true, ended_at: '2026-12-17T01:00:00.000Z', hands: 6, net: -90, best_name: '' });
+  assert.equal((await call(a.tok, 'friend_history', { username: 'attend2' })).error, 'not_friend', '친구가 아니면 못 본다');
+  assert.equal((await call(a.tok, 'friend_add', { username: 'attend2' })).ok, true);
+  assert.equal((await call(a.tok, 'friend_history', { username: 'attend2' })).error, 'not_friend', '요청만 보낸 사이도 못 본다');
+  assert.equal((await call(f.tok, 'friend_accept', { username: 'attend1' })).ok, true);
+  const h = await call(a.tok, 'friend_history', { username: 'attend2' });
+  assert.deepEqual(h.list.map((g) => [g.league, g.friends, g.hands, g.net, g.best]), [[0, true, 6, -90, ''], [1, false, 14, 320, '풀하우스']], '최근 것부터');
+  assert.equal((await call(x.tok, 'friend_history', { username: 'attend2' })).error, 'not_friend', '남의 친구 기록은 못 본다');
+  assert.equal((await call(a.tok, 'friend_history', { username: 'nobody99' })).error, 'no_user');
+  console.log('  ok 출석 체크: 하루 한 번 · 칸마다 보상 · 빠져도 이어서 · 일곱 칸 뒤 처음 칸 / 친구 기록: 친구 사이에서만');
+}
 }
 
 // 계정 삭제: 비밀번호가 맞아야 지운다 · 틀리면 15분에 5번까지 · 테이블에 앉아 있으면 못 지운다 · 지우면 친구 · 선물 · 기록도 함께

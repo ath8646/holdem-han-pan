@@ -4,7 +4,7 @@ import { tr, handKo } from './i18n.js';
 import * as R from '../core/room.js';
 import { cryptoRng, rng32 } from '../core/engine.js';
 import { SKINS, DECKS, ownedDecks, canWearDeck } from '../core/skins.js';
-import { LEAGUES, rankFor, gemsFor, FIRST_WIN_GEMS, TUT_GEMS } from '../core/leagues.js';
+import { LEAGUES, rankFor, gemsFor, FIRST_WIN_GEMS, TUT_GEMS, ATTEND } from '../core/leagues.js';
 import { GIFT, newCode, dayStart, normNick } from '../core/social.js';
 import { pickBotName } from '../core/names.js';
 
@@ -19,7 +19,7 @@ const RANKS = [['sample.r0', 'robot', 92000000], ['sample.r1', 'ghost', 31000000
   ['sample.f1', 'cat', 245000], ['sample.r6', 'frog', 98000], ['sample.r7', 'bear', 41200], ['sample.r8', 'chick', 15800], ['sample.f3', 'rabbit', 6400]]; // 이름은 언어 파일의 열쇠
 const fail = (code) => { const e = new Error(code); e.code = code; return e; };
 const zero = () => ({ hands: 0, wins: 0, big: 0, best: 0, bestName: '' });
-const fresh = () => ({ name: tr('me.default'), gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0, tut: null });
+const fresh = () => ({ attN: 0, attDay: 0, name: tr('me.default'), gold: R.RULES.startGold, gems: 0, gemLeague: 0, league: 0, role: 'player', stats: zero(), settings: { sound: 1, haptic: 1, speed: 1, league: 0 }, skin: 'potato', skins: ['potato'], deck: 'classic', decks: ['classic'], friends: SAMPLE(), hist: [], giftDay: 0, giftSent: 0, tut: null });
 const owns = (list, own, cur) => Array.isArray(own) && own.includes(cur) && own.every((id) => list.some((x) => x.id === id));
 
 // 저장해 둔 값(또는 미리보기가 넘겨준 값)을 새 상태 위에 얹는다
@@ -41,6 +41,7 @@ function restore(d, s) {
   if (Array.isArray(s.hist)) d.hist = s.hist.slice(0, 50).map((g) => (k === 1 ? g : { ...g, net: Math.trunc((Number(g.net) || 0) / k) }));
   d.giftDay = s.giftDay || 0; d.giftSent = Math.floor((s.giftSent || 0) / k); d.winDay = s.winDay || 0;
   d.freeDay = s.freeDay || 0; d.freeN = s.freeN || 0;
+  d.attDay = s.attDay || 0; d.attN = Math.max(0, Number(s.attN) | 0);
   d.tut = ['done', 'skip', 'old'].includes(s.tut) ? s.tut : null;
   d.league = rankFor(d.gold, s.league);
   return d;
@@ -58,7 +59,7 @@ export function createLocal(opt) {
   // 연습 모드의 비공개 방: 방 코드를 받은 예시 친구들(pals)이 몇 초 간격으로 하나씩 들어온다 (palAt = 다음 친구가 오는 때)
   let pals = [], palAt = 0;
   const pal = (f) => R.addBot(room, f.name, 1 + Math.floor(rng() * 3), Math.round((room.botBuy * (0.7 + 0.6 * rng())) / (room.unit * 5)) * room.unit * 5, f.skin, f.set);
-  const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, winDay: me.winDay, tut: me.tut });
+  const pack = () => ({ v: 3, name: me.name, gold: me.gold, gems: me.gems, gemLeague: me.gemLeague, chips: room && room.seats[0] ? room.seats[0].stack : 0, league: me.league, stats: me.stats, settings: me.settings, skin: me.skin, skins: me.skins, deck: me.deck, decks: me.decks, friends: me.friends, hist: me.hist, giftDay: me.giftDay, giftSent: me.giftSent, freeDay: me.freeDay, freeN: me.freeN, attDay: me.attDay, attN: me.attN, winDay: me.winDay, tut: me.tut });
   const save = () => { if (opt.trial) return; try { localStorage.setItem(KEY, JSON.stringify(pack())); } catch (e) { /* 무시 */ } };
   // 리그 세트: 오른 리그까지의 세트를 가진다
   const decks = () => { me.decks = ownedDecks(me.decks, me.league); if (!me.decks.includes(me.deck) || !canWearDeck(me.deck, me.league)) me.deck = 'classic'; };
@@ -87,6 +88,7 @@ export function createLocal(opt) {
   const freeRoll = () => { const d = dayStart(Date.now()); if (me.freeDay !== d) { me.freeDay = d; me.freeN = 0; } };
   if (!Number.isFinite(me.freeN)) { me.freeDay = 0; me.freeN = 0; }
   Object.defineProperty(me, 'free', { get: () => Math.max(0, R.RULES.freeMax - (me.freeDay === dayStart(Date.now()) ? me.freeN : 0)), configurable: true }); // 오늘 남은 무료 골드
+  Object.defineProperty(me, 'att', { get: () => ({ n: me.attN || 0, today: me.attDay === dayStart(Date.now()) }), configurable: true }); // 출석 체크: 받은 칸 수 · 오늘 받았는지
   Object.defineProperty(me, 'firstWin', { get: () => me.winDay !== dayStart(Date.now()), configurable: true }); // 오늘 첫 승리의 자수정을 아직 받을 수 있는지
   const friend = (n) => me.friends.find((f) => f.name === n);
   const tally = (sm) => {
@@ -207,6 +209,21 @@ export function createLocal(opt) {
       let got = 0;
       if (me.tut == null) { me.tut = done ? 'done' : 'skip'; if (done) { got = TUT_GEMS; me.gems += got; } save(); }
       return { gems: me.gems, tut: me.tut, got };
+    },
+    // 출석 체크: 하루에 한 번, 다음 칸의 보상 (빠져도 이어서 · 일곱 칸을 채우면 처음 칸으로)
+    async attend() {
+      const d = dayStart(Date.now());
+      if (me.attDay === d) throw fail('attended');
+      const slot = (me.attN || 0) % ATTEND.length, prize = ATTEND[slot];
+      me.attN = (me.attN || 0) + 1; me.attDay = d; me.gold += prize.gold || 0; me.gems += prize.gems || 0; save();
+      return { gold: me.gold, gems: me.gems, att: me.att, got: { slot, gold: prize.gold || 0, gems: prize.gems || 0 } };
+    },
+    // 친구의 최근 경기 (연습 모드: 예시 친구의 예시 기록)
+    async friendHistory(n) {
+      const f = me.friends.find((x) => x.name === n && x.state === 'friend');
+      if (!f) throw fail('not_friend');
+      const lg = f.league || 0, bb = LEAGUES[lg].bb, now = Date.now(), k = n.length;
+      return { demo: true, list: [[3, 38, 46, 6], [27, 22, -31, 0], [51, 64, 118, 5], [74, 17, -12, 2], [99, 41, 9, 4]].map(([h, hands, net, best], i) => ({ at: now - (h + k) * 3600000, league: lg, friends: i === 3, hands, net: net * bb, best: best ? handKo(best) : '' })) };
     },
     // 칩과 골드가 다 떨어졌을 때(가장 낮은 리그에도 못 앉을 만큼), 앉아 있지 않으면 하루(한국 시간) 3번까지 500 골드
     async free() {
