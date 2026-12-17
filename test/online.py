@@ -34,6 +34,7 @@ async def main():
             assert r.get('ok'), r
         ids = {x['user']: x['id'] for x in st()['users']}
         gold = lambda u: next(x['gold'] for x in st()['users'] if x['user'] == u)
+        seated_as = lambda name: any(x and x['name'] == name for r in st()['rooms'] for x in r['seats'])  # 앞 시험이 남긴 다른 사람의 자리는 세지 않는다
         sess = lambda u: {'access_token': 'tok-' + ids[u], 'token_type': 'bearer', 'expires_in': 86400, 'expires_at': int(time.time()) + 86400, 'refresh_token': 'r-' + ids[u],
                           'user': {'id': ids[u], 'aud': 'authenticated', 'role': 'authenticated', 'email': u + '@id.holdem.invalid'}}
 
@@ -233,7 +234,7 @@ async def main():
                         check(w['screen'] == 'home' and not w['table'], '(처리를 켰을 때) 테이블에 앉은 채 떠났다가 뒤로가기를 눌러도 홈에서 시작한다', (ps, w))
                         print('       · 테이블에서:', ps, '· 얼려 두지 않은 까닭:', sorted(set(why)))
                         await pg.wait_for_timeout(1200)
-                        check(st()['members'] == 0, '남아 있던 자리도 서버에서 정리됐다', st()['rooms'])
+                        check(not seated_as('Cora'), '남아 있던 자리도 서버에서 정리됐다', st()['rooms'])
                     await ctx.close()
                 # (나) 실제로 하는 순서: 같은 탭에서 사이트의 다른 주소(영어 페이지)를 열고, 거기서 로그아웃한 뒤 Bora 로 로그인하고, 뒤로가기
                 ctx = await context('anna')
@@ -260,7 +261,7 @@ async def main():
                 w = await who(pg); ps = await pg.evaluate("() => sessionStorage.__ps")
                 check(w['screen'] == 'home' and not w['table'], '뒤로가기를 눌러도 게임 중으로 돌아가지 않는다', w)
                 print('       페이지가 보인 기록:', ps, '· 얼려 두지 않은 까닭:', sorted(set(why)))
-                check(st()['members'] == 0, '서버에도 남은 자리가 없다', st()['rooms'])
+                check(not seated_as('Bora'), '서버에도 남은 자리가 없다', st()['rooms'])
                 check(not pg.errs, '화면 오류 없음', pg.errs)
                 await ctx.close()
 

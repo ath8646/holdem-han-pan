@@ -532,4 +532,6 @@ export default {
   'room.link_fail': "Couldn't copy the link. Room code {code}",
   'room.invite_gone': 'That room has already closed',
   'auth.sub_invite': 'You have a room invite. Sign in or sign up and you go straight in. New here? Enter the ID you want: 3 to 16 lowercase letters, numbers or underscores. Otherwise enter yours.',
+  'deck.jogakbo': 'Patchwork',
+  'deck.jogakbo.desc': 'A patchwork butterfly and a band of seven colors on black. Fold, and the card comes apart patch by patch. Win, and seven ribbons circle the table.',
 };

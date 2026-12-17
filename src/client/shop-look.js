@@ -132,6 +132,8 @@ const SYM = {
   phoenix: ['nonzero', 'M9 .8C9.7 4.3 14 6.8 14 11.6C14 15 11.8 17.4 9 17.4C6.2 17.4 4 15 4 12C4 9.8 5.1 8.3 6.4 7.5C6.4 9.3 7.2 10.3 8.3 10.5C7.7 7.1 8 3.8 9 .8Z', 'linear-gradient(#FFE38A,#FF8A1F 50%,#C8170E)'],
   gun: ['evenodd', [[9, 9, 8.2], [9, 4.3, 2.05], [13.07, 6.65, 2.05], [13.07, 11.35, 2.05], [9, 13.7, 2.05], [4.93, 11.35, 2.05], [4.93, 6.65, 2.05], [9, 9, 1.1]].map(([x, y, r]) => 'M' + f2(x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + f2(2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + f2(-2 * r) + ' 0Z').join(''), 'linear-gradient(135deg,#F4F6F8,#9AA3AD 50%,#4A525C)'],
   moon: ['nonzero', 'M11.4 1.2A8 8 0 1 0 17 13.4A6.3 6.3 0 0 1 11.4 1.2Z', 'linear-gradient(135deg,#FFFFFF,#C9D0E2 50%,#7E88A6)'],
+  // 조각보: 나비 모양 (색은 칩마다 아래 NEW_CSS 에서 — 검은 칩에는 색동 줄, 색 칩에는 검정)
+  jogakbo: ['nonzero', 'M9 8.2C7.6 4.4 3.6 2.2 1.2 3.6C0 6.4 2.2 9 5.6 9.4C2.8 10.2 2 13.2 3.6 15.2C6 16.4 8.2 14 9 11.2C9.8 14 12 16.4 14.4 15.2C16 13.2 15.2 10.2 12.4 9.4C15.8 9 18 6.4 16.8 3.6C14.4 2.2 10.4 4.4 9 8.2Z', '#0B0B0D'],
   skull: ['evenodd', 'M9 1C4.4 1 1.6 4.4 1.6 8.4c0 2.4 1 4 2.6 5V17h9.6v-3.6c1.6-1 2.6-2.6 2.6-5C16.4 4.4 13.6 1 9 1ZM4.4 7.6L6.2 6.6 8 7.6V10L6.2 11 4.4 10ZM13.6 7.6L11.8 6.6 10 7.6V10L11.8 11 13.6 10ZM9 11.6L8 13.4H10Z', 'linear-gradient(135deg,#FFB3E2,#A66BFF 50%,#5EC8FF)'],
 };
 // 칩 다섯 단계: [바탕, 무늬, 옆면, 테두리, 안쪽 고리, 글자]
@@ -151,6 +153,9 @@ const CHIPS = {
   skull: [['#FFFFFF', '#A66BFF', '#D9D2EA', 'rgba(20,11,46,.45)', 'rgba(166,107,255,.5)', '#140B2E'], ['#FFB3E2', '#FFFFFF', '#D47FB4', 'rgba(20,11,46,.5)', 'rgba(255,255,255,.85)', '#140B2E'],
     ['#7A45E0', '#A6E2FF', '#4A2296', 'rgba(20,11,46,.6)', 'rgba(166,226,255,.7)', '#FFFFFF'], ['#1E1046', '#FF9ED8', '#0B0620', 'rgba(255,158,216,.4)', 'rgba(94,200,255,.7)', '#FFFFFF'], ['#0B0620', '#5EC8FF', '#000', '#000', '#FF6EC7', '#FFFFFF']],
 };
+// 조각보: 납작한 단색 칩 (크림 · 노랑 · 청록 · 빨강 · 검정). 가장 큰 검은 칩은 둘레가 색동이다 (아래 NEW_CSS)
+CHIPS.jogakbo = [['#F5EAD0', '#E23B2E', '#CFC2A0', 'rgba(11,11,13,.55)', 'rgba(226,59,46,.5)', '#0B0B0D'], ['#F6BC1F', '#0B0B0D', '#B98A0C', 'rgba(11,11,13,.55)', 'rgba(11,11,13,.4)', '#0B0B0D'],
+  ['#19A5AE', '#F5EAD0', '#0F6F76', 'rgba(11,11,13,.6)', 'rgba(245,234,208,.7)', '#FFFFFF'], ['#E23B2E', '#F5EAD0', '#97241B', 'rgba(11,11,13,.6)', 'rgba(245,234,208,.7)', '#FFFFFF'], ['#0B0B0D', '#F6BC1F', '#000', '#000', '#F5EAD0', '#F5EAD0']];
 const CARD = {
   cherry: '--cf:linear-gradient(165deg,#FFFFFF,#FBF4F5);--ci:#1E1416;--cr:#D7193A;--ce:#E9A9B3;--cb:linear-gradient(155deg,#FAFBFC,#DCDFE6 52%,#B9BEC9);--cbe:#9E1028;--cbs:#8A909C',
   engrave: '--cf:linear-gradient(160deg,#FFFDF6,#F4EDDA);--ci:#0E0E10;--cr:#A3102A;--ce:#2A2A2E;--cb:radial-gradient(circle at 50% 48%,#1E1E23,#0E0E10 66%);--cbe:#C9CED6;--cbs:#050506',
@@ -158,6 +163,7 @@ const CARD = {
   phoenix: '--cf:linear-gradient(160deg,#FFFDF5,#FBEEDA);--ci:#1C0B06;--cr:#C8170E;--ce:#E8A33A;--cb:radial-gradient(circle at 50% 44%,#6A1608,#3A0806 48%,#190203);--cbe:#F5B23A;--cbs:#1A0302',
   gun: '--cf:linear-gradient(160deg,#FBFAF6,#ECE8DF);--ci:#15181C;--cr:#B3121F;--ce:transparent;--cb:linear-gradient(155deg,#4A525C,#2C3138 45%,#1A1E23);--cbe:transparent;--cbs:#0E1013',
   moon: '--cf:linear-gradient(165deg,#FFFFFF,#F5F6FA 60%,#EEF0F7);--ci:#1C2340;--cr:#B0284A;--ce:#C3CADB;--cb:#EEF0F6;--cbe:#AEB6CC;--cbs:#7E87A0',
+  jogakbo: '--cf:#0B0B0D;--ci:#F5EAD0;--cr:#F2483B;--ce:#3A3A42;--cb:#0B0B0D;--cbe:#3A3A42;--cbs:#000000',
   skull: '--cf:linear-gradient(165deg,#FFFFFF 40%,#F6F0FF);--ci:#1A0E3A;--cr:#D61F7A;--ce:#C59BFF;--cb:linear-gradient(160deg,#1E1046,#140B2E 55%,#0B0620);--cbe:#C59BFF;--cbs:#0B0620',
 };
 const TW = {
@@ -174,7 +180,9 @@ const cardCss = (id) => {
 const chipCss = (id) => CHIPS[id].map(([c, m, dd, o, r, t], i) => '.chip.ck-' + id + '.t' + i + '{--c:' + c + ';--m:' + m + ';--d:' + dd + ';--o:' + o + ';--r:' + r + ';--t:' + t + (i === 4 ? ';--p:45deg' : '') + '}').join('')
   + '.chip.chip.ck-' + id + '::before{width:18px;height:18px;opacity:1;background:' + SYM[id][2] + ';clip-path:path(' + SYM[id][0] + ',"' + SYM[id][1] + '")}.chip.chip.ck-' + id + '.n::before{opacity:.3}';
 
-export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'gun', 'skull', 'moon'].map((id) => cardCss(id) + chipCss(id) + (FRAME[id] || '')).join('')
+const SAEKDONG = ['#E23B2E', '#F27A1A', '#F6BC1F', '#2FA46B', '#19A5AE', '#2D6FD6', '#7C52C8']; // 색동 띠의 일곱 색 (tools/art/jogakbo.py 의 BAND)
+const stripes7 = (kind, from) => kind + '-gradient(' + from + SAEKDONG.map((c, i) => c + ' ' + (i ? (i * 100 / 7).toFixed(2) + '%' : '0') + ' ' + ((i + 1) * 100 / 7).toFixed(2) + '%').join(',') + ')';
+export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'gun', 'skull', 'moon', 'jogakbo'].map((id) => cardCss(id) + chipCss(id) + (FRAME[id] || '')).join('')
   + '.card.dk-cherry.fl .cf::before{background:#FFE3E8}'
   + '.chip.ck-moon.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #C9D0E2,0 6px 0 0 var(--d),0 6px 0 2.5px #4A5270,0 0 12px 3px rgba(200,212,240,.55)}'
   + '.chip.ck-skull.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #A66BFF,0 6px 0 0 var(--d),0 6px 0 2.5px #4A2296,0 0 12px 3px rgba(166,107,255,.55)}'
@@ -184,4 +192,8 @@ export const NEW_CSS = ['cherry', 'engrave', 'opera', 'phoenix', 'gun', 'skull',
   // 불사조: 칩 빛 (카드 · 테두리 · 효과는 kits/phoenix.js)
   + '.chip.ck-phoenix.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #FFB43A,0 6px 0 0 var(--d),0 6px 0 2.5px #7A3A06,0 0 12px 3px rgba(255,106,26,.55)}'
   // 리볼버: 카드 앞뒤 가운데가 총알 구멍 모양대로 정말 뚫린다 (쌓아 둔 덱은 그대로). 강철 빛이 훑고, 뒤집으면 한 번 더
+  // 조각보: 가장 큰 검은 칩은 둘레가 색동 일곱 색이고 가운데 나비에도 색동 줄이 간다 (그늘 · 빛 없이 납작하게)
+  + '.chip.ck-jogakbo.t4{background:radial-gradient(circle,var(--c) 0 54%,transparent 55%),' + stripes7('conic', 'from -90deg,') + '}'
+  + '.chip.chip.ck-jogakbo.t4::before{background:' + stripes7('linear', '90deg,') + '}'
+  + '.chip.chip.ck-jogakbo.t2::before,.chip.chip.ck-jogakbo.t3::before{background:#F5EAD0}'
   + '.chip.ck-gun.t4{box-shadow:0 0 0 1px #000,0 0 0 2.5px #E0B85A,0 6px 0 0 var(--d),0 6px 0 2.5px #6E4A12,0 0 10px 2px rgba(224,184,90,.45)}';

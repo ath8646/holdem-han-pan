@@ -115,6 +115,8 @@ const F = {
   lg_master: { bg: 'var(--cf)', lift: 'rgba(255,255,255,.6)', html: LEAGUE.lg_master },
   lg_grandmaster: { bg: 'var(--cf)', lift: 'rgba(255,255,255,.6)', html: LEAGUE.lg_grandmaster },
   crown: { bg: 'var(--cf)', lift: 'rgba(255,255,255,.6)', html: LEAGUE.crown },
+  // 조각보: 납작한 검은 바탕에 크림색 · 빨강 글자. 빛 · 그늘 · 움직이는 장식을 두지 않는다 (2026-12-17 사용자: "카드 이미지는 3D 같이 하지 말고")
+  jogakbo: { ink: '#F5EAD0', red: '#F2483B', bg: '#0B0B0D' },
   moon: {
     ink: '#1A2238', red: '#B0263F', bg: '#F4F3F7', lift: 'rgba(255,255,255,.85)',
     html: '<i class="fz mmi"></i><i class="fz msh"></i><i class="fz msp"><b></b></i>',

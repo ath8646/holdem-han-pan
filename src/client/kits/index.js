@@ -4,6 +4,7 @@ import './gun.js';
 import './skull.js';
 import './challenger.js';
 import './moon.js';
+import './jogakbo.js';
 import './hole.js';
 import './opera.js';
 import './najeon.js';

@@ -1106,7 +1106,18 @@ def leagues():
     out.append(league_face('crown', '#FFFDF4', '#F2E1B6', [rays_pat(74, 28, 32, hexrgb('#E8B93A', 0.13), 0.6)], 0.02, 8))
     return out
 
-STAGE = {'crane': crane, 'frost': frost, 'cherry': cherry, 'firefly': firefly, 'bolt': lambda: bolt(True), 'gear': gear_front, 'engrave': engrave_front, 'najeon': najeon_front, 'opera': opera_front, 'skull': skull_front, 'hole': hole_front, 'phoenix': phoenix_front, 'gun': gun_front, 'moon': moon_front, 'lg_challenger': challenger_front, 'leagues': leagues}
+def jogakbo_front():
+    """조각보 (3,200): 납작한 검은 바탕. 오른쪽 위에 작은 조각보 나비, 왼쪽 아래에 짧은 색동 띠. 그늘 · 윤 없이 단색 면만 쓴다
+    (2026-12-17 사용자: "카드 이미지는 3D 같이 하지 말고 내가 보낸 카드처럼"). 숫자 · 무늬는 크림색과 빨강으로 얹는다 (kits/fronts.js)."""
+    import jogakbo as J
+    pen = Pen(W, H); g = pen.g
+    g.set_source_rgb(*hexrgb(J.BG)[:3]); g.paint()
+    J.butterfly(g, K, 73, 29.5, 0.43, tilt=math.radians(-10), seam=0.75, prints=False)
+    J.band(g, K, 22, 122.5, h=2.2, gap=0.55, scale=0.42)
+    img = pen.array()
+    return finish(img, 'jogakbo', '#F5EAD0', '#F2483B', q=92)
+
+STAGE = {'jogakbo': jogakbo_front, 'crane': crane, 'frost': frost, 'cherry': cherry, 'firefly': firefly, 'bolt': lambda: bolt(True), 'gear': gear_front, 'engrave': engrave_front, 'najeon': najeon_front, 'opera': opera_front, 'skull': skull_front, 'hole': hole_front, 'phoenix': phoenix_front, 'gun': gun_front, 'moon': moon_front, 'lg_challenger': challenger_front, 'leagues': leagues}
 
 if __name__ == '__main__':
     import os
