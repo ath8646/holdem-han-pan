@@ -363,10 +363,10 @@ export default {
   'num.chip': (v) => (v < 1000 ? String(v) : v < 1000000 ? v / 1000 + 'K' : v < 1000000000 ? v / 1000000 + 'M' : v / 1000000000 + 'B'),
   'date.short': (ms) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms)),
   // Document head
-  'meta.title': "Hanpan Hold'em",
-  'meta.title_practice': "Hanpan Hold'em · Practice",
+  'meta.title': 'One More Hand',
+  'meta.title_practice': 'One More Hand · Practice',
   'meta.desc': "Six-max Texas hold'em for play money. Nothing to buy, nothing to cash out.",
-  'brand': "Hanpan Hold'em",
+  'brand': 'One More Hand',
   // Pots
   'pot.pot': 'Pot', 'pot.main': 'Main pot', 'pot.side': 'Side pot', 'pot.side_n': 'Side pot {n}',
   'pot.tag_main': 'Main', 'pot.tag_side': 'Side', 'pot.tag_side_n': 'Side {n}',

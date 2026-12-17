@@ -73,11 +73,11 @@
 | 테이블 | 연결이 끊겨도 아무 표시 없음 | "다시 연결하는 중" 한 줄, 돌아오면 이어서 | |
 | 빈 기록·빈 친구 | 할 일을 알려 줌 | 그대로 | 안 바꿈 |
 
-## 사용자에게 물은 것 (답 오면 적기)
-1. 영어 이름: Hanpan Hold'em / One More Hand / A Hand of Hold'em →
-2. 폰트: 지금 / 후보 1 Wanted Sans / 후보 2 Wanted Sans + 좁은 숫자(Barlow Semi Condensed) →
-3. PC 배치: →
-4. 리그 바탕: 지금 / 리그 색만 옅게 →
+## 사용자가 정한 것 (2026-12-17)
+1. 영어 이름: **One More Hand**
+2. 폰트: **후보 2** — 글자 Wanted Sans, 칩·팟·골드 숫자는 Barlow Semi Condensed (한 점 스타일의 「Pretendard 한 가지」에서 이 사이트만 예외)
+3. PC 배치: **PC용 배치를 따로** — 테이블은 가운데 알맞은 크기, 홈은 왼쪽 문장·시작 / 오른쪽 내 정보, 창은 가운데 대화상자
+4. 리그 바탕: **리그 색만 옅게** — 빛 번짐·무늬(--deco) 없앰
 
 ## 영어 버전 설계
 - `src/client/lang/ko.js` · `en.js` (글자 또는 함수) + `src/client/i18n.js` 의 `t(key, params)`.

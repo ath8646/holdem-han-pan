@@ -52,6 +52,17 @@ const siteHead = (lang) => ['<meta property="og:type" content="website">', '<met
   '<meta property="og:image" content="' + SITE + (lang === 'ko' ? '/og.png' : '/og-' + lang + '.png') + '">', '<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">',
   '<meta name="twitter:card" content="summary_large_image">', '<link rel="alternate" hreflang="ko" href="' + SITE + '/">', '<link rel="alternate" hreflang="en" href="' + SITE + '/en/">', '<link rel="alternate" hreflang="x-default" href="' + SITE + '/">',
   '<link rel="apple-touch-icon" href="/icon-180.png">', '<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">', '<script>window.__ASSET="/assets/"</script>'].join('\n');
+// 글꼴 (2026-12-17 사용자: 글자는 Wanted Sans, 칩·팟·골드 숫자는 Barlow Semi Condensed).
+//  사이트: 화면 문구의 글자만 추린 파일(Hanpan UI, 98KB)을 먼저 받아 첫 화면부터 그 글꼴로 그린다. 거기 없는 글자(닉네임)는 CDN 의 나눠 받는 Wanted Sans 가 채운다.
+//  미리보기(한 파일): 추린 파일을 둘 곳이 없어 CDN 것만 쓴다.
+const NUM_RANGE = 'U+30-39,U+2B,U+2C,U+2E,U+2F,U+3A,U+BD,U+2212';
+const WS_CDN = 'https://cdn.jsdelivr.net/npm/wanted-sans@1.0.3/fonts/webfonts/variable/split/WantedSansVariable.css';
+const BSC_CDN = 'https://cdn.jsdelivr.net/npm/@fontsource/barlow-semi-condensed@5.3.1/files/barlow-semi-condensed-latin-';
+const numFace = (url, w) => '@font-face{font-family:"Hanpan Num";src:url(' + url + ') format("woff2");font-weight:' + w + ';font-display:block;unicode-range:' + NUM_RANGE + ';size-adjust:112%}';
+const FONTS_SITE = ['<link rel="preload" href="/fonts/ws-ui.woff2" as="font" type="font/woff2" crossorigin>', '<link rel="preload" href="/fonts/bsc-num-600.woff2" as="font" type="font/woff2" crossorigin>',
+  '<style>@font-face{font-family:"Hanpan UI";src:url(/fonts/ws-ui.woff2) format("woff2");font-weight:400 1000;font-display:block}' + numFace('/fonts/bsc-num-500.woff2', '100 500') + numFace('/fonts/bsc-num-600.woff2', '600 1000') + '</style>',
+  '<link rel="stylesheet" href="' + WS_CDN + '" media="print" onload="this.media=\'all\'">'].join('\n');
+const FONTS_DEMO = '<link rel="stylesheet" href="' + WS_CDN + '">\n<style>' + numFace(BSC_CDN + '500-normal.woff2', '100 500') + numFace(BSC_CDN + '600-normal.woff2', '600 1000') + '</style>';
 const PRACTICE_HEAD = '<link rel="apple-touch-icon" href="/icon-180.png"><script>window.__ASSET="/assets/"</script>';
 // o: { config, head, lang, title(언어 파일의 열쇠) }
 function page(js, o = {}) {
@@ -59,7 +70,7 @@ function page(js, o = {}) {
   const hints = config && config.url ? '<link rel="preconnect" href="' + attr(new URL(config.url).origin) + '" crossorigin>' : '';
   return bake(html, lang).replace('<html lang="<!--LANG-->">', () => '<html lang="' + lang + '"' + (title === 'meta.title' ? '' : ' data-title="' + title + '"') + '>')
     .replace('<!--TITLE-->', () => esc(text(lang, title))).replace('<!--DESC-->', () => attr(text(lang, 'meta.desc'))).replace('<!--SEARCH-->', () => attr(text(lang, 'meta.search')))
-    .replace('<!--HINTS-->', () => hints).replace('<!--SITEHEAD-->', () => o.head || '')
+    .replace('<!--HINTS-->', () => hints).replace('<!--FONTS-->', () => (o.head ? FONTS_SITE : FONTS_DEMO)).replace('<!--SITEHEAD-->', () => o.head || '')
     .replace('/*CONFIG*/null', () => JSON.stringify(config).replace(/</g, '\\u003c')).replace('/*BUNDLE*/', () => js);
 }
 for (const d of ['dist/demo', 'dist/site', 'dist/site/practice', 'dist/site/en', 'dist/site/en/practice', 'dist/function']) mkdirSync(root + d, { recursive: true });
@@ -70,6 +81,8 @@ for (const lang of Object.keys(LANGS)) {
   writeFileSync(dir + 'index.html', page(siteJs, { config: cfg, head: siteHead(lang), lang }));
   writeFileSync(dir + 'practice/index.html', page(practiceJs, { head: PRACTICE_HEAD, lang, title: 'meta.title_practice' }));
 }
+mkdirSync(root + 'dist/site/fonts', { recursive: true });
+for (const f of readdirSync(root + 'src/client/assets/fonts')) copyFileSync(root + 'src/client/assets/fonts/' + f, root + 'dist/site/fonts/' + f);
 // 지운 그림이 남지 않게 먼저 비우고 복사한다
 if (existsSync(ASSETS)) for (const d of ['dist/site/assets/sets', 'dist/demo/assets/sets']) { rmSync(root + d, { recursive: true, force: true }); cpSync(ASSETS, root + d, { recursive: true }); }
 for (const f of ['og.png', 'og-en.png', 'icon-180.png', 'icon-512.png']) if (existsSync(root + 'src/client/assets/' + f)) copyFileSync(root + 'src/client/assets/' + f, root + 'dist/site/' + f);

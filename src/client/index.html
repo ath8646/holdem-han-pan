@@ -10,50 +10,49 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23111114'/%3E%3Ccircle cx='32' cy='32' r='25.5' fill='%23C99561'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%2300996A'/%3E%3Cpath transform='translate(16 15) scale(1.333)' fill='%23111114' d='M12 2.2C9.6 5.6 3.6 9 3.6 13.6c0 2.6 2 4.4 4.3 4.4 1.3 0 2.4-.5 3.2-1.4-.2 1.9-.9 3.5-2.2 4.9h6.2c-1.3-1.4-2-3-2.2-4.9.8.9 1.9 1.4 3.2 1.4 2.3 0 4.3-1.8 4.3-4.4C20.4 9 14.4 5.6 12 2.2z'/%3E%3C/svg%3E">
 <!--SITEHEAD-->
 <meta name="claude:search" content="<!--SEARCH-->">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<!--FONTS-->
 <style>
 :root{
   /* 한 점(One Dot): 왼쪽 위 한 문장 · 작업 영역 · 아래 가운데 점(또는 알약 버튼). 색은 점과 펠트 테이블에만 쓴다.
      --accent·--rail 같은 테이블 색은 고른 리그에 따라 themes.js 가 바꾼다. */
   --bg:#F6F6F3;--surface:#FFFFFF;--ink:#111114;--ink-sub:#63636B;--line:#E6E6E1;--rail:#111114;
   --accent:#00996A;--on-accent:#111114;--rail-hi:#C99561;--felt-line:rgba(17,17,20,.16);--felt-line2:transparent;--felt-mark:rgba(17,17,20,.10);--chip-hi:#00C386;--felt-tex:none;--stud:transparent;--suit-red:#D8243C;--err:#C2261F;
-  --font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  --font:"Hanpan UI","Wanted Sans Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;--num:"Hanpan Num",var(--font);
   --out:cubic-bezier(.23,1,.32,1);--k:1;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D0D0F;--surface:#18181B;--ink:#F4F4F1;--ink-sub:#9A9AA3;--line:#2A2A2E;--rail:#34343A;--err:#FF7A6B;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0D0D0F;--surface:#18181B;--ink:#F4F4F1;--ink-sub:#9A9AA3;--line:#2A2A2E;--rail:#34343A;--err:#FF7A6B;color-scheme:dark}
 /* 리그 테마 (사용자: "너무 하얀색만 간단하게 있는 것 같다", "인게임 화면에서도 테이블 말고 다른 것도 리그 등급에 따라 일관성 있게"):
-   고른 리그(홈) · 앉은 테이블의 리그(게임)에 따라 바탕(--bg)·면(--surface)·선·글자색이 그 리그의 색을 조금 띠고, 바탕에 은은한 무늬(--deco)가 깔린다.
-   위 리그일수록 무늬가 짙어진다. 값은 themes.js 가 html[data-league] 로 고른다. */
-:root{--deco:none}
-html[data-league=bronze]{--bg:#F3EEE6;--surface:#FFFCF7;--line:#E4D9C8;--ink:#1C1610;--ink-sub:#6B5D4C;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.26),transparent 70%)}
-html[data-league=silver]{--bg:#ECF0F3;--surface:#FFFFFF;--line:#D8DFE5;--ink:#111820;--ink-sub:#59646F;--deco:radial-gradient(130% 46% at 50% -6%,rgba(31,122,156,.17),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.55) 0 1px,transparent 1px 16px)}
-html[data-league=gold]{--bg:#F6F0E1;--surface:#FFFDF5;--line:#E6DABD;--ink:#1E160A;--ink-sub:#6C5D3F;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.3),transparent 70%),repeating-linear-gradient(60deg,rgba(163,40,59,.035) 0 1px,transparent 1px 26px),repeating-linear-gradient(-60deg,rgba(163,40,59,.035) 0 1px,transparent 1px 26px)}
-html[data-league=platinum]{--bg:#EBEEF5;--surface:#FDFDFF;--line:#D6DCEA;--ink:#0F1428;--ink-sub:#565E78;--deco:radial-gradient(130% 46% at 50% -6%,rgba(43,74,155,.18),transparent 70%),linear-gradient(118deg,transparent 30%,rgba(255,255,255,.55) 46%,transparent 62%),repeating-linear-gradient(0deg,rgba(43,74,155,.025) 0 1px,transparent 1px 7px)}
-html[data-league=diamond]{--bg:#EFECFA;--surface:#FDFCFF;--line:#DCD5F1;--ink:#15102A;--ink-sub:#5F577E;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.3),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(90,63,176,.2),transparent 70%),conic-gradient(from 22.5deg at 50% 8%,rgba(255,255,255,.4) 0 12.5%,transparent 0 25%,rgba(255,255,255,.4) 0 37.5%,transparent 0 50%,rgba(255,255,255,.4) 0 62.5%,transparent 0 75%,rgba(255,255,255,.4) 0 87.5%,transparent 0)}
-html[data-league=master]{--bg:#EFEBE0;--surface:#FFFDF6;--line:#DFD5BC;--ink:#121110;--ink-sub:#645B44;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.34),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.13) 0 2.5deg,transparent 2.5deg 10deg)}
-html[data-league=grandmaster]{--bg:#F4EAEA;--surface:#FFFAF9;--line:#E8D3D0;--ink:#22080E;--ink-sub:#735659;--deco:radial-gradient(120% 50% at 50% -8%,rgba(201,139,123,.34),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(142,18,48,.05) 0 1px,transparent 1px 22px)}
-html[data-league=challenger]{--bg:#EAECF8;--surface:#FBFBFF;--line:#D5D9F0;--ink:#0A0F2C;--ink-sub:#575C85;--deco:linear-gradient(162deg,rgba(124,242,255,.24),rgba(185,166,255,.2) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(106,92,255,.5) 0 1.3px,transparent 2.4px),radial-gradient(circle at 72% 8%,rgba(106,92,255,.45) 0 1.1px,transparent 2.2px),radial-gradient(circle at 86% 22%,rgba(60,200,230,.5) 0 1.2px,transparent 2.3px),radial-gradient(circle at 40% 4%,rgba(106,92,255,.4) 0 1px,transparent 2px)}
+   고른 리그(홈) · 앉은 테이블의 리그(게임)에 따라 바탕(--bg)·면(--surface)·선·글자색이 그 리그의 색을 조금 띤다. 값은 themes.js 가 html[data-league] 로 고른다.
+   (2026-12-17 사용자: 리그 색만 옅게. 바탕의 빛 번짐과 무늬(--deco)는 없앴다) */
+html[data-league=bronze]{--bg:#F3EEE6;--surface:#FFFCF7;--line:#E4D9C8;--ink:#1C1610;--ink-sub:#6B5D4C}
+html[data-league=silver]{--bg:#ECF0F3;--surface:#FFFFFF;--line:#D8DFE5;--ink:#111820;--ink-sub:#59646F}
+html[data-league=gold]{--bg:#F6F0E1;--surface:#FFFDF5;--line:#E6DABD;--ink:#1E160A;--ink-sub:#6C5D3F}
+html[data-league=platinum]{--bg:#EBEEF5;--surface:#FDFDFF;--line:#D6DCEA;--ink:#0F1428;--ink-sub:#565E78}
+html[data-league=diamond]{--bg:#EFECFA;--surface:#FDFCFF;--line:#DCD5F1;--ink:#15102A;--ink-sub:#5F577E}
+html[data-league=master]{--bg:#EFEBE0;--surface:#FFFDF6;--line:#DFD5BC;--ink:#121110;--ink-sub:#645B44}
+html[data-league=grandmaster]{--bg:#F4EAEA;--surface:#FFFAF9;--line:#E8D3D0;--ink:#22080E;--ink-sub:#735659}
+html[data-league=challenger]{--bg:#EAECF8;--surface:#FBFBFF;--line:#D5D9F0;--ink:#0A0F2C;--ink-sub:#575C85}
 @media (prefers-color-scheme:dark){
-  html[data-league=bronze]:not([data-theme="light"]){--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.18),transparent 70%)}
-  html[data-league=silver]:not([data-theme="light"]){--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(88,190,224,.16),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.025) 0 1px,transparent 1px 16px)}
-  html[data-league=gold]:not([data-theme="light"]){--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.2),transparent 70%)}
-  html[data-league=platinum]:not([data-theme="light"]){--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(169,192,245,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px)}
-  html[data-league=diamond]:not([data-theme="light"]){--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.18),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(140,107,255,.2),transparent 70%)}
-  html[data-league=master]:not([data-theme="light"]){--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.2),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.07) 0 2.5deg,transparent 2.5deg 10deg)}
-  html[data-league=grandmaster]:not([data-theme="light"]){--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1;--deco:radial-gradient(120% 50% at 50% -8%,rgba(255,120,150,.17),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(255,180,190,.035) 0 1px,transparent 1px 22px)}
-  html[data-league=challenger]:not([data-theme="light"]){--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6;--deco:linear-gradient(162deg,rgba(80,255,210,.1),rgba(150,110,255,.14) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.2px,transparent 2.2px),radial-gradient(circle at 72% 8%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 86% 22%,rgba(124,242,255,.7) 0 1.1px,transparent 2.1px),radial-gradient(circle at 40% 4%,rgba(255,255,255,.5) 0 1px,transparent 2px)}
+  html[data-league=bronze]:not([data-theme="light"]){--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A}
+  html[data-league=silver]:not([data-theme="light"]){--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0}
+  html[data-league=gold]:not([data-theme="light"]){--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84}
+  html[data-league=platinum]:not([data-theme="light"]){--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0}
+  html[data-league=diamond]:not([data-theme="light"]){--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7}
+  html[data-league=master]:not([data-theme="light"]){--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786}
+  html[data-league=grandmaster]:not([data-theme="light"]){--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1}
+  html[data-league=challenger]:not([data-theme="light"]){--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6}
 }
-html[data-league=bronze][data-theme="dark"]{--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A;--deco:radial-gradient(130% 46% at 50% -6%,rgba(201,149,97,.18),transparent 70%)}
-html[data-league=silver][data-theme="dark"]{--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(88,190,224,.16),transparent 70%),repeating-linear-gradient(118deg,rgba(255,255,255,.025) 0 1px,transparent 1px 16px)}
-html[data-league=gold][data-theme="dark"]{--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84;--deco:radial-gradient(130% 46% at 50% -6%,rgba(212,160,46,.2),transparent 70%)}
-html[data-league=platinum][data-theme="dark"]{--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0;--deco:radial-gradient(130% 46% at 50% -6%,rgba(169,192,245,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 7px)}
-html[data-league=diamond][data-theme="dark"]{--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7;--deco:radial-gradient(90% 40% at 20% -4%,rgba(127,208,240,.18),transparent 70%),radial-gradient(90% 40% at 85% -4%,rgba(140,107,255,.2),transparent 70%)}
-html[data-league=master][data-theme="dark"]{--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786;--deco:radial-gradient(120% 50% at 50% -8%,rgba(212,175,55,.2),transparent 68%),repeating-conic-gradient(from 160deg at 50% -12%,rgba(212,175,55,.07) 0 2.5deg,transparent 2.5deg 10deg)}
-html[data-league=grandmaster][data-theme="dark"]{--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1;--deco:radial-gradient(120% 50% at 50% -8%,rgba(255,120,150,.17),transparent 68%),repeating-radial-gradient(circle at 50% -10%,rgba(255,180,190,.035) 0 1px,transparent 1px 22px)}
-html[data-league=challenger][data-theme="dark"]{--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6;--deco:linear-gradient(162deg,rgba(80,255,210,.1),rgba(150,110,255,.14) 30%,transparent 58%),radial-gradient(circle at 18% 12%,rgba(255,255,255,.7) 0 1.2px,transparent 2.2px),radial-gradient(circle at 72% 8%,rgba(255,255,255,.6) 0 1px,transparent 2px),radial-gradient(circle at 86% 22%,rgba(124,242,255,.7) 0 1.1px,transparent 2.1px),radial-gradient(circle at 40% 4%,rgba(255,255,255,.5) 0 1px,transparent 2px)}
+html[data-league=bronze][data-theme="dark"]{--bg:#12100C;--surface:#1D1812;--line:#322A20;--ink:#F4EEE5;--ink-sub:#A6998A}
+html[data-league=silver][data-theme="dark"]{--bg:#0D1114;--surface:#171E24;--line:#29333C;--ink:#EEF3F7;--ink-sub:#98A5B0}
+html[data-league=gold][data-theme="dark"]{--bg:#130E09;--surface:#1F1710;--line:#3A2C1C;--ink:#F7F1E3;--ink-sub:#AC9F84}
+html[data-league=platinum][data-theme="dark"]{--bg:#0C0F1E;--surface:#161A2E;--line:#29304E;--ink:#EEF1FA;--ink-sub:#9AA2C0}
+html[data-league=diamond][data-theme="dark"]{--bg:#100C1D;--surface:#1B152F;--line:#31294F;--ink:#F2EFFC;--ink-sub:#A59BC7}
+html[data-league=master][data-theme="dark"]{--bg:#0B0A08;--surface:#17150F;--line:#39311B;--ink:#F6F1E2;--ink-sub:#B3A786}
+html[data-league=grandmaster][data-theme="dark"]{--bg:#13060A;--surface:#210D13;--line:#412029;--ink:#FBEFF1;--ink-sub:#BF99A1}
+html[data-league=challenger][data-theme="dark"]{--bg:#060918;--surface:#0F142B;--line:#242B50;--ink:#EEF0FF;--ink-sub:#9DA5D6}
 html,body{height:100%;margin:0}
-body{background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);font:400 17px/24px var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+body{background:var(--bg);color:var(--ink);font:400 17px/24px var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;word-break:keep-all;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 button{font-family:inherit;touch-action:manipulation}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid currentColor;outline-offset:3px}
@@ -219,7 +218,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 
 <style>
 /* 테이블 화면: 바탕은 무채색, 초록은 테이블 위에만. 아래 패널에 내 카드·칩·버튼. */
-#table{position:absolute;inset:0;background:var(--deco),var(--bg);background-repeat:no-repeat;color:var(--ink);display:flex;flex-direction:column;z-index:6}
+#table{position:absolute;inset:0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;z-index:6}
 .t-head{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 0;min-height:44px}
 .t-head>.ibtn,.t-tools{flex:none}
 .t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden}
@@ -740,6 +739,9 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .pill.danger{background:var(--err);color:#fff}
 .txt.danger{color:var(--err)}
 .sheet .err{color:var(--err);min-height:0;margin:0}.sheet .err:empty{display:none}
+/* 숫자 글꼴 (--num): 칩·팟·골드처럼 값을 읽는 숫자에만. 문장 속 숫자는 글자 글꼴 그대로 둔다.
+   숫자 글꼴에는 숫자와 , . + / : − ½ 만 들어 있어서, 같은 칸의 한글·영문은 글자 글꼴로 나온다. */
+.num,.list .lv,.pill,.t-meta,.m-time,.potl b,.s-amt,.lbl,.floater,.r-total b,.col span,.x-pre button,.seg button,.sk span,.flist .res,.kv li span:last-child,.chip b,.tut-no{font-family:var(--num)}
 </style>
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="shGuide" hidden role="dialog" data-i18n-aria-label="guide.title">

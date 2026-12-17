@@ -1,3 +1,4 @@
+import re
 # 검토용: 모든 화면을 한 번에 찍는다 (데모 빌드 = 홈·시트·한 판 / 사이트 빌드 + 가짜 서버 = 첫 화면·로그인·가입).
 # 찍을 때마다 그 화면에서 ① 44px 보다 작은 누르는 곳 ② 잘린 글자 ③ 화면 밖으로 넘친 것 을 함께 적는다.
 # 쓰는 법: node tools/build.mjs && python3 test/review.py OUT_DIR [W H] [lang] [scheme] [site|demo|all]
@@ -54,7 +55,7 @@ async def new_page(b, storage=None):
         url = route.request.url
         for key, base in (('/pretendard@1.3.9/', FONTS / 'pretendard/package'), ('/npm/', FONTS / 'npm')):
             if key in url:
-                f = base / url.split(key, 1)[1].split('?')[0]
+                f = base / re.sub(r'^((?:@[^/]+/)?[^/@]+)@[^/]+', r'\1', url.split(key, 1)[1].split('?')[0])
                 if f.exists(): return await route.fulfill(path=str(f))
         await route.abort()
     await page.route('**/cdn.jsdelivr.net/**', font)
@@ -212,7 +213,11 @@ async def site(b):
         await asyncio.sleep(0.15)
         await route.fulfill(status=400, headers=cors, json={'error': 'invalid_grant', 'error_description': 'Invalid login credentials', 'code': 400, 'error_code': 'invalid_credentials', 'msg': 'Invalid login credentials'})
     html = (ROOT / 'dist/site/index.html').read_text()
-    async def root(route): await route.fulfill(status=200, content_type='text/html; charset=utf-8', body=html)
+    async def root(route):
+        rel = route.request.url[len(ORIGIN):].split('?')[0].lstrip('/')
+        f = ROOT / 'dist/site' / rel
+        if rel and '.' in rel.rsplit('/', 1)[-1] and f.is_file(): return await route.fulfill(path=str(f))
+        await route.fulfill(status=200, content_type='text/html; charset=utf-8', body=html)
     await page.route(ORIGIN + '/**', root)
     await page.route(API + '/**', auth)
     await page.route(API + '/functions/v1/holdem', fn)
