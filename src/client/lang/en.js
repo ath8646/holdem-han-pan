@@ -402,7 +402,7 @@ export default {
   'deck.crown': 'Crown', 'deck.crown.desc': 'Only No. 1 on the ranking wears this. When No. 1 changes, so does the owner.',
   // Settings rows, leagues, buy-in notes
   'set.nick': 'Nickname', 'set.id': 'ID', 'set.code': 'Recovery code', 'set.code_none': 'None yet', 'set.lang': 'Language',
-  'lg.info': 'Blinds {blinds} · Buy-in {min}-{max}',
+  'lg.info': '{blinds} · Buy-in {min}-{max}',
   'lg.gem_per': '1 amethyst per {n} chips won',
   'lg.play_here': 'Play here',
   'x.fine': 'Tap a chip to add it to your stack. Tap your stack to take it back. 1 gold is 1 chip.',

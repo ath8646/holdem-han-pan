@@ -25,6 +25,13 @@ export function createOnline(cfg, opt) {
   // (2026-12-16: 데이터베이스 변경 알림(postgres_changes)이 오지 않아 2.5초마다 읽어 온 것만으로 판이 굴러 "게임 중에 갑자기 끊긴다"고 했다)
   // live = 종이 들린다. 종이 안 들리면(연결이 끊겼거나 종이 빠졌다) 짧은 간격으로 직접 읽는다.
   let live = false, retry = 0, pollGen = 0, pulling = null, again = false, closing = Promise.resolve();
+  // 연결이 끊겼는지: 앉아 있는 동안 읽기가 두 번 잇달아 실패하면 끊긴 것으로 보고 화면에 알린다 (opt.net). 한 번 읽히면 돌아온 것이다.
+  let fails = 0, down = false;
+  const net = (ok) => { fails = ok ? 0 : fails + 1; const d = !ok && fails >= 2; if (d !== down) { down = d; if (opt && opt.net) opt.net(!d); } };
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('offline', () => { if (roomId) { fails = 1; net(false); } });
+    window.addEventListener('online', () => { if (roomId) pull(true); });
+  }
   const holes = new Map(); // 판 번호 → 내 패 (나에게만 오는 줄로 판 시작과 같이 온다)
   let mySeat = -1; // 내 자리 (모르면 -1)
   // 혼자 사람을 기다리는 방(판을 시작할 사람이 모자람)이면 4초마다 서버를 깨운다: 공개 방에 AI 가 오는 때를 놓치지 않게, 방이 닫히지 않게
@@ -114,8 +121,9 @@ export function createOnline(cfg, opt) {
   async function poll(bell) {
     if (!roomId) return;
     const id = roomId, from = seq;
-    const { data } = await sb.from('room_events').select('seq,user_id,events').eq('room_id', id).gt('seq', from).order('seq').order('id').limit(200);
+    const { data, error } = await sb.from('room_events').select('seq,user_id,events').eq('room_id', id).gt('seq', from).order('seq').order('id').limit(200);
     if (roomId !== id) return;
+    net(!error);
     if (data && data.length) {
       for (const r of data) onRow(r);
       if (!bell && data.some((r) => !r.user_id && r.seq > from)) live = false; // 종 없이 새 줄이 와 있었다: 종이 안 들린다 → 짧은 간격으로 읽는다
@@ -170,7 +178,7 @@ export function createOnline(cfg, opt) {
     redo(10000); // 10초 안에 듣기가 되지 않으면 다시
   }
   function stop() {
-    pollGen++; clearTimeout(retry);
+    pollGen++; clearTimeout(retry); fails = 0; if (down) { down = false; if (opt && opt.net) opt.net(true); }
     if (chan) { const c = chan; chan = null; closing = sb.removeChannel(c).catch(() => {}); }
     live = false;
     if (timer) { clearTimeout(timer); timer = 0; }

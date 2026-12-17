@@ -283,7 +283,25 @@ export function layout() {
 }
 
 const cw = () => L().cw * T.k;
-const deckPos = () => { const p = pt(el.aDeck); return { x: p.x, y: p.y, s: (cw() * L().dk) / 100 }; };
+// 덱의 자리. 평소에는 테이블 가운데 위(aDeck)에 있고, 카드를 나눠 줄 때만 딜러 자리 앞으로 가서 거기서 한 장씩 돌린다 (deckSeat).
+// 딜러 자리 앞 = 그 자리에서 보드 쪽으로 DECK_IN 만큼 들어온 곳: 그 자리의 카드·이름표와 보드 사이.
+let deckSeat = -1;
+const DECK_IN = 0.44;
+const deckPos = () => {
+  const p = pt(el.aDeck), s = (cw() * L().dk) / 100;
+  if (deckSeat < 0 || !T.seats[deckSeat]) return { x: p.x, y: p.y, s };
+  const a = pt(seatEl[vi(deckSeat)].av), c = pt(el.slots);
+  return { x: a.x + (c.x - a.x) * DECK_IN, y: a.y + (c.y - a.y) * DECK_IN, s };
+};
+// 덱을 딜러 앞으로(seat) 또는 제자리로(-1) 옮긴다
+async function deckTo(seat) {
+  if (deckSeat === seat) return;
+  deckSeat = seat;
+  if (!deck) return;
+  const d = deckPos();
+  A.to(deck.el, { x: d.x, y: d.y });
+  await W(240);
+}
 const slotPos = (i) => { const p = pt(el.slots.children[i]); return { x: p.x, y: p.y, s: cw() / 100, r: 0 }; };
 function holePos(seat, j, open) {
   const v = vi(seat), a = pt(seatEl[v].cards), l = L();
@@ -415,7 +433,7 @@ function flip(card, c, delay, o) {
 }
 function showDeck(on) {
   if (on && !deck) { deck = mkCard(null, 2); deck.el.classList.add('deck'); A.set(deck.el, { ...deckPos(), o: 0 }); A.fade(deck.el, 1); }
-  if (!on && deck) { rmCard(deck); deck = null; }
+  if (!on && deck) { rmCard(deck); deck = null; deckSeat = -1; }
 }
 
 /* ───────── 자리 표시 ───────── */
@@ -644,6 +662,7 @@ async function moveBtn(seat) {
 }
 
 async function shuffle() {
+  if (deck) await deckTo(T.button); else deckSeat = T.button; // 딜러가 섞고 나눈다
   showDeck(true);
   const d = deckPos(), w = cw();
   const half = mkCard(null, 3); half.el.classList.add('deck');
@@ -671,7 +690,8 @@ async function dealHoles(order) {
       await W(80);
     }
   }
-  await W(260);
+  await W(200);
+  await deckTo(-1); // 다 돌렸으면 덱은 제자리로 (보드는 거기서 깐다)
 }
 
 async function showMine() {
@@ -774,6 +794,9 @@ async function collectCards() {
 }
 
 const seatName = (seat) => (T.seats[seat] ? T.seats[seat].name : tr('tbl.opponent'));
+
+// 연결이 끊긴 동안 테이블 위에 한 줄을 띄워 둔다. 돌아오면 지우고, 판은 놓친 데부터 이어서 읽는다.
+export function net(up) { const n = $('#netNote'); if (!n) return; n.hidden = !!up; if (!up) n.textContent = tr('tbl.net_down'); }
 
 // 판을 시작할 사람이 모자라 기다리는 중인지: 판이 없고, 칩이 있는 사람이 둘이 안 된다 (혼자 만든 방에서 사람을 기다릴 때)
 export function waiting() {
@@ -934,6 +957,7 @@ const H = {
   },
   async showdown(e) {
     active(-1);
+    say(tr('tbl.showdown'));
     let i = 0;
     for (const h of e.hands) { T.sd[h.seat] = h; if (!T.shown.has(h.seat)) later(i++ * 160, () => reveal(h.seat, h.cards)); }
     await W(420 + i * 160);
@@ -1088,6 +1112,7 @@ export function cancel() {
 }
 
 function wipe() {
+  deckSeat = -1;
   scene++;
   for (const p of piles()) C.clear(p);
   for (const c of [...el.Lstage.querySelectorAll('.chip')]) { A.drop(c); c.remove(); } // 날아가던 칩

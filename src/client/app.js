@@ -1517,7 +1517,7 @@ export async function start(make, o) {
   const hot = window.claude && window.claude.hot;
   initLang(); // 구워 둔 언어와 고른 언어가 다르면 화면을 보이기 전에 바꿔 입힌다
   const boot = async (snap) => {
-    conn = make({ idle: TB.idle, flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
+    conn = make({ idle: TB.idle, net: (up) => TB.net(up), flush: () => { if (K.on) kDone(null); TB.cancel(); }, seed: location.hash === '#demo' ? 7 : undefined, snap });
     // 온라인: 로그인 기록과 이 기기에 남겨 둔 내 정보를 바로 읽고, 서버에 묻기 시작한 뒤에 화면을 만든다
     const pre = online() ? conn.boot() : null;
     S.ready = online() ? connect() : null;

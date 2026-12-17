@@ -58,6 +58,17 @@ button{font-family:inherit;touch-action:manipulation}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .press{transition:transform 140ms var(--out)}.press:active{transform:scale(.96)}
+/* 마우스를 올렸을 때의 반응은 마우스가 있는 기기에서만 (터치 기기는 누른 뒤에 hover 가 남는다) */
+@media (hover:hover) and (pointer:fine){
+  .txt,.tab,.lbtn,.fbtn{transition:transform 140ms var(--out),background-color 140ms var(--out)}
+  .txt:hover:not(:disabled),.tab:hover,.lbtn:hover,.fbtn:hover,.ibtn:hover{background-color:color-mix(in srgb,var(--ink) 8%,transparent)}
+  .pill{transition:transform 140ms var(--out),opacity 140ms var(--out)}
+  .pill:hover:not(:disabled){opacity:.86}
+  .seg button,.x-pre button,.presets button,.sk{transition:border-color 140ms var(--out)}
+  .seg button:hover,.x-pre button:hover,.presets button:hover,.sk:hover{border-color:var(--ink-sub)}
+  .col:hover .ring{opacity:.9}
+}
+html:lang(en) body{word-break:normal;overflow-wrap:break-word}
 .num{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -119,7 +130,7 @@ button{font-family:inherit;touch-action:manipulation}
 #bloom.hold{pointer-events:auto}
 #leaving{position:absolute;inset:0;z-index:21;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:0 24px;color:var(--on-accent);pointer-events:none;opacity:0;transition:opacity 180ms var(--out)}
 #leaving.on{opacity:1}
-#leaving p{margin:0;font:700 20px/26px var(--font);text-align:center;transform:translateY(6px);transition:transform 320ms var(--out)}
+#leaving p{margin:0;font:700 20px/26px var(--font);text-align:center;transform:translateY(6px);transition:transform 280ms var(--out)}
 #leaving.on p{transform:none}
 .l-spin{position:relative;width:56px;height:56px;border-radius:50%;background:conic-gradient(transparent 0 .42turn,currentColor);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));animation:mspin 1.15s linear infinite;will-change:transform}
 .l-spin::after{content:"";position:absolute;left:50%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:currentColor}
@@ -213,6 +224,8 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .t-meta{font:400 13px/18px var(--font);font-variant-numeric:tabular-nums;color:var(--ink-sub);border:0;background:none;padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden}
 .t-meta:disabled{cursor:default;color:var(--ink-sub);opacity:1}
 .t-tools{display:flex}
+/* 연결이 끊긴 동안 떠 있는 한 줄 (알림과 같은 자리 · 같은 모양) */
+.netnote{z-index:41;margin:0}
 .ibtn{width:44px;height:44px;border:0;background:none;color:inherit;border-radius:999px;display:grid;place-items:center;cursor:pointer;padding:0}
 .ibtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .ibtn[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
@@ -242,10 +255,10 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .m-sub{margin:0;font:500 15px/20px var(--font);color:var(--ink-sub);text-align:center}
 .m-stop{flex:none;margin:0 0 calc(env(safe-area-inset-bottom) + 16px);color:var(--ink-sub)}
 /* 들어올 때: 점이 살짝 커지며 나타나고, 고리 · 글자 · 취소가 차례로 뒤따른다 */
-#match .m-dot{transform:scale(.86);opacity:0;transition:transform 560ms var(--out),opacity 260ms var(--out)}
-#match .m-spin{opacity:0;transition:opacity 360ms var(--out) 160ms}
-#match .m-sub{opacity:0;transform:translateY(6px);transition:opacity 300ms var(--out) 120ms,transform 420ms var(--out) 120ms}
-#match .m-stop{opacity:0;transition:opacity 300ms var(--out) 220ms}
+#match .m-dot{transform:scale(.86);opacity:0;transition:transform 420ms var(--out),opacity 220ms var(--out)}
+#match .m-spin{opacity:0;transition:opacity 240ms var(--out) 120ms}
+#match .m-sub{opacity:0;transform:translateY(6px);transition:opacity 240ms var(--out) 80ms,transform 300ms var(--out) 80ms}
+#match .m-stop{opacity:0;transition:opacity 240ms var(--out) 160ms}
 #match.on .m-dot,#match.on .m-sub{transform:none;opacity:1}
 #match.on .m-spin{opacity:.9}
 #match.on .m-stop{opacity:1}
@@ -608,6 +621,7 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   </div>
   <div class="layer" id="Lcards"></div><div class="layer" id="Lfx"></div><div class="layer" id="Lstage"></div><div class="layer" id="Lrail"></div>
   <div class="toast" id="toast" role="status" hidden></div>
+  <p class="toast netnote" id="netNote" role="status" hidden></p>
   <i class="tut-ring" id="tutRing" hidden></i>
   <div class="tut" id="tut" hidden role="status" aria-live="polite">
     <p id="tutText"></p>
@@ -617,15 +631,15 @@ a.txt{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 
 <style>
 /* 홀덤 배우기: 윗줄 아래에 안내 말풍선, 눌러야 할 곳에 깜빡이는 고리. 내 차례에는 눌러야 할 버튼만 남긴다 */
-.tut{position:absolute;left:12px;right:12px;top:48px;z-index:12;max-width:496px;margin:0 auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:20px;padding:14px 16px 10px;box-shadow:0 0 0 1px var(--line),0 10px 28px rgba(0,0,0,.2)}
+.tut{position:absolute;left:12px;right:12px;top:48px;z-index:12;max-width:496px;margin:0 auto;box-sizing:border-box;background:var(--surface);color:var(--ink);border-radius:20px;padding:14px 16px 10px;box-shadow:0 0 0 1.5px var(--ink)}
 .tut p{margin:0;font:500 15px/22px var(--font);white-space:pre-line;word-break:keep-all}
 .tut-row{display:flex;align-items:center;gap:4px;margin-top:8px;min-height:44px}
 .tut-no{margin-right:auto;font:600 13px/18px var(--font);color:var(--ink-sub);font-variant-numeric:tabular-nums}
 .tut .pill{height:44px;min-width:88px;padding:0 20px;font-size:15px}
 .tut .txt{font-size:14px}
 .tut.tight{padding:10px 14px 6px}.tut.tight p{font-size:14px;line-height:20px}.tut.tight .tut-row{margin-top:4px}
-.tut-ring{position:absolute;z-index:11;border-radius:14px;box-shadow:0 0 0 3px #FFC83D,0 0 14px 2px rgba(255,200,61,.55);pointer-events:none;animation:tutRing 1.4s ease-in-out infinite}
-@keyframes tutRing{0%,100%{opacity:1}50%{opacity:.35}}
+.tut-ring{position:absolute;z-index:11;border-radius:14px;box-shadow:0 0 0 2px var(--surface),0 0 0 4.5px var(--ink);pointer-events:none;animation:tutRing 900ms var(--out) 2}
+@keyframes tutRing{0%,100%{opacity:1}50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.tut-ring{animation:none}}
 #table.tut #btnX{visibility:hidden}
 #table[data-tut=call] #aLeft,#table[data-tut=call] #aRight,#table[data-tut=check] #aLeft,#table[data-tut=check] #aRight,#table[data-tut=bet] #aLeft{visibility:hidden!important;pointer-events:none}

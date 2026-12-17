@@ -409,7 +409,7 @@ export default {
   'deck.crown': '왕관', 'deck.crown.desc': '랭킹 1등만 쓰는 세트예요. 1등이 바뀌면 새 1등에게 넘어가요.',
   // 설정 줄 · 리그 · 바이인 안내
   'set.nick': '닉네임', 'set.id': '아이디', 'set.code': '복구 코드', 'set.code_none': '아직 없어요', 'set.lang': '언어',
-  'lg.info': '블라인드 {blinds} · 바이인 {min}~{max}',
+  'lg.info': '{blinds} · 바이인 {min}~{max}',
   'lg.gem_per': (p) => '칩 ' + p.n + nj(p.n, '을', '를') + ' 딸 때마다 자수정 1개',
   'lg.play_here': '여기서 하기',
   'x.fine': '칩을 누르면 내 자리에 쌓이고, 쌓인 칩을 누르면 돌아가요. 골드 1이 칩 1이에요.',
